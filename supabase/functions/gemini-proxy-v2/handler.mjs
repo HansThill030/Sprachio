@@ -1,3 +1,4 @@
+import {minimizePrompt,PRIVACY_VERSION} from './privacy.mjs';
 // Staging candidate. Never trust a client-supplied role, user ID, quota or school text.
 export const LIMITS=Object.freeze({body:6*1024*1024,prompt:40000,field:20000,images:8,imageBytes:1_500_000,output:8000,feedback:40000});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,6 +33,14 @@ function validImage(img){
 }
 export function validateInput(body){
   if(!object(body)||!isUuid(body.request_id))fail(400,'invalid_request');
+  if(body.operation==='privacy'){
+    const base=['request_id','operation','action'];
+    if(!['read','set','export','delete'].includes(body.action))fail(400,'invalid_privacy_request');
+    if(body.action==='set'){
+      if(!hasOnly(body,[...base,'policy_version','practice_enabled','school_enabled'])||body.policy_version!==PRIVACY_VERSION||typeof body.practice_enabled!=='boolean'||typeof body.school_enabled!=='boolean')fail(400,'invalid_privacy_request');
+    }else if(!hasOnly(body,body.action==='read'?base:[...base,'confirm'])||(body.action!=='read'&&body.confirm!==true))fail(400,'invalid_privacy_request');
+    return {...body};
+  }
   if(body.operation==='school_review'){
     const base=['request_id','operation','delivery_id','action'];
     if(!isUuid(body.delivery_id)||!['read','save','approve','reject','publish'].includes(body.action))fail(400,'invalid_review_request');
@@ -80,7 +89,7 @@ function schoolFeedback(text){
     !Array.isArray(x.korrekturen)||x.korrekturen.length>6||!x.korrekturen.every(v=>hasOnly(v,['original','korrektur','erklaerung'])&&['original','korrektur','erklaerung'].every(k=>str(v[k],1000))))fail(502,'invalid_model_output');
   return JSON.stringify(x);
 }
-export function createHandler({authenticate,schoolAttempt,schoolReview,authorizeClass,reserve,generate,origins}){
+export function createHandler({authenticate,schoolAttempt,schoolReview,authorizeClass,reserve,generate,privacyGate,privacyPreferences,recordUsage,origins}){
   const allowed=new Set(origins);
   return async request=>{
     const origin=request.headers.get('origin');
@@ -98,6 +107,27 @@ export function createHandler({authenticate,schoolAttempt,schoolReview,authorize
       if(!(request.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))fail(415,'json_required');
       const input=validateInput(await boundedJson(request,LIMITS.body));
       let prompt=input.prompt;
+      if(input.operation==='privacy'){
+        const result=await privacyPreferences(user.id,input.request_id,input.action,input.policy_version??null,input.practice_enabled??null,input.school_enabled??null);
+        if(['ready','requested'].includes(result?.state))return respond(200,result);
+        fail(403,'privacy_unavailable');
+      }
+      const gate=async()=>{
+        const result=await privacyGate(user.id,input.operation,input.delivery_id??input.class_id??null);
+        if(result!=='allowed')fail(403,'privacy_permission_required');
+      };
+      const protectedGenerate=async(raw)=>{
+        await gate(); // Recheck after reservation; no automatic retry after dispatch.
+        const clean=minimizePrompt(raw);
+        if(await recordUsage(user.id,input.request_id,'dispatch',clean.count)!=='recorded')fail(503,'usage_unavailable');
+        let output;
+        try{output=await generate({prompt:clean.prompt,images:[],maxTokens:input.max_tokens,operation:input.operation});}
+        catch(error){try{await recordUsage(user.id,input.request_id,'failure',null);}catch{}throw error;}
+        // A telemetry failure must not cause another provider call. Unknown outcomes remain visible.
+        try{await recordUsage(user.id,input.request_id,'success',null);}catch{}
+        return output;
+      };
+
       if(input.operation==='school_review'){
         const result=await schoolReview(user.id,input.delivery_id,input.request_id,input.action,input.version??null,input.feedback??null,input.reason??null);
         if(input.action==='read'&&['ai','draft','approved','rejected','published'].includes(result?.state))return respond(200,result);
@@ -118,6 +148,7 @@ export function createHandler({authenticate,schoolAttempt,schoolReview,authorize
         fail(403,'school_access_denied');
       }
       if(input.operation==='school_correction'){
+        await gate();
         const attempt=(action,feedback)=>schoolAttempt(user.id,input.delivery_id,input.request_id,action,feedback);
         const claim=await attempt('claim');
         if(claim?.state==='completed')return respond(200,{state:'completed'});
@@ -132,7 +163,7 @@ export function createHandler({authenticate,schoolAttempt,schoolReview,authorize
           if(result==='duplicate')fail(409,'request_already_reserved');
           if(result==='limit')fail(429,'daily_limit_reached');
           if(result!=='reserved')fail(503,'quota_unavailable');
-          const text=await generate({prompt,images:[],maxTokens:input.max_tokens});
+          const text=await protectedGenerate(prompt);
           if(!str(text,LIMITS.feedback))fail(502,'invalid_model_output');
           feedback=JSON.parse(schoolFeedback(text));
         }catch(error){
@@ -147,12 +178,14 @@ export function createHandler({authenticate,schoolAttempt,schoolReview,authorize
         return respond(503,{state:'unknown'});
       }
       if(input.operation==='assignment_generation'&&!await authorizeClass(user.id,input.class_id,auth.slice(7)))fail(403,'class_access_denied');
+      if(input.images?.length)fail(403,'images_temporarily_disabled');
+      await gate();
       const result=await reserve(user.id,input.request_id,input.operation,input.max_tokens);
       if(result==='duplicate')fail(409,'request_already_reserved');
       if(result==='limit')fail(429,'daily_limit_reached');
       if(result!=='reserved')fail(503,'quota_unavailable');
       // Never retry provider automatically; a lost response may have incurred cost.
-      const text=await generate({prompt,images:input.images??[],maxTokens:input.max_tokens});
+      const text=await protectedGenerate(prompt);
       if(!str(text,LIMITS.feedback))fail(502,'invalid_model_output');
       return respond(200,{text});
     }catch(error){

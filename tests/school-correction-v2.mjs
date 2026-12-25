@@ -7,7 +7,7 @@ const feedback={niveau_einschaetzung:'B1',status:'erreicht',erfuellung:'Gut',auf
 let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name);}
 function fixture(mode='ok'){
  let attempt=null,models=0,calls=[],expired=false,failCount=0;
- const handler=createHandler({origins:[],authenticate:async()=>({id:actor,role:'authenticated',is_anonymous:false}),authorizeClass:async()=>false,
+ const handler=createHandler({privacyGate:async()=> 'allowed',recordUsage:async()=> 'recorded',origins:[],authenticate:async()=>({id:actor,role:'authenticated',is_anonymous:false}),authorizeClass:async()=>false,
  reserve:async()=>{calls.push('quota');return mode==='limit'?'limit':'reserved';},
  generate:async()=>{models++;calls.push('model');if(mode==='provider')throw Error('offline');return JSON.stringify(feedback);},
  schoolAttempt:async(a,d,r,action,fb)=>{

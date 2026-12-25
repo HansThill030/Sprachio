@@ -233,6 +233,7 @@ function analisarErros(){
 
 async function chamarGeminiHist(prompt, maxTokens){
   if(!session?.access_token) throw new Error('Sessão encerrada.');
+  if(window.SCHREIBTRAINER_CONFIG?.SPRACH_ACCESS_V2===true)throw new Error('IA de prática suspensa na homologação de privacidade. Não será enviado conteúdo ao provedor.');
   const response = await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
     method: 'POST',
     headers: { 'Content-Type':'application/json', 'apikey': SUPABASE_KEY, 'Authorization':'Bearer '+session.access_token },

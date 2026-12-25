@@ -168,6 +168,7 @@
   </section>
 
   <div id="loginBannerWrap"></div>
+  <section id="privacySettings" class="hub-section" hidden></section>
 
   <div class="hub-section" id="classAssignmentsSection" data-nav-section="atividades" style="display:none;">
     <div class="hub-section-head"><span class="icon">📋</span><h3>Atividades da turma</h3></div>
@@ -289,6 +290,7 @@
 <script src="js/config.js"></script>
 <script type="module">
 import { accessV2Enabled, joinClass } from '/js/access-control.js';
+import { createPrivacySettings, renderPrivacySettings } from '/js/privacy-settings.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { getInitialSession, watchSession, readRole } from '/js/auth-flow.js';
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
@@ -591,6 +593,18 @@ if (SUPABASE_URL) {
   // Inicializa os dados do hub. O nome correto da função é carregarAtividadenTurmas.
   carregarAtividadenTurmas();
   carregarProgressoERecomendacoes();
+  if(sessaoAtual&&accessV2Enabled(window.SCHREIBTRAINER_CONFIG)){
+    const owner=sessaoAtual.user.id,root=document.getElementById('privacySettings');
+    root.hidden=false;
+    const controller=createPrivacySettings({currentOwner:()=>sessaoAtual?.user?.id,invoke:async(body,id)=>{
+      if(sessaoAtual?.user?.id!==id)throw Error('session changed');
+      const response=await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy-v2`,{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+sessaoAtual.access_token},body:JSON.stringify(body)});
+      if(!response.ok)throw Error('privacy unavailable');
+      return response.json();
+    }});
+    renderPrivacySettings({root,controller,owner,visible:()=>sessaoAtual?.user?.id===owner&&root.isConnected});
+  }
+
 
   function abrirSecao(id){
     const section = document.getElementById(id);

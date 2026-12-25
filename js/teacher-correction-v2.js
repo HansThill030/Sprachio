@@ -26,6 +26,7 @@ export function createServerTeacherCorrection({request,invoke,currentOwner,uuid=
     let result;
     try{result=await invoke(body,owner);}catch{return 'pending';}
     if(!active(owner))return 'blocked';
+    if(result?.state==='permission'||result?.error==='privacy_permission_required'){pending.delete(id);return 'permission';}
     if(result?.state==='completed'){
      try{
       const path='entregas_turma?'+['id','turma_id','tarefa_id','aluno_id'].map(k=>k+'=eq.'+encodeURIComponent(row[k])).join('&')+'&select=id,turma_id,tarefa_id,aluno_id,status,texto,feedback,corrigido_em&limit=2';

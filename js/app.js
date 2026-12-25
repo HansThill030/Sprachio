@@ -162,6 +162,7 @@ async function callGemini(userPrompt, maxTokens, images){
   if(!_session?.access_token) throw new Error('Sessão encerrada.');
   const body = { prompt: userPrompt, max_tokens: maxTokens || 1000 };
   if (images && images.length) body.images = images.map(img => ({ mimeType: img.mimeType, data: img.data }));
+  if(window.SCHREIBTRAINER_CONFIG?.SPRACH_ACCESS_V2===true)throw new Error('IA de prática suspensa na homologação de privacidade. Não será enviado conteúdo ao provedor.');
   const response = await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
     method: "POST",
     headers: {

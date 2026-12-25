@@ -104,6 +104,7 @@ const invokeSchool=async(body,owner)=>{
       body:JSON.stringify(body)
     });
     const data=await response.json();
+    if(data?.error==='privacy_permission_required'&&!data.state)return {state:'permission'};
     if(!data || typeof data.state!=='string')throw Error('operation not confirmed');
     return data;
   };
@@ -605,7 +606,10 @@ async function abrirTurma(turmaId){
           btn.hidden=true;
           return;
         }
-        if (outcome==='recovery') {
+        if (outcome==='permission') {
+          status.textContent='IA não autorizada para esta entrega. Confira as preferências de privacidade e a liberação da turma.';
+          btn.disabled=false;
+        } else if (outcome==='recovery') {
           status.textContent='A tentativa expirou. Confirme a recuperação antes de iniciar uma nova correção.';
           btn.textContent='Recuperar tentativa expirada';btn.disabled=false;
         } else if (outcome==='pending') {

@@ -12,7 +12,7 @@ const test=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
 const request=(body=input,headers={})=>new Request('https://staging.example.test/api',{method:'POST',headers:{origin,authorization:'Bearer test-token','content-type':'application/json',...headers},body:JSON.stringify(body)});
 const make=(mode='ok')=>{
  let calls=[],reserved=new Set();
- const handler=createHandler({origins:[origin],authenticate:async token=>{calls.push('auth');if(mode==='auth-error')throw Error('offline');return mode==='unauth'?null:{id:user,role:mode==='role-invalid'?'service_role':'authenticated',is_anonymous:mode==='anonymous'};},
+ const handler=createHandler({privacyGate:async()=> 'allowed',recordUsage:async()=> 'recorded',origins:[origin],authenticate:async token=>{calls.push('auth');if(mode==='auth-error')throw Error('offline');return mode==='unauth'?null:{id:user,role:mode==='role-invalid'?'service_role':'authenticated',is_anonymous:mode==='anonymous'};},
  schoolAttempt:async(id,d,r,action,fb)=>{calls.push(action);assert.equal(id,user);assert.equal(d,delivery);assert.equal(r,reqId);
    if(mode==='denied')return {state:'unavailable'};
    if(action==='claim')return {state:'claimed',texto:mode==='invalid-delivery'?'':'Schülertext.',niveau:'B1',aufgabenstellung:'Schreibe.'};
