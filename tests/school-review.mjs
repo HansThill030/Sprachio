@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createHandler} from '../supabase/functions/gemini-proxy-v2/handler.mjs';
 import {createSchoolReview} from '../js/school-review.js';
 const actor='11111111-1111-4111-8111-111111111111',delivery='22222222-2222-4222-8222-222222222222',rid='33333333-3333-4333-8333-333333333333';
-const feedback={niveau_einschaetzung:'B1',status:'erreicht',erfuellung:'Gut',aufbau:'Klar',sprache:'Gut',tipp:'Üben',korrekturen:[]};
+const feedback={niveau_einschaetzung:'B1',status:'erreicht',erfuellung:'Gut',aufbau:'Klar',sprache:'Gut',tipp:'Üben',korrekturen:[],rubric:{version:'sprach-v1',level:'B1',scores:{task:2,structure:2,accuracy:2,range:2},custom:[]}};
 let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name);}
 function fixture(mode='ok'){
  let calls=[];

@@ -21,6 +21,7 @@ create table sprach_ai_private.school_review_versions (
  delivery_id uuid not null, version integer not null check(version>=0),
  request_id uuid not null unique, actor_id uuid not null,
  state text not null check(state in ('ai','draft','approved','rejected','published')),
+ origin text not null default 'ai' check(origin in ('ai','manual')),
  feedback jsonb not null, reason text,
  created_at timestamptz not null default pg_catalog.clock_timestamp(),
  primary key(delivery_id,version)
@@ -51,6 +52,7 @@ begin
  if not found then return '{"state":"unavailable"}'; end if;
  select * into a from sprach_ai_private.school_attempts where request_id=p_request;
  if found and (a.delivery_id<>p_delivery or (a.actor_id<>p_actor and p_action not in ('recover','inspect'))) then return '{"state":"unavailable"}'; end if;
+ if d.status='enviada' and p_action in ('inspect','claim') and exists(select 1 from sprach_ai_private.school_review_versions where delivery_id=p_delivery and origin='manual') then return '{"state":"manual_review"}'; end if;
  if p_action='inspect' then
    if d.status in ('corrigida_ia','corrigida_professora') and exists(select 1 from sprach_ai_private.school_review_versions where delivery_id=p_delivery and version=0) then return '{"state":"completed"}'; end if;
    select * into a from sprach_ai_private.school_attempts where delivery_id=p_delivery and state='active';
@@ -73,7 +75,7 @@ begin
      return pg_catalog.jsonb_build_object('state',case when a.lease_until<=pg_catalog.clock_timestamp() then 'recovery_required' else 'in_progress' end,'request_id',a.request_id);
    end if;
    -- No automatic repair of old rows or takeover of a live attempt.
-   if d.status<>'enviada' or d.feedback is not null or d.corrigido_em is not null then return '{"state":"unavailable"}'; end if;
+   if d.status<>'enviada' or d.feedback is not null or d.corrigido_em is not null or exists(select 1 from sprach_ai_private.school_review_versions where delivery_id=p_delivery) then return '{"state":"unavailable"}'; end if;
    insert into sprach_ai_private.school_attempts(request_id,actor_id,delivery_id,state,lease_until)
      values(p_request,p_actor,p_delivery,'active',pg_catalog.clock_timestamp()+interval '3 minutes')
      on conflict do nothing returning request_id into admitted;

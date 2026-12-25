@@ -10,3 +10,5 @@ Staging candidate only. Apply after A03/A05.2/A05.3/A05.4 on a separate Supabase
 - Before a real pilot: document purposes, data inventory, data flows, controller/processor responsibilities, lawful basis per purpose, children's best interests, parental involvement if legally required, privacy notice and rights channel, vendor terms/data transfers, access logs/incident response, test permissions and concurrency, accessibility, and manual teacher alternative. No claim of LGPD compliance.
 
 References: ANPD Enunciado CD/ANPD 1/2023 (https://www.gov.br/anpd/pt-br/assuntos/noticias/anpd-divulga-enunciado-sobre-o-tratamento-de-dados-pessoais-de-criancas-e-adolescentes); LGPD (https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm). Legal review of actual rollout required.
+
+A05.6 adds an explicit no-AI manual review path; the earlier manual-initiation blocker is addressed in code candidate only, pending real isolated verification. See README-A05.6.md.
