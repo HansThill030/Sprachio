@@ -32,6 +32,20 @@ function validImage(img){
 }
 export function validateInput(body){
   if(!object(body)||!isUuid(body.request_id))fail(400,'invalid_request');
+  if(body.operation==='school_review'){
+    const base=['request_id','operation','delivery_id','action'];
+    if(!isUuid(body.delivery_id)||!['read','save','approve','reject','publish'].includes(body.action))fail(400,'invalid_review_request');
+    if(body.action==='read'){
+      if(!hasOnly(body,[...base,'version'])||(body.version!==undefined&&(!Number.isInteger(body.version)||body.version<0||body.version>1000)))fail(400,'invalid_review_request');
+    }else{
+      const extra=body.action==='save'?['feedback']:body.action==='reject'?['reason']:['confirm'];
+      if(!hasOnly(body,[...base,'version',...extra])||!Number.isInteger(body.version)||body.version<0||body.version>1000)fail(400,'invalid_review_request');
+      if(body.action==='save'){try{schoolFeedback(JSON.stringify(body.feedback));}catch{fail(400,'invalid_review_feedback');}}
+      else if(body.action==='reject'){if(!str(body.reason,1000))fail(400,'invalid_review_reason');}
+      else if(body.confirm!==true)fail(400,'confirmation_required');
+    }
+    return {...body};
+  }
   if(body.operation==='school_status'){
     if(!hasOnly(body,['request_id','operation','delivery_id'])||!isUuid(body.delivery_id))fail(400,'invalid_school_request');
     return {...body};
@@ -66,7 +80,7 @@ function schoolFeedback(text){
     !Array.isArray(x.korrekturen)||x.korrekturen.length>6||!x.korrekturen.every(v=>hasOnly(v,['original','korrektur','erklaerung'])&&['original','korrektur','erklaerung'].every(k=>str(v[k],1000))))fail(502,'invalid_model_output');
   return JSON.stringify(x);
 }
-export function createHandler({authenticate,schoolAttempt,authorizeClass,reserve,generate,origins}){
+export function createHandler({authenticate,schoolAttempt,schoolReview,authorizeClass,reserve,generate,origins}){
   const allowed=new Set(origins);
   return async request=>{
     const origin=request.headers.get('origin');
@@ -84,6 +98,13 @@ export function createHandler({authenticate,schoolAttempt,authorizeClass,reserve
       if(!(request.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))fail(415,'json_required');
       const input=validateInput(await boundedJson(request,LIMITS.body));
       let prompt=input.prompt;
+      if(input.operation==='school_review'){
+        const result=await schoolReview(user.id,input.delivery_id,input.request_id,input.action,input.version??null,input.feedback??null,input.reason??null);
+        if(input.action==='read'&&['ai','draft','approved','rejected','published'].includes(result?.state))return respond(200,result);
+        if(input.action!=='read'&&result?.state==='committed')return respond(200,{state:'committed',version:result.version});
+        if(['conflict','limit'].includes(result?.state))return respond(409,{state:result.state});
+        fail(403,'review_unavailable');
+      }
       if(input.operation==='school_status'){
         const result=await schoolAttempt(user.id,input.delivery_id,input.request_id,'inspect');
         if(['ready','completed'].includes(result?.state))return respond(200,{state:result.state});

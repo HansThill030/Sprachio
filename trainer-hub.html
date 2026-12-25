@@ -479,6 +479,7 @@ if (SUPABASE_URL) {
     const list = document.getElementById('classAssignmentsList');
     const banner = document.getElementById('assignmentBanner');
     if (!section || !list || !sessaoAtual) return;
+    const owner=sessaoAtual.user.id;
     try {
       const rm = await sbFetch('turma_membros?user_id=eq.' + encodeURIComponent(sessaoAtual.user.id) + '&select=turma_id,turmas(id,nome)');
       if (!rm.ok) throw new Error('membership lookup failed');
@@ -495,8 +496,12 @@ if (SUPABASE_URL) {
 
       const taskIds = assignments.map(a => a.id);
       const taskIn = taskIds.map(id => '"' + id + '"').join(',');
-      const re = await sbFetch('entregas_turma?aluno_id=eq.' + encodeURIComponent(sessaoAtual.user.id) + '&tarefa_id=in.(' + taskIn + ')&select=tarefa_id,status,enviado_em');
-      const submissions = re.ok ? await re.json() : [];
+      if(sessaoAtual?.user?.id!==owner)return;
+      const reviewEnabled=accessV2Enabled(window.SCHREIBTRAINER_CONFIG);
+      const re = await sbFetch('entregas_turma?aluno_id=eq.' + encodeURIComponent(sessaoAtual.user.id) + '&tarefa_id=in.(' + taskIn + ')&select=tarefa_id,status,enviado_em'+(reviewEnabled?',feedback,corrigido_em':''));
+      const submissions = re.ok ? await re.json() : null;
+      if(sessaoAtual?.user?.id!==owner)return;
+      if(!Array.isArray(submissions))throw Error('delivery lookup failed');
       const submissionMap = Object.fromEntries((Array.isArray(submissions) ? submissions : []).map(s => [s.tarefa_id, s]));
 
       section.style.display = 'block';
@@ -505,7 +510,8 @@ if (SUPABASE_URL) {
       list.innerHTML = assignments.map(a => {
         const sub = submissionMap[a.id];
         const statusDone = !!sub;
-        const status = statusDone ? 'Entregue' : 'Pendente';
+        const released=reviewEnabled&&sub?.status==='corrigida_professora'&&sub.feedback&&sub.corrigido_em;
+        const status = released?'Feedback disponível':statusDone ? (reviewEnabled?'Entregue · aguardando professor':'Entregue') : 'Pendente';
         const title = String(a.aufgabenstellung || 'Aufgabe').split(/\n+/)[0].slice(0,140);
         const date = a.created_at ? new Date(a.created_at).toLocaleDateString('pt-BR') : '';
         return '<div class="class-assignment ' + (statusDone ? 'done' : 'pending') + '">' +
@@ -516,7 +522,9 @@ if (SUPABASE_URL) {
           '</div>' +
           '<span class="ca-status ' + (statusDone ? 'done' : 'open') + '">' + status + '</span>' +
           (statusDone ? '' : '<a class="primary" href="/aufgabe-turma?id=' + encodeURIComponent(a.id) + '" style="padding:9px 14px;font-size:.78rem;">Abrir atividade →</a>') +
-          '</div>';
+          '</div>'+(released?'<details class="hist-card"><summary>Ver feedback do professor</summary>'+
+            [['Nível estimado',sub.feedback.niveau_einschaetzung],['Resultado',sub.feedback.status],['Cumprimento',sub.feedback.erfuellung],['Estrutura',sub.feedback.aufbau],['Idioma',sub.feedback.sprache],['Orientação',sub.feedback.tipp]].map(([label,val])=>'<p><strong>'+escapeHtml(label)+':</strong> '+escapeHtml(val||'')+'</p>').join('')+
+            (Array.isArray(sub.feedback.korrekturen)?sub.feedback.korrekturen.slice(0,6).map(k=>'<p>'+escapeHtml(k?.original||'')+' → '+escapeHtml(k?.korrektur||'')+' · '+escapeHtml(k?.erklaerung||'')+'</p>').join(''):'')+'</details>':'');
       }).join('');
     } catch(e) {
       console.error('Klassenaufgaben:', e);

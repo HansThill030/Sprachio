@@ -32,7 +32,7 @@ export function createServerTeacherCorrection({request,invoke,currentOwner,uuid=
       const response=await request(path);if(!response.ok)return 'pending';
       const rows=await response.json();
       if(!active(owner))return 'blocked';
-      if(rows.length===1&&scope(rows[0],row)&&rows[0].status==='corrigida_ia'&&rows[0].feedback&&rows[0].corrigido_em){pending.delete(id);return {state:'saved',row:rows[0]};}
+      if(rows.length===1&&scope(rows[0],row)&&((rows[0].status==='corrigida_ia'&&rows[0].feedback===null&&rows[0].corrigido_em===null)||(rows[0].status==='corrigida_professora'&&rows[0].feedback&&rows[0].corrigido_em))){pending.delete(id);return {state:'saved',row:rows[0]};}
      }catch{}
      return 'pending';
     }

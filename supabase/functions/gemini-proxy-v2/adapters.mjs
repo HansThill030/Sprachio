@@ -29,6 +29,11 @@ export function createAdapters({url,anonKey,serviceKey,geminiKey,model,fetchImpl
       return boundedJson(res,100000,502);
     },
     authorizeClass:async(id,classId,token)=>await isTeacher(id,token)&&await ownsClass(id,classId,token),
+    schoolReview:async(actor,delivery,request,action,version,feedback,reason)=>{
+      const res=await call('/rest/v1/rpc/sprach_school_review',{method:'POST',headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},body:JSON.stringify({p_actor:actor,p_delivery:delivery,p_request:request,p_action:action,p_version:version,p_feedback:feedback,p_reason:reason})});
+      if(!res.ok)fail(503,'review_unavailable');
+      return boundedJson(res,180000,502);
+    },
     schoolAttempt:async(actor,delivery,request,action,feedback=null)=>{
       const res=await call('/rest/v1/rpc/sprach_school_attempt',{method:'POST',headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},body:JSON.stringify({p_actor:actor,p_delivery:delivery,p_request:request,p_action:action,p_feedback:feedback})});
       if(!res.ok)fail(503,'school_operation_unavailable');

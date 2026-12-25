@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHandler} from '../supabase/functions/gemini-proxy-v2/handler.mjs';
+import {createSchoolReview} from '../js/school-review.js';
+const actor='11111111-1111-4111-8111-111111111111',delivery='22222222-2222-4222-8222-222222222222',rid='33333333-3333-4333-8333-333333333333';
+const feedback={niveau_einschaetzung:'B1',status:'erreicht',erfuellung:'Gut',aufbau:'Klar',sprache:'Gut',tipp:'Üben',korrekturen:[]};
+let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name);}
+function fixture(mode='ok'){
+ let calls=[];
+ const handler=createHandler({origins:[],authenticate:async()=>mode==='anon'?null:{id:actor,role:'authenticated',is_anonymous:false},schoolReview:async(...a)=>{calls.push(a);if(mode==='denied')return {state:'unavailable'};if(mode==='conflict')return {state:'conflict'};if(a[3]==='read')return {state:'ai',version:a[4]??0,feedback,history:[]};return {state:'committed',version:a[4]+1};},schoolAttempt:()=>assert.fail('AI attempt'),generate:()=>assert.fail('AI invoked'),reserve:()=>assert.fail('quota invoked')});
+ const send=async(action,extra={})=>{const r=await handler(new Request('https://test.invalid',{method:'POST',headers:{authorization:'Bearer token','content-type':'application/json'},body:JSON.stringify({operation:'school_review',request_id:rid,delivery_id:delivery,action,...extra})}));return {status:r.status,...await r.json()};};
+ return {send,calls};
+}
+await test('read returns private draft through authorized server',async()=>{const f=fixture();assert.equal((await f.send('read')).state,'ai');assert.deepEqual(f.calls[0],[actor,delivery,rid,'read',null,null,null]);});
+await test('historical snapshot uses bounded version',async()=>{const f=fixture();assert.equal((await f.send('read',{version:2})).version,2);assert.equal((await f.send('read',{version:-1})).status,400);});
+await test('anonymous rejected',async()=>{const f=fixture('anon');assert.equal((await f.send('read')).status,401);assert.equal(f.calls.length,0);});
+await test('RPC denied scope fails closed',async()=>{const f=fixture('denied');assert.equal((await f.send('read')).status,403);});
+await test('forged actor and delivery feedback on approve rejected',async()=>{const f=fixture();assert.equal((await f.send('read',{actor})).status,400);assert.equal((await f.send('approve',{version:0,confirm:true,feedback})).status,400);assert.equal(f.calls.length,0);});
+await test('save requires structured feedback, no model invocation',async()=>{const f=fixture();assert.equal((await f.send('save',{version:0,feedback:{status:'x'}})).status,400);assert.equal((await f.send('save',{version:0,feedback})).state,'committed');assert.deepEqual(f.calls[0][5],feedback);});
+for(const action of ['approve','publish'])await test(action+' requires explicit confirmation',async()=>{const f=fixture();assert.equal((await f.send(action,{version:0})).status,400);assert.equal((await f.send(action,{version:0,confirm:true})).state,'committed');});
+await test('rejection requires internal reason',async()=>{const f=fixture();assert.equal((await f.send('reject',{version:0,reason:' '})).status,400);assert.equal((await f.send('reject',{version:0,reason:'Revisar critérios'})).state,'committed');});
+await test('stale version conflict surfaced',async()=>{const f=fixture('conflict');assert.equal((await f.send('publish',{version:0,confirm:true})).status,409);});
+await test('client does not retry unknown write',async()=>{let calls=0;let current=actor;const c=createSchoolReview({currentOwner:()=>current,uuid:()=>rid,invoke:async()=>{calls++;throw Error('lost');}});assert.equal((await c.perform({id:delivery},actor,'publish',1,{confirm:true})).state,'unknown');assert.equal(calls,1);current=null;assert.equal((await c.perform({id:delivery},actor,'read')).state,'unavailable');assert.equal(calls,1);});
+await test('SQL and UI enforce private drafts, immutable version grants, owner and approval fence (static only)',()=>{const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const ai=read('supabase/staging/school_correction_candidate.sql'),sql=read('supabase/staging/school_review_candidate.sql'),hub=read('trainer-hub.html');for(const re of [/create table sprach_ai_private.school_review_versions/,/grant select,insert on sprach_ai_private.school_review_versions to service_role/,/primary key\(delivery_id,version\)/,/values\(p_delivery,0,p_request,p_actor,'ai',p_feedback\)/,/Existing feedback requires separate authorized reconciliation/])assert.match(ai,re);assert.doesNotMatch(ai,/set feedback=d.feedback/);for(const re of [/where id=p_delivery for update/,/owner_now is distinct from p_actor/,/p_version<>v.version/,/p_action='publish' and v.state='approved'/,/if next_state='published' then/,/status='corrigida_professora'/,/revoke all on function[\s\S]+from public,anon,authenticated/])assert.match(sql,re);assert.match(hub,/sub\?\.status==='corrigida_professora'&&sub.feedback&&sub.corrigido_em/);});
+console.log(JSON.stringify({total:count,passed:count,scope:'Mock HTTP and client; SQL/HTML static only'}));
