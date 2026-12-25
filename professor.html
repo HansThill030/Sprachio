@@ -177,20 +177,86 @@ function renderHome(){
   $('btnPrimaryAction').addEventListener('click',()=>turmas.length?abrirTurma(turmas[0].id):$('navCreate').click());
   $('btnCriarTurma').addEventListener('click',criarTurma);
   $('inputNomeTurma').addEventListener('keydown',e=>{if(e.key==='Enter')criarTurma();});
-}async function criarTurma(){
-  const nome = $('inputNomeTurma').value.trim();
-  if (!nome) return;
-  const codigo = gerarCodigo();
+}
+const pendingCreates = new Map();
+const createsInFlight = new Set();
+
+async function fetchCreate(path, options = {}){
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),15000);
+  try { return await sbFetch(path,{...options,signal:controller.signal}); }
+  finally { clearTimeout(timeout); }
+}
+
+async function createKey(table, scope, fields){
+  // Chave por usuário, ação e conteúdo; sem persistir o enunciado em claro.
+  const bytes = new TextEncoder().encode(JSON.stringify(fields));
+  const digest = await crypto.subtle.digest('SHA-256',bytes);
+  const hash = Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('');
+  return 'sprachio:create:' + session.user.id + ':' + table + ':' + scope + ':' + hash;
+}
+async function createConfirmed(table, scope, fields, extra = ()=>({})){
+  const key = await createKey(table,scope,fields);
+  let op = pendingCreates.get(key);
+  if (!op) {
+    try { op = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch(e) { /* fallback em memória */ }
+    if (!op || typeof op.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(op.id) || (table==='turmas' && !/^[A-Z0-9]{6}$/.test(op.codigo||''))) {
+      op = { id: crypto.randomUUID(), ...extra() };
+      try { sessionStorage.setItem(key,JSON.stringify(op)); } catch(e) { /* fallback em memória */ }
+    }
+    pendingCreates.set(key,op);
+  }
+  const payload = {...fields,id:op.id,...(table==='turmas'?{codigo:op.codigo}:{})};
+  const matches = row => row && Object.entries(payload).every(([k,v])=>row[k]===v);
+  const consultar = async () => {
+    const res = await fetchCreate(table+'?id=eq.'+encodeURIComponent(op.id)+'&select=*');
+    if (!res.ok) throw new Error('Não foi possível verificar o registro.');
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length > 1) throw new Error('Resposta de verificação inválida.');
+    return rows[0] || null;
+  };
+  let row = await consultar();
+  if (row && !matches(row)) throw new Error('O registro encontrado não corresponde a esta operação.');
+  if (!row) {
+    // Mesma PK por tentativa; nunca criar um segundo ID para um retry idêntico.
+    try {
+      const res = await fetchCreate(table, {
+        method:'POST', headers:{Prefer:'return=representation'}, body:JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length === 1 && matches(rows[0])) row=rows[0];
+      }
+    } catch(e) { /* timeout ambíguo: consultar pelo mesmo ID */ }
+    if (!row) row=await consultar();
+  }
+  if (!matches(row)) throw new Error('Registro não confirmado. Seus dados foram mantidos. Repita a verificação com os mesmos dados.');
+  pendingCreates.delete(key);
+  try { sessionStorage.removeItem(key); } catch(e) { /* não afeta confirmação */ }
+  return row;
+}
+
+async function criarTurma(){
+  const input = $('inputNomeTurma'), btn = $('btnCriarTurma');
+  const nome = input.value.trim();
+  const lock='turma:' + session.user.id;
+  if (!nome || createsInFlight.has(lock)) return;
+  createsInFlight.add(lock);
+  btn.disabled=true; input.readOnly=true;
+  let confirmado=false;
   try {
-    await sbFetch('turmas', {
-      method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ professor_id: session.user.id, nome, codigo })
-    });
+    await createConfirmed('turmas','nova',{professor_id:session.user.id,nome},()=>({codigo:gerarCodigo()}));
+    confirmado=true;
+    if ($('inputNomeTurma') !== input) return;
+    input.value='';
     await carregarTurmas();
-    renderHome();
+    if ($('inputNomeTurma') === input) renderHome();
   } catch(e) {
-    alert('Não foi possível criar a turma.');
+    alert(confirmado ? 'Turma criada. Não foi possível atualizar a lista; recarregue a página.' :
+      'Criação não confirmada. O nome foi mantido. Repita a verificação com os mesmos dados.');
+  } finally {
+    createsInFlight.delete(lock);
+    btn.disabled=false; input.readOnly=false;
   }
 }
 
@@ -406,17 +472,29 @@ async function abrirTurma(turmaId){
   });
 
   $('btnPostarAtividade').addEventListener('click', async () => {
-    const texto = $('aufgabeTurmaInput').value.trim();
-    if (!texto) return;
+    const input=$('aufgabeTurmaInput'), btn=$('btnPostarAtividade');
+    const texto=input.value.trim(), nivel=niveauSelecionado;
+    const lock='atividade:' + session.user.id + ':' + turmaId;
+    if (!texto || createsInFlight.has(lock)) return;
+    createsInFlight.add(lock);
+    btn.disabled=true; input.readOnly=true;
+    const botoes=Array.from(row.querySelectorAll('button'));
+    botoes.forEach(b=>b.disabled=true);
+    let confirmado=false;
     try {
-      await sbFetch('aufgabas_turma', {
-        method: 'POST',
-        headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ turma_id: turmaId, niveau: niveauSelecionado, aufgabenstellung: texto })
-      });
-      $('aufgabeTurmaInput').value = '';
-      abrirTurma(turmaId); // recarrega
-    } catch(e) { alert('Não foi possível enviar a atividade.'); }
+      await createConfirmed('aufgabas_turma',turmaId,{turma_id:turmaId,niveau:nivel,aufgabenstellung:texto});
+      confirmado=true;
+      if ($('aufgabeTurmaInput') !== input || turmaAtual?.id !== turmaId) return;
+      input.value='';
+      await abrirTurma(turmaId);
+    } catch(e) {
+      alert(confirmado ? 'Atividade publicada. Não foi possível atualizar a lista; recarregue a página.' :
+        'Publicação não confirmada. O enunciado foi mantido. Repita a verificação com os mesmos dados.');
+    } finally {
+      createsInFlight.delete(lock);
+      btn.disabled=false; input.readOnly=false;
+      botoes.forEach(b=>b.disabled=false);
+    }
   });
 
   const aufgabenEl = $('aufgabenList');
