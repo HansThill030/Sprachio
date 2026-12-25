@@ -78,7 +78,17 @@ async function initAuth(){
     return false;
   }
   // Atualiza sessão se expirar
-  _supabase.auth.onAuthStateChange((_event, session) => { _session = session; });
+  _supabase.auth.onAuthStateChange((_event, session) => {
+    const anterior = _session?.user?.id;
+    _session = session;
+    if (anterior && anterior !== session?.user?.id) {
+      clearTimeout(draftSaveTimer);
+      pararSalvamentoNuvemPeriodico();
+      pararCronometro();
+      if ($('textInput')) $('textInput').value = '';
+      location.href = '/login';
+    }
+  });
   // Mostra email no header
   const userEl = document.getElementById('userEmail');
   if (userEl) userEl.textContent = _session.user.email;
@@ -644,27 +654,38 @@ if ($('btnToSchreiben')) $('btnToSchreiben').addEventListener('click', () => {
 const DRAFT_KEY = 'sprachio_draft';
 let draftSaveTimer = null;
 
+function draftIdFrom(niveau, tipo, tarefa){
+  if (tarefa?.classroom || tarefa?.aufgabe_id) {
+    return JSON.stringify(['classroom', tarefa?.turma_id, tarefa?.aufgabe_id]);
+  }
+  return JSON.stringify(['practice', niveau, tipo, tarefa?.thema || '', tarefa?.aufgabe || '', tarefa?.quelltext || '']);
+}
 function draftIdAtual(){
-  // Identifica a tarefa atual (nível + tipo + tema) pra não misturar rascunhos de tarefas diferentes
-  const thema = state.aufgabaObj?.thema || (state.aufgabaObj?.aufgabe || '').slice(0, 40);
-  return `${state.niveau}|${state.tipoKey}|${thema}`;
+  return draftIdFrom(state.niveau, state.tipoKey, state.aufgabaObj);
+}
+function draftKeyAtual(){
+  return _session?.user?.id ? DRAFT_KEY + ':' + encodeURIComponent(_session.user.id) : null;
 }
 
 function salvarRascunho(){
+  const key = draftKeyAtual();
   const text = $('textInput').value;
-  if (!text.trim()) { limparRascunho(); return; }
+  if (!key) return false;
+  if (!text.trim()) { limparRascunho(); return true; }
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({
-      id: draftIdAtual(),
-      text,
-      savedAt: new Date().toISOString()
+    localStorage.setItem(key, JSON.stringify({
+      id: draftIdAtual(), text, savedAt: new Date().toISOString()
     }));
-  } catch(e) { /* localStorage indisponível — ignora silenciosamente */ }
+    return true;
+  } catch(e) { return false; }
 }
 
 function restaurarRascunho(){
+  const key = draftKeyAtual();
+  if (!key) return;
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    // O formato legado não tinha dono verificável: não restaurar em outra conta.
+    const raw = localStorage.getItem(key);
     if (!raw) return;
     const draft = JSON.parse(raw);
     if (draft.id === draftIdAtual() && draft.text && !$('textInput').value.trim()) {
@@ -672,11 +693,16 @@ function restaurarRascunho(){
       updateWordCount();
       mostrarAvisoRascunho();
     }
-  } catch(e) { /* ignora */ }
+  } catch(e) { /* rascunho indisponível */ }
 }
 
 function limparRascunho(){
-  try { localStorage.removeItem(DRAFT_KEY); } catch(e) {}
+  const key = draftKeyAtual();
+  if (!key) return;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw && JSON.parse(raw).id === draftIdAtual()) localStorage.removeItem(key);
+  } catch(e) { /* não apagar rascunho de outro contexto */ }
 }
 
 function mostrarAvisoRascunho(){
@@ -824,6 +850,7 @@ function retomarRascunhoNuvem(rascunho){
   aufgabeVisivel = true;
   renderAufgabeInline();
   $('textInput').value = rascunho.texto || '';
+  if (!$('textInput').value.trim()) restaurarRascunho();
   updateWordCount();
 
   state.maxPage = Math.max(state.maxPage, 2);
@@ -851,27 +878,92 @@ if ($('textInput')) $('textInput').addEventListener('input', () => {
   draftSaveTimer = setTimeout(salvarRascunho, 800);
 });
 if ($('btnBackToAtividade')) $('btnBackToAtividade').addEventListener('click', () => { pararSalvamentoNuvemPeriodico(); goToPage('aufgabe'); });
-async function enviarEntregaTurma(text) {
-  if (!_session?.user?.id || !state.aufgabaObj?.aufgabe_id || !state.aufgabaObj?.turma_id) {
+let envioEmAndamento = false;
+
+async function fetchEnvio(path, options = {}){
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),15000);
+  try { return await sbFetch(path,{...options,signal:controller.signal}); }
+  finally { clearTimeout(timeout); }
+}
+
+function contextoEnvio(){
+  return { user: _session?.user?.id, turma: state.aufgabaObj?.turma_id, tarefa: state.aufgabaObj?.aufgabe_id, draft: draftIdAtual() };
+}
+function contextoAindaAtivo(ctx){
+  return ctx.user === _session?.user?.id && ctx.draft === draftIdAtual();
+}
+
+async function consultarEntrega(ctx){
+  if (!ctx.user || ctx.user !== _session?.user?.id) throw new Error('Sessão alterada.');
+  const q = 'entregas_turma?select=id,tarefa_id,turma_id,aluno_id,texto,status'
+    + '&tarefa_id=eq.' + encodeURIComponent(ctx.tarefa)
+    + '&aluno_id=eq.' + encodeURIComponent(ctx.user) + '&limit=2';
+  const res = await fetchEnvio(q);
+  if (!res.ok) throw new Error('Não foi possível verificar a entrega.');
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length > 1) throw new Error('Resposta de entrega inválida.');
+  if (rows.length && (rows[0].turma_id !== ctx.turma || rows[0].tarefa_id !== ctx.tarefa || rows[0].aluno_id !== ctx.user)) {
+    throw new Error('Entrega fora do contexto.');
+  }
+  return rows[0] || null;
+}
+
+async function enviarEntregaTurma(text, ctx = contextoEnvio()) {
+  if (!ctx.user || !ctx.tarefa || !ctx.turma || !contextoAindaAtivo(ctx)) {
     throw new Error('A atividade da turma não pôde ser identificada.');
   }
-
-  const res = await sbFetch('entregas_turma', {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({
-      tarefa_id: state.aufgabaObj.aufgabe_id,
-      turma_id: state.aufgabaObj.turma_id,
-      aluno_id: _session.user.id,
-      aluno_email: _session.user.email || null,
-      texto: text,
-      status: 'enviada'
-    })
-  });
-  if (!res.ok) {
-    const detalhe = await res.text().catch(() => '');
-    throw new Error('Entrega HTTP ' + res.status + ': ' + detalhe);
+  const igual = row => row && row.id && row.texto === text && ['enviada','em_correcao_ia','corrigida_ia','corrigida_professora'].includes(row.status);
+  const anterior = await consultarEntrega(ctx);
+  if (anterior) {
+    if (igual(anterior)) return anterior;
+    throw new Error('Já existe uma entrega diferente ou recusada. Consulte o professor antes de reenviar.');
   }
+  if (!contextoAindaAtivo(ctx)) throw new Error('Sessão ou atividade alterada.');
+  try {
+    // INSERT sem upsert: não sobrescreve uma entrega já corrigida.
+    const res = await fetchEnvio('entregas_turma', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        tarefa_id: ctx.tarefa, turma_id: ctx.turma, aluno_id: ctx.user,
+        aluno_email: _session.user.email || null, texto: text, status: 'enviada'
+      })
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+      if (igual(row) && row.id && row.aluno_id === ctx.user && row.tarefa_id === ctx.tarefa && row.turma_id === ctx.turma) return row;
+    }
+  } catch (e) { /* resposta ambígua: consultar antes de permitir nova tentativa */ }
+  const confirmado = await consultarEntrega(ctx);
+  if (igual(confirmado)) return confirmado;
+  if (confirmado) throw new Error('Já existe uma entrega diferente ou recusada. Consulte o professor.');
+  throw new Error('Entrega não confirmada. Seu texto foi mantido; tente verificar novamente.');
+}
+
+async function limparRascunhoConfirmado(ctx, textoOriginal){
+  if (!contextoAindaAtivo(ctx)) return;
+  const key = draftKeyAtual();
+  try {
+    const raw = key && localStorage.getItem(key);
+    if (raw) {
+      const draft = JSON.parse(raw);
+      if (draft.id === ctx.draft && draft.text === textoOriginal) localStorage.removeItem(key);
+    }
+  } catch(e) { /* preservar em caso de dúvida */ }
+  try {
+    // Não excluir outro rascunho gravado por um segundo dispositivo.
+    const remote = await fetchEnvio('rascunhos?user_id=eq.' + encodeURIComponent(ctx.user) + '&select=*&limit=1');
+    if (!remote.ok) return;
+    const rows = await remote.json();
+    const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+    if (!contextoAindaAtivo(ctx) || !row || row.user_id !== ctx.user || row.texto !== textoOriginal
+        || !row.atualizado_em || draftIdFrom(row.niveau,row.tipo_key,row.aufgaba_obj) !== ctx.draft) return;
+    const res = await fetchEnvio('rascunhos?user_id=eq.' + encodeURIComponent(ctx.user)
+      + '&atualizado_em=eq.' + encodeURIComponent(row.atualizado_em), {method:'DELETE'});
+    if (!res.ok) console.warn('Rascunho original mantido após confirmação.');
+  } catch(e) { /* entrega confirmada; manter rascunho é mais seguro */ }
 }
 
 function mostrarEntregaEnviada() {
@@ -881,34 +973,64 @@ function mostrarEntregaEnviada() {
   if (aviso) aviso.style.display = 'block';
 }
 
-if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
-  const text = $('textInput').value.trim();
-  if (!text) return;
-  pararCronometro();
-  limparRascunho();
-  pararSalvamentoNuvemPeriodico();
-  await apagarRascunhoNuvem();
-  state._textoEnviado = text;
-  state.maxPage = Math.max(state.maxPage, 3);
-  goToPage('korrektur');
-
-  if (state.classroomSubmission) {
-    $('loadingResult').style.display = 'block';
-    $('loadingResult').querySelector('.spin')?.remove();
-    $('loadingResult').innerHTML = '<div style="font-size:1.2rem;margin-bottom:8px;">✓</div><strong>Enviando para o professor…</strong>';
-    try {
-      await enviarEntregaTurma(text);
-      mostrarEntregaEnviada();
-    } catch (e) {
-      console.error(e);
-      $('loadingResult').innerHTML = '<div style="color:var(--err);">Não foi possível enviar a atividade. Tente novamente.</div>';
-    }
-    return;
+function statusEnvio(mensagem){
+  let el = $('statusEnvio');
+  if (!el) {
+    el = document.createElement('p');
+    el.id = 'statusEnvio';
+    el.setAttribute('role','status');
+    $('btnSenden').insertAdjacentElement('afterend',el);
   }
+  el.textContent = mensagem;
+}
 
-  $('loadingResult').style.display = 'block';
-  $('feedback').style.display = 'none';
-  await runKorrektur(text);
+if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
+  const entrada = $('textInput');
+  const textoOriginal = entrada.value;
+  const text = textoOriginal.trim();
+  if (!text || envioEmAndamento) return;
+  const ctx = contextoEnvio();
+  if (!ctx.user) { statusEnvio('Sessão expirada. Antes de sair, copie seu texto.'); return; }
+  envioEmAndamento = true;
+  const btn = $('btnSenden');
+  btn.disabled = true;
+  entrada.readOnly = true;
+  clearTimeout(draftSaveTimer);
+  const localSalvo = salvarRascunho();
+  pararSalvamentoNuvemPeriodico();
+  try {
+    if (state.classroomSubmission) {
+      statusEnvio('Verificando e enviando atividade…');
+      await enviarEntregaTurma(text, ctx);
+      if (!contextoAindaAtivo(ctx)) return;
+      pararCronometro();
+      state._textoEnviado = text;
+      state.maxPage = Math.max(state.maxPage, 3);
+      goToPage('korrektur');
+      mostrarEntregaEnviada();
+      statusEnvio('Entrega confirmada.');
+      await limparRascunhoConfirmado(ctx, textoOriginal);
+    } else {
+      // A prática livre mantém seu rascunho até A-04 validar a gravação de feedback.
+      pararCronometro();
+      state._textoEnviado = text;
+      state.maxPage = Math.max(state.maxPage, 3);
+      goToPage('korrektur');
+      $('loadingResult').style.display = 'block';
+      $('feedback').style.display = 'none';
+      await runKorrektur(text);
+    }
+  } catch(e) {
+    if (contextoAindaAtivo(ctx)) {
+      statusEnvio((e?.message || 'Não foi possível confirmar a operação.') +
+        (localSalvo ? ' Rascunho local mantido.' : ' Texto mantido no editor; copie antes de recarregar.'));
+      iniciarSalvamentoNuvemPeriodico();
+    }
+  } finally {
+    envioEmAndamento = false;
+    btn.disabled = false;
+    entrada.readOnly = false;
+  }
 });
 
 /* ---------- Page: korrektur ---------- */
