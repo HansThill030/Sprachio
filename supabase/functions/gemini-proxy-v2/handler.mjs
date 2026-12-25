@@ -32,6 +32,14 @@ function validImage(img){
 }
 export function validateInput(body){
   if(!object(body)||!isUuid(body.request_id))fail(400,'invalid_request');
+  if(body.operation==='school_status'){
+    if(!hasOnly(body,['request_id','operation','delivery_id'])||!isUuid(body.delivery_id))fail(400,'invalid_school_request');
+    return {...body};
+  }
+  if(body.operation==='school_recovery'){
+    if(!hasOnly(body,['request_id','operation','delivery_id','confirm'])||!isUuid(body.delivery_id)||body.confirm!==true)fail(400,'invalid_recovery_request');
+    return {...body};
+  }
   const base=['request_id','operation','max_tokens'];
   if(!Number.isInteger(body.max_tokens)||body.max_tokens<128||body.max_tokens>LIMITS.output)fail(400,'invalid_token_limit');
   if(body.operation==='school_correction'){
@@ -58,7 +66,7 @@ function schoolFeedback(text){
     !Array.isArray(x.korrekturen)||x.korrekturen.length>6||!x.korrekturen.every(v=>hasOnly(v,['original','korrektur','erklaerung'])&&['original','korrektur','erklaerung'].every(k=>str(v[k],1000))))fail(502,'invalid_model_output');
   return JSON.stringify(x);
 }
-export function createHandler({authenticate,authorizeSchool,authorizeClass,reserve,generate,origins}){
+export function createHandler({authenticate,schoolAttempt,authorizeClass,reserve,generate,origins}){
   const allowed=new Set(origins);
   return async request=>{
     const origin=request.headers.get('origin');
@@ -76,10 +84,46 @@ export function createHandler({authenticate,authorizeSchool,authorizeClass,reser
       if(!(request.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))fail(415,'json_required');
       const input=validateInput(await boundedJson(request,LIMITS.body));
       let prompt=input.prompt;
+      if(input.operation==='school_status'){
+        const result=await schoolAttempt(user.id,input.delivery_id,input.request_id,'inspect');
+        if(['ready','completed'].includes(result?.state))return respond(200,{state:result.state});
+        if(['in_progress','recovery_required'].includes(result?.state)&&isUuid(result.request_id))return respond(200,{state:result.state,request_id:result.request_id});
+        fail(403,'school_access_denied');
+      }
+      if(input.operation==='school_recovery'){
+        const result=await schoolAttempt(user.id,input.delivery_id,input.request_id,'recover');
+        if(result?.state==='recovered')return respond(200,{state:'recovered'});
+        if(result?.state==='in_progress')return respond(409,{state:'in_progress'});
+        fail(403,'school_access_denied');
+      }
       if(input.operation==='school_correction'){
-        const data=await authorizeSchool(user.id,input.delivery_id,auth.slice(7));
-        if(!data)fail(403,'school_access_denied');
-        prompt=schoolPrompt(data);
+        const attempt=(action,feedback)=>schoolAttempt(user.id,input.delivery_id,input.request_id,action,feedback);
+        const claim=await attempt('claim');
+        if(claim?.state==='completed')return respond(200,{state:'completed'});
+        if(claim?.state==='failed')return respond(409,{state:'failed'});
+        if(['in_progress','recovery_required'].includes(claim?.state)&&isUuid(claim.request_id))
+          return respond(409,{state:claim.state,request_id:claim.request_id});
+        if(claim?.state!=='claimed')fail(403,'school_access_denied');
+        let feedback;
+        try{
+          prompt=schoolPrompt(claim);
+          const result=await reserve(user.id,input.request_id,input.operation,input.max_tokens);
+          if(result==='duplicate')fail(409,'request_already_reserved');
+          if(result==='limit')fail(429,'daily_limit_reached');
+          if(result!=='reserved')fail(503,'quota_unavailable');
+          const text=await generate({prompt,images:[],maxTokens:input.max_tokens});
+          if(!str(text,LIMITS.feedback))fail(502,'invalid_model_output');
+          feedback=JSON.parse(schoolFeedback(text));
+        }catch(error){
+          // Release only our active attempt; preserve quota. Failure to confirm means unknown.
+          const release=await attempt('fail');
+          if(release?.state!=='failed')return respond(503,{state:'unknown'});
+          return respond(error instanceof ApiError?error.status:503,{state:'failed',error:error instanceof ApiError?error.code:'service_unavailable'});
+        }
+        // A lost finish response may already have committed. Never release or re-generate here.
+        const final=await attempt('finish',feedback);
+        if(final?.state==='completed')return respond(200,{state:'completed'});
+        return respond(503,{state:'unknown'});
       }
       if(input.operation==='assignment_generation'&&!await authorizeClass(user.id,input.class_id,auth.slice(7)))fail(403,'class_access_denied');
       const result=await reserve(user.id,input.request_id,input.operation,input.max_tokens);
@@ -89,7 +133,7 @@ export function createHandler({authenticate,authorizeSchool,authorizeClass,reser
       // Never retry provider automatically; a lost response may have incurred cost.
       const text=await generate({prompt,images:input.images??[],maxTokens:input.max_tokens});
       if(!str(text,LIMITS.feedback))fail(502,'invalid_model_output');
-      return respond(200,{text:input.operation==='school_correction'?schoolFeedback(text):text});
+      return respond(200,{text});
     }catch(error){
       if(error instanceof ApiError)return respond(error.status,{error:error.code});
       return respond(503,{error:'service_unavailable'});

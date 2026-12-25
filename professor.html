@@ -46,6 +46,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { getInitialSession, watchSession, stopProtectedPage, loginUrl, readRole } from '/js/auth-flow.js';
 import { createTeacherCorrection } from '/js/teacher-correction.js';
+import { createServerTeacherCorrection } from '/js/teacher-correction-v2.js';
 import { invitationCode, accessV2Enabled, removeMember } from '/js/access-control.js';
 
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
@@ -93,7 +94,22 @@ let ehProfessor = false;
 let confirmedRole = null;
 let turmas = [];
 let turmaAtual = null;
-const teacherCorrection = createTeacherCorrection({
+const schoolServerEnabled=accessV2Enabled(window.SCHREIBTRAINER_CONFIG);
+const teacherCorrection = schoolServerEnabled ? createServerTeacherCorrection({
+  currentOwner:()=>session?.user?.id,
+  request:sbFetch,
+  invoke:async(body,owner)=>{
+    if(session?.user?.id!==owner)throw Error('session changed');
+    const response=await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy-v2`,{
+      method:'POST',signal:AbortSignal.timeout(115000),
+      headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+session.access_token},
+      body:JSON.stringify(body)
+    });
+    const data=await response.json();
+    if(!data || typeof data.state!=='string')throw Error('operation not confirmed');
+    return data;
+  }
+}) : createTeacherCorrection({
   currentOwner:()=>session?.user?.id,
   request:sbFetch,
   authorize:async(owner,id)=>{
@@ -119,6 +135,7 @@ const teacherCorrection = createTeacherCorrection({
   }
 });
 
+clearTeacherCorrection=()=>teacherCorrection.clear();
 
 // A etapa de OTP do login não é uma garantia de AAL2. A autorização
 // efetiva pertence às RLS/funções; não inventar um marcador de verificação local.
@@ -513,7 +530,7 @@ async function abrirTurma(turmaId){
           <div style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:8px;">Atividade: ${escapeHtml(aufgabe?.aufgabenstellung || e.tarefa_id)}</div>
           <div style="white-space:pre-wrap;line-height:1.65;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;font-size:0.92rem;">${escapeHtml(e.texto)}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-            ${(e.status === 'enviada' || teacherCorrection.hasPending(e,session?.user?.id)) ? `<button class="primary" data-ia-entrega="${e.id}">${teacherCorrection.hasPending(e,session?.user?.id) ? 'Salvar feedback novamente' : 'Gerar feedback com IA'}</button>` : ''}
+            ${(e.status === 'enviada' || (schoolServerEnabled && e.status==='em_correcao_ia') || teacherCorrection.hasPending(e,session?.user?.id)) ? `<button class="primary" data-ia-entrega="${e.id}">${schoolServerEnabled && (e.status==='em_correcao_ia'||teacherCorrection.hasPending(e,session?.user?.id)) ? 'Verificar correção' : teacherCorrection.hasPending(e,session?.user?.id) ? 'Salvar feedback novamente' : 'Gerar feedback com IA'}</button>` : ''}
             <button class="ghost" data-toggle-feedback="${e.id}">${e.feedback ? 'Feedback anzeigen' : 'Nur ansehen'}</button>
           </div>
           <p data-correction-status role="status" style="font-size:0.84rem;color:var(--ink-soft);"></p>
@@ -554,7 +571,8 @@ async function abrirTurma(turmaId){
         const entrega=entregasTurma.find(e=>e.id===btn.dataset.iaEntrega);
         if (!owner || !entrega || turmaAtual?.id!==turmaId || teacherCorrection.isRunning(entrega,owner)) return;
         const task=Array.isArray(aufgabenTurma) ? aufgabenTurma.find(a=>a.id===entrega.tarefa_id) : null;
-        const retry=teacherCorrection.hasPending(entrega,owner);
+        const retry=teacherCorrection.hasPending(entrega,owner)||(schoolServerEnabled&&entrega.status==='em_correcao_ia');
+        if(schoolServerEnabled&&teacherCorrection.recoveryRequired(entrega,owner)&&!confirm('Recuperar a tentativa expirada? Nenhuma nova correção será gerada agora.'))return;
         if (!retry && !confirm('Gerar feedback preliminar por IA para esta entrega? A avaliação pedagógica continua sendo responsabilidade do professor.')) return;
         const card=btn.closest('[data-entrega-card]');
         const status=card.querySelector('[data-correction-status]');
@@ -576,12 +594,16 @@ async function abrirTurma(turmaId){
           btn.hidden=true;
           return;
         }
-        if (outcome==='pending') {
-          status.textContent='A gravação ainda não foi confirmada. Salve novamente sem gerar outro feedback. Não feche a página até confirmar.';
-          btn.textContent='Salvar feedback novamente';
+        if (outcome==='recovery') {
+          status.textContent='A tentativa expirou. Confirme a recuperação antes de iniciar uma nova correção.';
+          btn.textContent='Recuperar tentativa expirada';btn.disabled=false;
+        } else if (outcome==='pending') {
+          status.textContent=schoolServerEnabled?'Resultado ainda não confirmado. Verifique a tentativa sem gerar outra correção.':'A gravação ainda não foi confirmada. Salve novamente sem gerar outro feedback. Não feche a página até confirmar.';
+          btn.textContent=schoolServerEnabled?'Verificar correção':'Salvar feedback novamente';
           btn.disabled=false;
         } else if (outcome==='retryable') {
-          status.textContent='A IA não retornou feedback válido. A entrega voltou ao estado anterior; você pode tentar novamente.';
+          if(schoolServerEnabled){entrega.status='enviada';card.querySelector('[data-correction-state]').textContent='Aguardando correção';}
+          status.textContent=schoolServerEnabled?'A entrega está disponível. Confirme para iniciar uma nova correção.':'A IA não retornou feedback válido. A entrega voltou ao estado anterior; você pode tentar novamente.';
           btn.textContent='Gerar feedback com IA';
           btn.disabled=false;
         } else {

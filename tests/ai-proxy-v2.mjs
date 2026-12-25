@@ -13,7 +13,13 @@ const request=(body=input,headers={})=>new Request('https://staging.example.test
 const make=(mode='ok')=>{
  let calls=[],reserved=new Set();
  const handler=createHandler({origins:[origin],authenticate:async token=>{calls.push('auth');if(mode==='auth-error')throw Error('offline');return mode==='unauth'?null:{id:user,role:mode==='role-invalid'?'service_role':'authenticated',is_anonymous:mode==='anonymous'};},
- authorizeSchool:async()=>{calls.push('school');return mode==='denied'?null:mode==='invalid-delivery'?{texto:'',niveau:'B1',aufgabenstellung:'task'}:{texto:'Schülertext.',niveau:'B1',aufgabenstellung:'Schreibe.'};},
+ schoolAttempt:async(id,d,r,action,fb)=>{calls.push(action);assert.equal(id,user);assert.equal(d,delivery);assert.equal(r,reqId);
+   if(mode==='denied')return {state:'unavailable'};
+   if(action==='claim')return {state:'claimed',texto:mode==='invalid-delivery'?'':'Schülertext.',niveau:'B1',aufgabenstellung:'Schreibe.'};
+   if(action==='finish'){assert.deepEqual(fb,feedback);return {state:'completed'};}
+   if(action==='fail')return {state:'failed'};
+   return {state:'unavailable'};
+ },
  authorizeClass:async()=>{calls.push('class');return mode!=='denied';},
  reserve:async(id,rid)=>{calls.push('reserve');assert.equal(id,user);if(mode==='quota-error')throw Error('offline');if(mode==='quota-unknown')return {ok:true};if(mode==='limit')return 'limit';if(reserved.has(rid))return 'duplicate';reserved.add(rid);return 'reserved';},
  generate:async x=>{calls.push('model');if(mode==='provider-error')throw Error('private upstream details');if(mode==='bad-school')return '{}';if(x.prompt.includes('Schülertext'))return JSON.stringify(feedback);return 'Feedback';}});
@@ -40,7 +46,7 @@ await test('JPEG signature accepted (full decode intentionally not asserted)',()
 await test('school role denied',()=>expect('denied',403,school,{},['reserve','model']));
 await test('school input cannot include supplied text',()=>expect('ok',400,{...school,prompt:'forged'},{},['reserve','model']));
 await test('school malformed data denied',()=>expect('invalid-delivery',409,school,{},['reserve','model']));
-await test('school authorised output validated',async()=>{const {x,r}=await expect('ok',200,school);assert.deepEqual(x.calls,['auth','school','reserve','model']);assert.deepEqual(JSON.parse((await r.json()).text),feedback);});
+await test('school authorised output validated',async()=>{const {x,r}=await expect('ok',200,school);assert.deepEqual(x.calls,['auth','claim','reserve','model','finish']);assert.deepEqual(await r.json(),{state:'completed'});});
 await test('invalid feedback does not return success',()=>expect('bad-school',502,school));
 await test('class generation requires ownership',()=>expect('denied',403,{...input,operation:'assignment_generation',class_id:classId},{},['reserve','model']));
 await test('class generation accepted',()=>expect('ok',200,{...input,operation:'assignment_generation',class_id:classId}));
@@ -58,14 +64,16 @@ function adapters(mode='ok'){
   if(u.pathname.endsWith('/entregas_turma'))return reply([{id:delivery,turma_id:classId,tarefa_id:taskId,status:'em_correcao_ia',texto:'Ein Text'}]);
   if(u.pathname.endsWith('/turmas'))return reply(mode==='other-class'?[]:[{id:classId,professor_id:user}]);
   if(u.pathname.endsWith('/aufgabas_turma'))return reply([{id:taskId,turma_id:mode==='wrong-task'?'wrong':classId,niveau:'B1',aufgabenstellung:'Schreibe'}]);
+  if(u.pathname.endsWith('/sprach_school_attempt'))return reply({state:'claimed',texto:'Ein Text',niveau:'B1',aufgabenstellung:'Schreibe'});
   if(u.pathname.endsWith('/sprach_reserve_ai_quota'))return reply(mode==='rpc-failure'?{}:'reserved',mode==='rpc-failure'?500:200);
   if(u.hostname==='generativelanguage.googleapis.com')return reply({candidates:[{finishReason:mode==='truncated'?'MAX_TOKENS':'STOP',content:{parts:[{thought:true,text:'hidden'},{text:'Antwort'}]}}]});
   throw Error('unexpected path');
  }});
  return {a,calls};
 }
-await test('real adapter checks teacher, class, task with caller token',async()=>{const {a,calls}=adapters();assert.deepEqual(await a.authorizeSchool(user,delivery,'token'),{texto:'Ein Text',niveau:'B1',aufgabenstellung:'Schreibe'});assert(calls.every(c=>c.opts.headers.Authorization==='Bearer token'));assert(calls.every(c=>c.opts.headers.apikey==='public-test'));});
-for(const mode of ['student','other-class','wrong-task'])await test('adapter '+mode+' denied',async()=>{const {a}=adapters(mode);assert.equal(await a.authorizeSchool(user,delivery,'token'),null);});
+await test('school adapter sends only verified actor and operation to service RPC',async()=>{const {a,calls}=adapters();assert.deepEqual(await a.schoolAttempt(user,delivery,reqId,'claim'),{state:'claimed',texto:'Ein Text',niveau:'B1',aufgabenstellung:'Schreibe'});assert.equal(calls[0].opts.headers.Authorization,'Bearer server-test');assert.deepEqual(JSON.parse(calls[0].opts.body),{p_actor:user,p_delivery:delivery,p_request:reqId,p_action:'claim',p_feedback:null});});
+for(const mode of ['student','other-class'])await test('class adapter '+mode+' denied',async()=>{const {a}=adapters(mode);assert.equal(await a.authorizeClass(user,classId,'token'),false);});
+await test('school recovery rejects missing confirmation',()=>expect('ok',400,{operation:'school_recovery',request_id:reqId,delivery_id:delivery}));
 await test('static public/service keys rejected as user credentials',async()=>{const {a,calls}=adapters();assert.equal(await a.authenticate('public-test'),null);assert.equal(await a.authenticate('server-test'),null);assert.equal(calls.length,0);});
 await test('quota RPC restricted credentials',async()=>{const {a,calls}=adapters();assert.equal(await a.reserve(user,reqId,'practice',2000),'reserved');assert.equal(calls[0].opts.headers.Authorization,'Bearer server-test');assert.equal(JSON.parse(calls[0].opts.body).p_user,user);});
 await test('quota RPC failure throws',async()=>{const {a}=adapters('rpc-failure');await assert.rejects(a.reserve(user,reqId,'practice',2000));});

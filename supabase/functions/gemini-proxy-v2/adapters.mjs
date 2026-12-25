@@ -29,13 +29,10 @@ export function createAdapters({url,anonKey,serviceKey,geminiKey,model,fetchImpl
       return boundedJson(res,100000,502);
     },
     authorizeClass:async(id,classId,token)=>await isTeacher(id,token)&&await ownsClass(id,classId,token),
-    authorizeSchool:async(id,deliveryId,token)=>{
-      if(!await isTeacher(id,token))return null;
-      const d=await select('entregas_turma',{id:'eq.'+deliveryId,select:'id,turma_id,tarefa_id,status,texto'},token);
-      if(d?.id!==deliveryId||d.status!=='em_correcao_ia'||!await ownsClass(id,d.turma_id,token))return null;
-      const task=await select('aufgabas_turma',{id:'eq.'+d.tarefa_id,turma_id:'eq.'+d.turma_id,select:'id,turma_id,niveau,aufgabenstellung'},token);
-      if(task?.id!==d.tarefa_id||task.turma_id!==d.turma_id)return null;
-      return {texto:d.texto,niveau:task.niveau,aufgabenstellung:task.aufgabenstellung};
+    schoolAttempt:async(actor,delivery,request,action,feedback=null)=>{
+      const res=await call('/rest/v1/rpc/sprach_school_attempt',{method:'POST',headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},body:JSON.stringify({p_actor:actor,p_delivery:delivery,p_request:request,p_action:action,p_feedback:feedback})});
+      if(!res.ok)fail(503,'school_operation_unavailable');
+      return boundedJson(res,180000,502);
     },
     reserve:async(userId,requestId,operation,maxTokens)=>{
       const res=await call('/rest/v1/rpc/sprach_reserve_ai_quota',{method:'POST',headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},body:JSON.stringify({p_user:userId,p_request:requestId,p_operation:operation,p_max_tokens:maxTokens})});
