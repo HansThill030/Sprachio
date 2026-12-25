@@ -417,6 +417,7 @@ $('btnKorrigieren').addEventListener('click', async () => {
   $('formArea').style.display = 'none';
   $('loadingResult').style.display = 'block';
   $('feedback').style.display = 'none';
+  $('practiceSaveStatus')?.remove?.();
 
   try {
     if (state.niveau === 'B1') {
@@ -439,6 +440,7 @@ $('btnNovaKorrektur').addEventListener('click', () => {
   $('musterloesungResult').innerHTML = '';
   $('btnMusterloesung').textContent = '📄 Musterlösung anzeigen';
   $('feedback').style.display = 'none';
+  $('practiceSaveStatus')?.remove?.();
   $('navNovaCorrekturWrap').style.display = 'none';
   $('formArea').style.display = 'block';
   $('aufgabenstellung').value = '';
@@ -457,6 +459,7 @@ const TRANSKRIPTIONSREGELN = `TRANSKRIPTIONSREGELN (nur relevant, wenn ein Foto 
 - Die Überschrift zählt als Zeile 1, gesamter Text mit Zeilennummerierung versehen`;
 
 async function runKorrekturDSD1(aufgabenstellung, textoDigitado, imagens){
+  const correctionOwner = session?.user?.id; const correctionLevel = state.niveau;
   const temFoto = imagens && imagens.length;
   const quelleInfo = temFoto
     ? `Der Schülertext liegt als ${imagens.length > 1 ? imagens.length + ' Fotos eines handschriftlichen, mehrseitigen Textes' : 'Foto eines handschriftlichen Blatts'} vor. Führe zuerst Schritt 1 (Diplomatische Transkription) direkt anhand des/der Fotos durch${imagens.length > 1 ? ' (Seiten in der gegebenen Reihenfolge zusammenhängend transkribieren)' : ''}.`
@@ -518,7 +521,9 @@ Punkte pro Kategorie: 0-3. Gesamt: max 24 Punkte. Halte "begruendung" und "beleg
 
   const raw = await callGemini(prompt, temFoto ? 8000 : 6500, imagens);
   const json = extractJson(raw);
+  if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackDSD1(json);
+  mostrarEstadoPersistencia('Confirmando gravação…');
 
   const textoTranscrito = (json.schritt1_transkription || []).map(l => l.text).join(' ') || textoDigitado || '';
   const feedbackSimples = {
@@ -543,6 +548,7 @@ Punkte pro Kategorie: 0-3. Gesamt: max 24 Punkte. Halte "begruendung" und "beleg
    max. 20 Punkte, A2 gilt ab 12 Punkten als erreicht.
    ============================================================ */
 async function runKorrekturIVA2(aufgabenstellung, textoDigitado, imagens){
+  const correctionOwner = session?.user?.id; const correctionLevel = state.niveau;
   const quelleInfo = imagens && imagens.length
     ? `Der Schülertext liegt als ${imagens.length > 1 ? imagens.length + ' Fotos eines handschriftlichen, mehrseitigen Textes' : 'Foto eines handschriftlichen Blatts'} vor. Führe zuerst eine wortgetreue Transkription anhand des/der Fotos durch (siehe Transkriptionsregeln), bevor du bewertest.`
     : `SCHÜLERTEXT (bereits digital erfasst):\n"""\n${textoDigitado}\n"""`;
@@ -595,7 +601,9 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
 
   const raw = await callGemini(prompt, 5500, imagens);
   const json = extractJson(raw);
+  if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackIVA2(json);
+  mostrarEstadoPersistencia('Confirmando gravação…');
 
   const feedbackSimples = {
     niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
@@ -669,6 +677,7 @@ function renderFeedbackIVA2(json){
 }
 
 async function runKorrekturGenerico(aufgabenstellung, textoDigitado, imagens){
+  const correctionOwner = session?.user?.id; const correctionLevel = state.niveau;
   const quelleInfo = imagens && imagens.length
     ? `Der Schülertext liegt als ${imagens.length > 1 ? imagens.length + ' Fotos eines handschriftlichen, mehrseitigen Textes' : 'Foto eines handschriftlichen Blatts'} vor. Transkribiere zuerst wortgetreu (siehe Transkriptionsregeln), bevor du bewertest.`
     : `SCHÜLERTEXT (bereits digital erfasst):\n"""\n${textoDigitado}\n"""`;
@@ -692,7 +701,9 @@ Maximal 6 Korrekturen, wichtigste zuerst.`;
 
   const raw = await callGemini(prompt, 4800, imagens);
   const json = extractJson(raw);
+  if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackGenerico(json);
+  mostrarEstadoPersistencia('Confirmando gravação…');
   await salvarHistorico(aufgabenstellung, json.transkription || textoDigitado || '', json);
 }
 
@@ -803,9 +814,26 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Nível s
   btn.textContent = '📄 Musterlösung anzeigen';
 });
 
+function mostrarEstadoPersistencia(message) {
+  const feedback = $('feedback');
+  if (!feedback) return;
+  let status = $('practiceSaveStatus');
+  if (!status) {
+    status = document.createElement('p');
+    status.id = 'practiceSaveStatus';
+    status.setAttribute('role', 'status');
+    feedback.prepend(status);
+  }
+  status.textContent = message;
+}
+
 async function salvarHistorico(aufgabenstellung, texto, feedback){
+  const saveOwner = session?.user?.id; const saveLevel = state.niveau;
+  const active = () => !!saveOwner && session?.user?.id === saveOwner && state.niveau === saveLevel;
+  if (!active()) return;
+  let historyConfirmed = false;
   try {
-    await sbFetch('historico', {
+    const response = await sbFetch('historico', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({
@@ -824,13 +852,21 @@ async function salvarHistorico(aufgabenstellung, texto, feedback){
         korrekturen: JSON.stringify(feedback.korrekturen || []),
       })
     });
-    await salvarVocabulario(feedback.vokabelkarten, state.niveau);
-  } catch(e) { console.warn('Histórico não salvo:', e); }
+    if (!response.ok) throw new Error('Histórico não confirmado');
+    historyConfirmed = true;
+    if (!active()) return;
+    await salvarVocabulario(feedback.vokabelkarten, saveLevel);
+  } catch(e) {
+    if (!active()) return;
+    mostrarEstadoPersistencia(historyConfirmed ? 'Feedback salvo no histórico, mas os novos cartões não foram confirmados. Confira o vocabulário antes de repetir.' : 'Feedback disponível nesta tela, mas a gravação no histórico não foi confirmada. Confira o histórico antes de repetir a correção.');
+    return;
+  }
+  if (active()) mostrarEstadoPersistencia('Feedback salvo no histórico.');
 }
 
 async function salvarVocabulario(cartas, niveau){
-  if (!cartas || !cartas.length) return;
-  try {
+  if (!Array.isArray(cartas) || !cartas.length) return;
+  {
     const amanha = new Date();
     amanha.setDate(amanha.getDate() + 1);
     const rows = cartas.slice(0, 6).map(c => ({
@@ -841,8 +877,9 @@ async function salvarVocabulario(cartas, niveau){
       niveau,
       proxima_revisao: amanha.toISOString().slice(0,10)
     }));
-    await sbFetch('vocabulario', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows) });
-  } catch(e) { console.warn('Vocabulário não salvo:', e); }
+    const response = await sbFetch('vocabulario', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows) });
+    if (!response.ok) throw new Error('Vocabulário não confirmado');
+  }
 }
 </script>
 <script>

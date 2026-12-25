@@ -965,6 +965,7 @@ async function limparRascunhoConfirmado(ctx, textoOriginal){
 function mostrarEntregaEnviada() {
   $('loadingResult').style.display = 'none';
   $('feedback').style.display = 'none';
+  $('practiceSaveStatus')?.remove?.();
   const aviso = $('entregaEnviada');
   if (aviso) aviso.style.display = 'block';
 }
@@ -1014,6 +1015,7 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
       goToPage('korrektur');
       $('loadingResult').style.display = 'block';
       $('feedback').style.display = 'none';
+  $('practiceSaveStatus')?.remove?.();
       await runKorrektur(text);
     }
   } catch(e) {
@@ -1049,6 +1051,7 @@ async function runKorrektur(text){
    A2 nach GER gilt als erreicht ab 12 Punkten.
    ============================================================ */
 async function runKorrekturIVA2(text){
+  const correctionContext = contextoEnvio();
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext ? `\nAusgangstext: ${state.aufgabaObj.quelltext}` : '';
 
@@ -1114,7 +1117,9 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
   try {
     const raw = await callGemini(prompt, 6000);
     const json = extractJson(raw);
+    if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackIVA2(json);
+    mostrarEstadoPersistencia('Confirmando gravação…');
     const feedbackSimples = {
       niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
       status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
@@ -1195,6 +1200,7 @@ function renderFeedbackIVA2(json){
    DSD I (B1) — Superprompt oficial, 5 Schritte, 8 Kategorien
    ============================================================ */
 async function runKorrekturDSD1(text){
+  const correctionContext = contextoEnvio();
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext
     ? `\nForum-Aussagen/Ausgangstext:\n${state.aufgabaObj.quelltext}` : '';
@@ -1262,7 +1268,9 @@ Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträ
   try {
     const raw = await callGemini(prompt, 8000);
     const json = extractJson(raw);
+    if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackDSD1(json);
+    mostrarEstadoPersistencia('Confirmando gravação…');
     const feedbackSimples = {
       niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
       status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
@@ -1290,6 +1298,7 @@ Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträ
    para IVA 2 e DSD II).
    ============================================================ */
 async function runKorrekturGenerico(text){
+  const correctionContext = contextoEnvio();
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext ? `\nAusgangstext/Grafikbeschreibung: ${state.aufgabaObj.quelltext}` : '';
 
@@ -1312,7 +1321,9 @@ Maximal 6 Korrekturen, wichtigste zuerst.`;
   try {
     const raw = await callGemini(prompt, 3800);
     const json = extractJson(raw);
+    if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackGenerico(json);
+    mostrarEstadoPersistencia('Confirmando gravação…');
     await salvarHistorico(state._textoEnviado || '', json, json.vokabelkarten);
   } catch(e) {
     console.error(e);
@@ -1574,10 +1585,27 @@ function renderCronometro(){
 /* ================================================================
    HISTÓRICO (Supabase)
    ================================================================ */
+function mostrarEstadoPersistencia(message) {
+  const feedback = $('feedback');
+  if (!feedback) return;
+  let status = $('practiceSaveStatus');
+  if (!status) {
+    status = document.createElement('p');
+    status.id = 'practiceSaveStatus';
+    status.setAttribute('role', 'status');
+    feedback.prepend(status);
+  }
+  status.textContent = message;
+}
+
 async function salvarHistorico(texto, feedback, vokabelkarten){
+  const saveContext = contextoEnvio(); const saveLevel = state.niveau;
+  const active = () => !!saveContext.user && contextoAindaAtivo(saveContext);
+  if (!active()) return;
+  let historyConfirmed = false;
   try {
     const meta = currentMeta();
-    await sbFetch('historico', {
+    const response = await sbFetch('historico', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({
@@ -1596,15 +1624,21 @@ async function salvarHistorico(texto, feedback, vokabelkarten){
         korrekturen: JSON.stringify(feedback.korrekturen || []),
       })
     });
-    await salvarVocabulario(vokabelkarten, state.niveau);
+    if (!response.ok) throw new Error('Histórico não confirmado');
+    historyConfirmed = true;
+    if (!active()) return;
+    await salvarVocabulario(vokabelkarten, saveLevel);
   } catch(e) {
-    console.warn('Histórico não salvo:', e);
+    if (!active()) return;
+    mostrarEstadoPersistencia(historyConfirmed ? 'Feedback salvo no histórico, mas os novos cartões não foram confirmados. Confira o vocabulário antes de repetir.' : 'Feedback disponível nesta tela, mas a gravação no histórico não foi confirmada. Confira o histórico antes de repetir a correção.');
+    return;
   }
+  if (active()) mostrarEstadoPersistencia('Feedback salvo no histórico.');
 }
 
 async function salvarVocabulario(cartas, niveau){
-  if (!cartas || !cartas.length) return;
-  try {
+  if (!Array.isArray(cartas) || !cartas.length) return;
+  {
     const amanha = new Date();
     amanha.setDate(amanha.getDate() + 1);
     const rows = cartas.slice(0, 6).map(c => ({
@@ -1615,13 +1649,12 @@ async function salvarVocabulario(cartas, niveau){
       niveau,
       proxima_revisao: amanha.toISOString().slice(0,10)
     }));
-    await sbFetch('vocabulario', {
+    const response = await sbFetch('vocabulario', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify(rows)
     });
-  } catch(e) {
-    console.warn('Vocabulário não salvo:', e);
+    if (!response.ok) throw new Error('Vocabulário não confirmado');
   }
 }
 
@@ -1631,8 +1664,10 @@ async function carregarHistorico(){
   el.innerHTML = '<div class="hist-loading">Laden&hellip;</div>';
   try {
     const res = await sbFetch('historico?select=*&order=created_at.desc&limit=50');
+    if (!res.ok) throw new Error('Falha ao carregar histórico');
     const rows = await res.json();
-    if (!Array.isArray(rows) || rows.length === 0) {
+    if (!Array.isArray(rows)) throw new Error('Resposta inválida');
+    if (rows.length === 0) {
       el.innerHTML = '<div class="hist-empty">Noch keine Einträge. Nach dem ersten Korrigieren erscheinen hier deine Ergebnisse.</div>';
       return;
     }

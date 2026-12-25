@@ -123,8 +123,9 @@ async function carregar(){
   el.innerHTML='<div class="hist-loading">Carregando&hellip;</div>';
   try {
     const res=await sbFetch('historico?select=*&order=created_at.desc&limit=200');
+    if (!res.ok) throw new Error('Histórico indisponível');
     todosDados=await res.json();
-    if(!Array.isArray(todosDados)) todosDados=[];
+    if(!Array.isArray(todosDados)) throw new Error('Resposta inválida');
     renderStats();
     renderLista();
     analisarErros();

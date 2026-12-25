@@ -135,9 +135,14 @@ let revelada = false;
 async function carregar(){
   try {
     const res = await sbFetch('vocabulario?select=*&order=proxima_revisao.asc');
+    if (!res.ok) throw new Error('Vocabulário indisponível');
     todasCartas = await res.json();
-    if (!Array.isArray(todasCartas)) todasCartas = [];
-  } catch(e) { todasCartas = []; }
+    if (!Array.isArray(todasCartas)) throw new Error('Resposta inválida');
+  } catch(e) {
+    $('reviewArea').textContent = 'Não foi possível carregar os cartões. Recarregue a página para tentar novamente.';
+    $('listArea').textContent = 'Vocabulário indisponível.';
+    return;
+  }
 
   const hoje = new Date().toISOString().slice(0,10);
   filaRevisao = todasCartas.filter(c => c.proxima_revisao <= hoje);
@@ -188,8 +193,12 @@ function renderReview(){
 }
 
 /* SRS simplificado: schwer -> reseta pra 1 dia; mittel -> intervalo * 1.5; leicht -> intervalo * ease (2.5) */
+let ratingBusy = false;
+let pendingRating = null;
 async function avaliar(nivel){
+  if (ratingBusy || !cartaAtual || !revelada || !session?.user?.id) return;
   const carta = cartaAtual;
+  const owner = session.user.id;
   let novoIntervalo = carta.intervalo_dias || 1;
   let novoFator = carta.fator_facilidade || 2.5;
 
@@ -200,21 +209,64 @@ async function avaliar(nivel){
   const proxima = new Date();
   proxima.setDate(proxima.getDate() + novoIntervalo);
 
+  if (pendingRating && (pendingRating.id !== carta.id || pendingRating.nivel !== nivel)) return;
+  const payload = pendingRating?.payload || {
+    intervalo_dias: novoIntervalo,
+    fator_facilidade: novoFator,
+    proxima_revisao: proxima.toISOString().slice(0,10)
+  };
+  pendingRating = {id:carta.id,nivel,payload};
+  ratingBusy = true;
+  const buttons = [...document.querySelectorAll('.rating-btn')];
+  buttons.forEach(b => b.disabled = true);
+  let status = $('ratingStatus');
+  if (!status) {
+    status = document.createElement('p');
+    status.id = 'ratingStatus';
+    status.setAttribute('role','status');
+    $('reviewArea').append(status);
+  }
+  status.textContent = 'Confirmando revisão…';
+  const base = 'vocabulario?id=eq.' + encodeURIComponent(carta.id) + '&user_id=eq.' + encodeURIComponent(owner);
+  const match = row => row?.id === carta.id && row.user_id === owner &&
+    row.proxima_revisao === payload.proxima_revisao &&
+    row.intervalo_dias === payload.intervalo_dias &&
+    Math.abs(Number(row.fator_facilidade) - payload.fator_facilidade) < 0.00001;
+  // Limit update to the original review schedule: a concurrent review must not be overwritten.
+  const filters = ['intervalo_dias','fator_facilidade','proxima_revisao'].map(key =>
+    '&' + key + '=' + (carta[key] == null ? 'is.null' : 'eq.' + encodeURIComponent(carta[key]))).join('');
+  let confirmed = false;
   try {
-    await sbFetch(`vocabulario?id=eq.${carta.id}`, {
-      method: 'PATCH',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        intervalo_dias: novoIntervalo,
-        fator_facilidade: novoFator,
-        proxima_revisao: proxima.toISOString().slice(0,10)
-      })
-    });
-  } catch(e) { console.warn(e); }
-
-  filaRevisao.shift();
-  renderStats(new Date().toISOString().slice(0,10));
-  renderReview();
+    try {
+      const res = await sbFetch(base + filters, {
+        method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        confirmed = Array.isArray(rows) && rows.length === 1 && match(rows[0]);
+      }
+    } catch(e) { /* response may have been lost after commit */ }
+    if (!confirmed && session?.user?.id === owner) {
+      const res = await sbFetch(base + '&select=id,user_id,intervalo_dias,fator_facilidade,proxima_revisao');
+      if (res.ok) {
+        const rows = await res.json();
+        confirmed = Array.isArray(rows) && rows.length === 1 && match(rows[0]);
+      }
+    }
+    if (session?.user?.id !== owner || cartaAtual !== carta) return;
+    if (!confirmed) throw new Error('Revisão não confirmada');
+    Object.assign(carta, payload);
+    pendingRating = null;
+    filaRevisao.shift();
+    renderStats(new Date().toISOString().slice(0,10));
+    renderReview();
+    renderList();
+  } catch(e) {
+    if (session?.user?.id === owner) status.textContent = 'Revisão não confirmada. Tente a mesma opção novamente ou recarregue para verificar.';
+  } finally {
+    ratingBusy = false;
+    buttons.forEach(b => b.disabled = !!pendingRating && b.dataset.r !== pendingRating.nivel);
+  }
 }
 
 function renderList(){
