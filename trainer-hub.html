@@ -288,6 +288,7 @@
 
 <script src="js/config.js"></script>
 <script type="module">
+import { accessV2Enabled, joinClass } from '/js/access-control.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { getInitialSession, watchSession, readRole } from '/js/auth-flow.js';
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
@@ -525,7 +526,7 @@ if (SUPABASE_URL) {
   document.getElementById('btnEntrarTurma')?.addEventListener('click', async () => {
     const msgEl = document.getElementById('turmaJoinMsg');
     const codigo = document.getElementById('inputCodigoTurma').value.trim().toUpperCase();
-    if (!codigo) return;
+    if (!/^[A-Z0-9]{6}$/.test(codigo)) {msgEl.style.display='block';msgEl.textContent='Informe um código de seis caracteres.';return;}
     if (!sessaoAtual) {
       msgEl.style.display = 'block';
       msgEl.style.color = 'var(--err)';
@@ -533,6 +534,20 @@ if (SUPABASE_URL) {
       return;
     }
     try {
+      if(accessV2Enabled(window.SCHREIBTRAINER_CONFIG)){
+        const owner=sessaoAtual.user.id;
+        const btn=document.getElementById('btnEntrarTurma');
+        if(btn.disabled)return;
+        btn.disabled=true;
+        try{
+          const result=await joinClass(sbFetch,codigo,owner,()=>sessaoAtual?.user?.id);
+          msgEl.style.display='block';
+          msgEl.style.color=['joined','already_member'].includes(result)?'var(--ok)':'var(--err)';
+          msgEl.textContent=result==='joined'?'Você entrou na turma.':result==='already_member'?'Você já participa desta turma.':result==='limit'?'Limite de tentativas atingido. Tente amanhã.':'Convite indisponível.';
+          if(['joined','already_member'].includes(result)){document.getElementById('inputCodigoTurma').value='';carregarAtividadenTurmas();}
+        }finally{btn.disabled=false;}
+        return;
+      }
       const res = await sbFetch(`turmas?codigo=eq.${codigo}&select=id,nome`);
       const turmas = await res.json();
       if (!Array.isArray(turmas) || !turmas.length) {

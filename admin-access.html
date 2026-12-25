@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Gerenciar papéis — Sprach</title><link rel="stylesheet" href="css/styles.css"><script src="js/theme.js"></script><script src="js/config.js"></script>
+<style>.access-panel{max-width:580px;margin:40px auto;padding:24px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}.access-panel label{display:block;margin:16px 0 6px}.access-panel input,.access-panel select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.access-panel button{margin-top:20px}.access-panel p{line-height:1.55}.access-panel [role=status]{min-height:1.5em}</style></head>
+<body><main class="wrap"><a class="home-link" href="/professor">← Área do professor</a><section class="access-panel"><h1>Gerenciar papéis</h1><p id="accessStatus" role="status">Verificando autorização…</p>
+<form id="roleForm" hidden>
+<p>Use o identificador confirmado da conta. Alterações entre aluno e professor são auditadas. Administradores não podem conceder o papel de administrador por esta interface.</p>
+<label for="target">Identificador da conta (UUID)</label><input id="target" autocomplete="off" required maxlength="36">
+<label for="expected">Papel atual confirmado</label><select id="expected"><option value="student">Aluno</option><option value="teacher">Professor</option></select>
+<label for="next">Novo papel</label><select id="next"><option value="teacher">Professor</option><option value="student">Aluno</option></select>
+<button class="primary" id="submitRole" type="submit">Confirmar alteração</button>
+</form></section></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {getInitialSession,readRole,watchSession} from '/js/auth-flow.js';
+import {accessV2Enabled,changeRole} from '/js/access-control.js';
+const config=window.SCHREIBTRAINER_CONFIG;
+const form=document.getElementById('roleForm'),status=document.getElementById('accessStatus'),button=document.getElementById('submitRole');
+let session=null;
+async function setup(){
+ if(!accessV2Enabled(config)){status.textContent='Gerenciamento de papéis indisponível neste ambiente.';return;}
+ const client=createClient(config.SUPABASE_URL,config.SUPABASE_ANON_KEY);
+ try{
+  session=await getInitialSession(client);
+  if(!session||await readRole(client,session)!=='admin')throw Error('denied');
+  const assurance=await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(assurance.error||assurance.data?.currentLevel!=='aal2'){status.textContent='É necessário autenticar com um segundo fator real antes de administrar papéis.';return;}
+  watchSession(client,session,next=>{session=next;},()=>{session=null;form.hidden=true;form.reset();status.textContent='Sessão encerrada.';});
+  status.textContent='Ambiente de homologação. Confirme a conta antes de alterar o papel.';
+  form.hidden=false;
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();if(button.disabled||!session)return;
+   const owner=session.user.id,target=document.getElementById('target').value.trim(),expected=document.getElementById('expected').value,next=document.getElementById('next').value;
+   if(!confirm('Confirmar a mudança de papel para a conta informada?'))return;
+   button.disabled=true;status.textContent='Confirmando alteração…';
+   try{
+    if(await readRole(client,session)!=='admin')throw Error('denied');
+    const req=(path,opts)=>fetch(config.SUPABASE_URL+'/rest/v1/'+path,{...opts,headers:{apikey:config.SUPABASE_ANON_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'}});
+    const result=await changeRole(req,target,expected,next,owner,()=>session?.user?.id);
+    if(session?.user?.id!==owner)return;
+    status.textContent=result==='changed'?'Papel alterado e registrado.':result==='blocked'?'Há vínculos de turma pendentes. Regularize-os antes da mudança.':'Alteração não autorizada ou não confirmada. Confira os dados e o acesso.';
+    if(result==='changed')form.reset();
+   }catch{if(session?.user?.id===owner)status.textContent='Não foi possível confirmar a alteração. Verifique a conta antes de tentar novamente.';}
+   finally{button.disabled=false;}
+  });
+ }catch{status.textContent='Acesso administrativo não confirmado.';}
+}
+setup();
+</script></body></html>
