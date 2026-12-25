@@ -23,58 +23,73 @@
     <h1>Verificação por e-mail</h1>
     <p id="intro">Enviaremos um código de 6 dígitos para o seu e-mail.</p>
     <p id="email" style="font-weight:700;"></p>
-    <button class="auth-btn" id="send">Enviar código</button>
+    <button class="auth-btn" id="send" disabled>Enviar código</button>
     <div id="form" style="display:none;margin-top:18px;">
-      <input id="code" class="code-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <input id="code" aria-label="Código de verificação" class="code-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
       <button class="auth-btn" id="verify" style="margin-top:12px;">Verificar e continuar</button>
       <button class="ghost" id="resend" style="width:100%;margin-top:10px;">Enviar outro código</button>
     </div>
-    <div id="msg" class="msg"></div>
+    <div id="msg" class="msg" role="status"></div>
     <button class="ghost" id="logout" style="width:100%;margin-top:12px;">Sair</button>
   </main>
 </div>
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { getInitialSession, readRole, watchSession } from '/js/auth-flow.js';
 const supabase=createClient(window.SCHREIBTRAINER_CONFIG.SUPABASE_URL,window.SCHREIBTRAINER_CONFIG.SUPABASE_ANON_KEY);
 const $=id=>document.getElementById(id);
-let email='';
+let email='', owner=null, busy=false;
 function message(t,ok=false){$('msg').textContent=t;$('msg').className='msg '+(ok?'ok':'err');}
 async function roleOk(session){
-  const {data:p,error}=await supabase.from('perfis').select('role').eq('user_id',session.user.id).maybeSingle();
-  if(error) throw error;
-  if(!['teacher','admin'].includes(p?.role)){location.href='/trainer-hub';return false;}
+  const role=await readRole(supabase,session);
+  if(!['teacher','admin'].includes(role)){location.replace('/trainer-hub');return false;}
   return true;
 }
+async function currentStaff(){
+  const session=await getInitialSession(supabase);
+  if(!owner || session?.user?.id!==owner || session.user.email!==email) throw new Error('Sessão alterada.');
+  if(!(await roleOk(session))) throw new Error('Perfil sem acesso docente.');
+  return session;
+}
 async function sendCode(){
-  $('send').disabled=true;$('resend').disabled=true;message('Enviando código…');
+  if(!owner||busy)return;
+  busy=true;$('send').disabled=true;$('resend').disabled=true;message('Enviando código…');
   try{
+    await currentStaff();
     const {error}=await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
     if(error) throw error;
     $('form').style.display='block';message('Código enviado. Verifique seu e-mail.',true);$('code').focus();
-  }catch(e){message(e.message||'Não foi possível enviar o código.');}
-  finally{$('send').disabled=false;$('resend').disabled=false;}
+  }catch(e){message('Não foi possível enviar o código. Confira a sessão e tente novamente.');}
+  finally{busy=false;$('send').disabled=!owner;$('resend').disabled=!owner;}
 }
 async function init(){
-  const {data:{session}}=await supabase.auth.getSession();
-  if(!session){location.href='/login';return;}
+  const session=await getInitialSession(supabase);
+  if(!session){location.replace('/login');return;}
   if(!(await roleOk(session)))return;
-  email=session.user.email||'';$('email').textContent=email;
+  email=session.user.email||'';owner=email?session.user.id:null;$('email').textContent=email;
+  $('send').disabled=!owner;
+  watchSession(supabase,session,()=>{},()=>{
+    owner=null;email='';$('code').value='';$('form').style.display='none';$('send').disabled=true;
+    location.replace('/login');
+  });
 }
 $('send').addEventListener('click',sendCode);
 $('resend').addEventListener('click',sendCode);
 $('verify').addEventListener('click',async()=>{
+  if(!owner||busy)return;
   const token=$('code').value.trim();
   if(!/^\d{6}$/.test(token)){message('Digite um código de 6 dígitos.');return;}
-  $('verify').disabled=true;message('Verificando…');
+  busy=true;$('verify').disabled=true;message('Verificando…');
   try{
+    await currentStaff();
     const {data,error}=await supabase.auth.verifyOtp({email,token,type:'email'});
     if(error) throw error;
-    if(!data?.session) throw new Error('Não foi possível validar a sessão.');
+    if(!data?.session || data.session.user?.id!==owner) throw new Error('Não foi possível validar a sessão.');
     if(!(await roleOk(data.session)))return;
     location.href='/professor';
   }catch(e){message(e.message||'Código inválido.');}
-  finally{$('verify').disabled=false;}
+  finally{busy=false;$('verify').disabled=false;}
 });
 $('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('verify').click();});
 $('logout').addEventListener('click',async()=>{await supabase.auth.signOut();location.href='/login';});

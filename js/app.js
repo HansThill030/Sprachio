@@ -69,41 +69,36 @@ let _supabase = null;
 let _session = null;
 
 async function initAuth(){
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-  _supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-  const { data } = await _supabase.auth.getSession();
-  _session = data.session;
-  if (!_session) {
-    location.href = '/login';
-    return false;
-  }
-  // Atualiza sessão se expirar
-  _supabase.auth.onAuthStateChange((_event, session) => {
-    const anterior = _session?.user?.id;
-    _session = session;
-    if (anterior && anterior !== session?.user?.id) {
-      clearTimeout(draftSaveTimer);
-      pararSalvamentoNuvemPeriodico();
-      pararCronometro();
-      if ($('textInput')) $('textInput').value = '';
-      location.href = '/login';
-    }
+  const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const {getInitialSession,watchSession,stopProtectedPage,loginUrl}=await import('/js/auth-flow.js');
+  _supabase=createClient(SUPABASE_URL,SUPABASE_KEY);
+  try { _session=await getInitialSession(_supabase); }
+  catch(e) { stopProtectedPage('Não foi possível verificar a sessão.'); }
+  if(!_session) stopProtectedPage('Sessão encerrada.',loginUrl());
+  watchSession(_supabase,_session,session=>{_session=session;},()=>{
+    _session=null;
+    clearTimeout(draftSaveTimer);
+    pararSalvamentoNuvemPeriodico();
+    pararCronometro();
+    if($('textInput')) $('textInput').value='';
+    document.body.hidden=true;
+    location.replace(loginUrl());
   });
-  // Mostra email no header
-  const userEl = document.getElementById('userEmail');
-  if (userEl) userEl.textContent = _session.user.email;
+  const userEl=document.getElementById('userEmail');
+  if(userEl) userEl.textContent=_session.user.email;
   return true;
 }
 
 async function signOut(){
-  await _supabase.auth.signOut();
-  location.href = '/login';
+  if(state.page==='schreiben' && $('textInput')?.value.trim()) salvarRascunho();
+  const {error}=await _supabase.auth.signOut();
+  if(error){alert('Não foi possível sair. Tente novamente.');return;}
+  location.replace('/login');
 }
 
 function getAuthHeader(){
-  return _session?.access_token
-    ? { 'Authorization': 'Bearer ' + _session.access_token }
-    : { 'Authorization': 'Bearer ' + SUPABASE_KEY };
+  if(!_session?.access_token) throw new Error('Sessão encerrada.');
+  return {'Authorization':'Bearer '+_session.access_token};
 }
 
 function sbFetch(path, options = {}) {
@@ -164,6 +159,7 @@ function pickReferences(){
 /* ---------- Gemini API (via Supabase Edge Function gemini-proxy) ---------- */
 async function callGemini(userPrompt, maxTokens, images){
   assertSupabaseConfig();
+  if(!_session?.access_token) throw new Error('Sessão encerrada.');
   const body = { prompt: userPrompt, max_tokens: maxTokens || 1000 };
   if (images && images.length) body.images = images.map(img => ({ mimeType: img.mimeType, data: img.data }));
   const response = await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
@@ -171,7 +167,7 @@ async function callGemini(userPrompt, maxTokens, images){
     headers: {
       "Content-Type": "application/json",
       "apikey": SUPABASE_KEY,
-      "Authorization": "Bearer " + (_session?.access_token || SUPABASE_KEY)
+      "Authorization": "Bearer " + _session.access_token
     },
     body: JSON.stringify(body)
   });
@@ -1489,73 +1485,38 @@ if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
   if (!location.hash) location.hash = '#/config';
   onHashChange();
 
-  // Klassenaufgabe direkt aus der URL laden. app.js wird vor
-  // aufgabe-turma.js eingebunden, deshalb darf der Classroom-Flow
-  // nicht davon abhängen, dass aufgabe-turma.js zuerst localStorage setzt.
+  // O link escolar precisa ser validado na sessão atual; nunca exibir
+  // enunciado de uma associação local antiga sem consultar o servidor.
   let classroomDraft = null;
-  try {
-    const params = new URLSearchParams(location.search);
-    const taskId = params.get('aufgabe_id') || params.get('id');
-    if (taskId) {
-      const resTask = await sbFetch(
-        `aufgabas_turma?id=eq.${encodeURIComponent(taskId)}&select=id,turma_id,niveau,aufgabenstellung,created_at&limit=1`
-      );
-      if (resTask.ok) {
-        const rowsTask = await resTask.json();
-        const task = Array.isArray(rowsTask) ? rowsTask[0] : null;
-        if (task) {
-          classroomDraft = {
-            user_id: _session.user.id,
-            niveau: task.niveau,
-            tipo_key: task.niveau === 'A2' ? 'email_informell' : task.niveau === 'C1' ? 'erörterung_grafik' : 'leserbrief',
-            schwierigkeit: 4,
-            aufgaba_obj: {
-              aufgabe: task.aufgabenstellung || '',
-              quelltext: '',
-              thema: (task.aufgabenstellung || '').split(/\\n+/)[0].slice(0,120),
-              aufgabe_id: task.id,
-              turma_id: task.turma_id,
-              classroom: true
-            },
-            texto: '',
-            segundos_restantes: 0,
-            atualizado_em: new Date().toISOString()
-          };
-        }
-      }
+  const params=new URLSearchParams(location.search);
+  const taskId=params.get('aufgabe_id') || params.get('id');
+  if(params.has('aufgabe_id') || params.has('id')){
+    try{
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(taskId||'')) throw new Error('Link inválido.');
+      const owner=_session?.user?.id;
+      const resTask=await sbFetch(`aufgabas_turma?id=eq.${encodeURIComponent(taskId)}&select=id,turma_id,niveau,aufgabenstellung,created_at&limit=1`);
+      if(!resTask.ok) throw new Error('Atividade indisponível.');
+      const rows=await resTask.json();
+      const task=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+      if(!task || task.id!==taskId || !owner || _session?.user?.id!==owner) throw new Error('Atividade indisponível.');
+      classroomDraft={
+        user_id:owner,niveau:task.niveau,
+        tipo_key:task.niveau==='A2'?'email_informell':task.niveau==='C1'?'erörterung_grafik':'leserbrief',
+        schwierigkeit:4,
+        aufgaba_obj:{aufgabe:task.aufgabenstellung||'',quelltext:'',thema:(task.aufgabenstellung||'').split(/\n+/)[0].slice(0,120),aufgabe_id:task.id,turma_id:task.turma_id,classroom:true},
+        texto:'',segundos_restantes:0,atualizado_em:new Date().toISOString()
+      };
+    }catch(e){
+      if(!_session)return;
+      const notice=document.createElement('main');
+      notice.setAttribute('role','alert');
+      const msg=document.createElement('p');
+      msg.textContent='Não foi possível abrir esta atividade. Confira se você tem acesso ou tente novamente.';
+      const retry=document.createElement('button');retry.type='button';retry.textContent='Tentar novamente';retry.onclick=()=>location.reload();
+      const back=document.createElement('a');back.href='/trainer-hub';back.textContent='Voltar ao início';
+      notice.append(msg,retry,back);document.body.replaceChildren(notice);
+      return;
     }
-  } catch(e) {
-    console.warn('[Klassenaufgabe] URL-Aufgabe konnte nicht geladen werden:', e);
-  }
-
-  // Fallback para o fluxo antigo via localStorage.
-  if (!classroomDraft) try {
-    const raw = localStorage.getItem('sprachio_classroom_assignment');
-    if (raw) {
-      const task = JSON.parse(raw);
-      if (task?.aufgabe_id && task?.turma_id) {
-        classroomDraft = {
-          user_id: _session.user.id,
-          niveau: task.niveau,
-          tipo_key: task.niveau === 'A2' ? 'email_informell' : task.niveau === 'C1' ? 'erörterung_grafik' : 'leserbrief',
-          schwierigkeit: 4,
-          aufgaba_obj: {
-            aufgabe: task.aufgabenstellung || '',
-            quelltext: '',
-            thema: (task.aufgabenstellung || '').split(/\\n+/)[0].slice(0,120),
-            aufgabe_id: task.aufgabe_id,
-            turma_id: task.turma_id,
-            classroom: true
-          },
-          texto: '',
-          segundos_restantes: 0,
-          atualizado_em: new Date().toISOString()
-        };
-        localStorage.removeItem('sprachio_classroom_assignment');
-      }
-    }
-  } catch(e) {
-    console.warn('[Klassenaufgabe] localStorage-Übergabe konnte nicht gelesen werden:', e);
   }
 
   const rascunhoNuvem = classroomDraft || await verificarRascunhoNuvem();

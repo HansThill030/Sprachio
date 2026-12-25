@@ -41,6 +41,7 @@
     <div class="auth-title" id="authTitle">Bem-vindo ao Sprachio</div>
     <div class="auth-sub" id="authSub">Seu histórico de estudos será salvo automaticamente</div>
 
+    <p id="sessionMsg" role="status" aria-live="polite"></p><button class="ghost" id="retrySession" type="button" hidden>Tentar novamente</button>
     <div id="authChoice" style="display:flex;flex-direction:column;gap:14px;margin-top:28px;">
       <button class="auth-btn" id="btnChooseRegister" style="min-height:58px;font-size:1.05rem;">CRIAR CONTA</button>
       <button class="auth-btn" id="btnChooseLogin" style="min-height:58px;font-size:1.05rem;">ENTRAR</button>
@@ -89,28 +90,40 @@
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { readRole, getInitialSession, roleDestination, rememberReturnTo, readReturnTo, clearReturnTo } from '/js/auth-flow.js';
 
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+const requestedNext=rememberReturnTo(new URLSearchParams(location.search).get('next'));
+let routing=false;
 async function redirecionarAposLogin(session) {
-  if (!session) return;
-  const { data: perfil } = await supabase.from('perfis').select('role').eq('user_id', session.user.id).maybeSingle();
-  const role = perfil?.role;
-  if (role === 'teacher' || role === 'admin') {
-    location.href = '/email-verification';
-    return;
+  if (!session || routing) return;
+  routing=true;
+  document.getElementById('sessionMsg').textContent='Confirmando seu perfil…';
+  document.getElementById('retrySession').hidden=true;
+  try {
+    const role=await readRole(supabase,session);
+    const destination=roleDestination(role,requestedNext || readReturnTo());
+    clearReturnTo();
+    location.replace(destination);
+  } catch(e) {
+    document.getElementById('sessionMsg').textContent='Não foi possível confirmar seu perfil. Tente novamente.';
+    document.getElementById('retrySession').hidden=false;
+    routing=false;
   }
-  location.href = '/trainer-hub';
 }
-
-supabase.auth.onAuthStateChange((event, session) => {
-  if (session && event === 'SIGNED_IN') redirecionarAposLogin(session);
-});
-
-const { data: { session } } = await supabase.auth.getSession();
-if (session) redirecionarAposLogin(session);
+async function retomarSessao(){
+  try {
+    const session=await getInitialSession(supabase);
+    if(session) await redirecionarAposLogin(session);
+    else { document.getElementById('sessionMsg').textContent='';document.getElementById('retrySession').hidden=true; }
+  } catch(e) {
+    document.getElementById('sessionMsg').textContent='Não foi possível verificar a sessão. Tente novamente.';
+    document.getElementById('retrySession').hidden=false;
+  }
+}
 
 let modoRegistrar = false;
 let modoEsqueci = false;
@@ -124,7 +137,7 @@ function showAuthForm(register = false){
   authChoice.style.display = 'none';
   authForm.style.display = 'block';
   atualizarUI();
-  $('inputName').focus();
+  $(register?'inputName':'inputEmail').focus();
 }
 
 function showChoice(){
@@ -203,7 +216,7 @@ $('btnSubmit').addEventListener('click', async () => {
 
   if (modoRegistrar && !name) { showMsg('Digite seu nome.'); return; }
   if (!email || !password) { showMsg('Digite seu e-mail e sua senha.'); return; }
-  if (password.length < 8) { showMsg('A senha deve ter pelo menos 8 caracteres.'); return; }
+  if (modoRegistrar && password.length < 8) { showMsg('A senha deve ter pelo menos 8 caracteres.'); return; }
   setLoading(true);
   try {
     let result;
@@ -220,7 +233,7 @@ $('btnSubmit').addEventListener('click', async () => {
     }
     if (result.error) throw result.error;
     if (modoRegistrar && !result.data.session) {
-      showMsg('Conta criada. Agora você pode entrar.', 'ok');
+      showMsg('Conta solicitada. Se for necessário confirmar o e-mail, verifique sua caixa de entrada.', 'ok');
     } else {
       await redirecionarAposLogin(result.data.session);
     }
@@ -232,16 +245,20 @@ $('btnSubmit').addEventListener('click', async () => {
 
 $('btnGoogle').addEventListener('click', async () => {
   setLoading(true);
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: location.origin + '/auth-callback' }
-  });
-  if (error) { showMsg(error.message); setLoading(false); }
+  try {
+    if (requestedNext) rememberReturnTo(requestedNext);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider:'google',options:{redirectTo:location.origin+'/auth-callback'}
+    });
+    if (error) throw error;
+  } catch(e) { showMsg('Não foi possível iniciar o login com Google.'); setLoading(false); }
 });
 
 ['inputName','inputEmail','inputPassword'].forEach(id => {
   $(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSubmit').click(); });
 });
+$('retrySession').addEventListener('click',retomarSessao);
+retomarSessao();
 </script>
 <script>
 if ('serviceWorker' in navigator) {

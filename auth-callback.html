@@ -19,37 +19,39 @@
 <body>
 <div class="wrap" role="main" style="text-align:center;padding-top:80px;">
   <div style="font-family:'IBM Plex Mono',monospace;font-size:0.85rem;color:var(--ink-soft);">
-    <div class="loading-big"><div class="spin"></div>Processando login&hellip;</div>
+    <div id="callbackMsg" role="status">Processando login&hellip;</div><button id="retryCallback" class="ghost" hidden>Tentar novamente</button> <a href="/login">Voltar ao login</a>
   </div>
 </div>
 
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { readRole, getInitialSession, roleDestination, readReturnTo, clearReturnTo } from '/js/auth-flow.js';
 
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// Processa o token que o Supabase envia via URL hash (#access_token=...&type=...)
-// onAuthStateChange captura o SIGNED_IN logo após o Supabase processar o hash
-async function continuar(session) {
-  if (!session) return;
-  const { data: perfil } = await supabase.from('perfis').select('role').eq('user_id', session.user.id).maybeSingle();
-  if (perfil?.role === 'teacher' || perfil?.role === 'admin') {
-    location.href = '/email-verification';
-  } else {
-    location.href = '/trainer#/config';
+let busy=false;
+async function continuar() {
+  if(busy)return;
+  busy=true;
+  const msg=document.getElementById('callbackMsg'),retry=document.getElementById('retryCallback');
+  retry.hidden=true;msg.textContent='Confirmando sessão e perfil…';
+  try {
+    const session=await getInitialSession(supabase);
+    if(!session) throw new Error('Sessão não encontrada.');
+    const role=await readRole(supabase,session);
+    const destination=roleDestination(role,readReturnTo());
+    clearReturnTo();
+    location.replace(destination);
+  } catch(e) {
+    msg.textContent='Não foi possível concluir o login. Tente novamente ou volte ao login.';
+    retry.hidden=false;busy=false;
   }
 }
-supabase.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_IN' && session) continuar(session);
-});
-const { data: { session } } = await supabase.auth.getSession();
-if (session) continuar(session);
-
-// Timeout de segurança — se não redirecionar em 5s, volta pro login
-setTimeout(() => { location.href = '/login'; }, 5000);
+document.getElementById('retryCallback').addEventListener('click',continuar);
+continuar();
 </script>
 <script>
 if ('serviceWorker' in navigator) {

@@ -96,13 +96,21 @@
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { getInitialSession, watchSession, stopProtectedPage, loginUrl } from '/js/auth-flow.js';
 
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const { data: { session } } = await supabase.auth.getSession();
-if (!session) { location.href = '/login'; }
+let session;
+try { session=await getInitialSession(supabase); }
+catch(e) { stopProtectedPage('Não foi possível verificar a sessão.'); }
+if (!session) stopProtectedPage('Sessão encerrada.',loginUrl());
+watchSession(supabase,session,next=>{session=next;},()=>{
+  session=null;
+  document.body.hidden=true;
+  location.replace(loginUrl());
+});
 
 const $ = id => document.getElementById(id);
 function escapeHtml(str){ const d=document.createElement('div'); d.textContent = str || ''; return d.innerHTML; }
@@ -110,6 +118,7 @@ const userEl = $('userEmail');
 if (userEl && session) userEl.textContent = session.user.email;
 
 function sbFetch(path, options={}){
+  if (!session?.access_token) return Promise.reject(new Error('Sessão encerrada.'));
   const headers=Object.assign({
     'apikey': SUPABASE_KEY,
     'Authorization': 'Bearer ' + session.access_token,

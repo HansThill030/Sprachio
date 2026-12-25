@@ -44,13 +44,21 @@
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { getInitialSession, watchSession, stopProtectedPage, loginUrl, readRole } from '/js/auth-flow.js';
 
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const { data: { session } } = await supabase.auth.getSession();
-if (!session) { location.href = '/login'; }
+let session;
+try { session=await getInitialSession(supabase); }
+catch(e) { stopProtectedPage('Não foi possível verificar a sessão.'); }
+if (!session) stopProtectedPage('Sessão encerrada.',loginUrl());
+watchSession(supabase,session,next=>{session=next;},()=>{
+  session=null;
+  document.body.hidden=true;
+  location.replace(loginUrl());
+});
 
 const $ = id => document.getElementById(id);
 function escapeHtml(str){ const d=document.createElement('div'); d.textContent = str || ''; return d.innerHTML; }
@@ -61,6 +69,7 @@ const userEl = $('userEmail');
 if (userEl && session) userEl.textContent = session.user.email;
 
 function sbFetch(path, options={}){
+  if (!session?.access_token) return Promise.reject(new Error('Sessão encerrada.'));
   const headers=Object.assign({
     'apikey': SUPABASE_KEY,
     'Authorization': 'Bearer ' + session.access_token,
@@ -85,39 +94,39 @@ let ehProfessor = false;
 let turmas = [];
 let turmaAtual = null;
 
-async function garantirMFA() {
-  const { data: aal, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (error) throw error;
-  if (aal?.currentLevel !== 'aal2') {
-    location.replace('/mfa');
-    return false;
-  }
-  return true;
-}
-
+// A etapa de OTP do login não é uma garantia de AAL2. A autorização
+// efetiva pertence às RLS/funções; não inventar um marcador de verificação local.
 async function init(){
-  try {
-    const res = await sbFetch(`perfis?user_id=eq.${session.user.id}&select=role`);
-    const data = await res.json();
-    ehProfessor = Array.isArray(data) && data.length > 0 && ['teacher','admin'].includes(data[0].role);
-  } catch(e) { ehProfessor = false; }
-
-  if (!ehProfessor) {
-    $('app').innerHTML = `<div class="no-access">
-      <div style="font-size:2.4rem;margin-bottom:14px;">🔒</div>
-      <p>Esta página é exclusiva para professores.<br>Se você é professor e precisa de acesso, peça ao administrador para liberar sua conta.</p>
-    </div>`;
+  let role;
+  const owner=session?.user?.id;
+  try { role=await readRole(supabase,session); }
+  catch(e) {
+    if (session?.user?.id === owner) $('app').innerHTML='<div class="no-access" role="alert">Não foi possível confirmar seu perfil. <button id="retryProfile" class="ghost">Tentar novamente</button></div>';
+    $('retryProfile')?.addEventListener('click',init);
     return;
   }
-
-  await carregarTurmas();
-  renderHome();
+  if (!owner || session?.user?.id!==owner) return;
+  ehProfessor=['teacher','admin'].includes(role);
+  if (!ehProfessor) {
+    $('app').innerHTML='<div class="no-access">Esta página é exclusiva para professores. <a href="/trainer-hub">Voltar ao início</a></div>';
+    return;
+  }
+  try {
+    await carregarTurmas();
+    if(session?.user?.id===owner) renderHome();
+  } catch(e) {
+    if(session?.user?.id===owner){
+      $('app').innerHTML='<div class="no-access" role="alert">Não foi possível carregar as turmas. <button id="retryClasses" class="ghost">Tentar novamente</button></div>';
+      $('retryClasses')?.addEventListener('click',init);
+    }
+  }
 }
 
 async function carregarTurmas(){
   const res = await sbFetch(`turmas?professor_id=eq.${session.user.id}&select=*&order=created_at.desc`);
+  if (!res.ok) throw new Error('Turmas indisponíveis.');
   turmas = await res.json();
-  if (!Array.isArray(turmas)) turmas = [];
+  if (!Array.isArray(turmas)) throw new Error('Resposta inválida.');
   // Conta membros por turma
   for (const t of turmas) {
     try {

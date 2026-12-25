@@ -219,7 +219,7 @@
     <div class="learning-focus" id="recommendationsList"></div>
   </div>
 
-  <div class="hub-section secondary-links"><div class="hub-section-head"><span class="icon">⚙️</span><h3>Mais opções</h3></div><div class="tile-grid-sm"><a class="tile-sm" href="/historico"><span class="tile-sm-icon">📊</span><div class="tile-sm-title">Meu histórico</div></a><a class="tile-sm" href="/minhas-turmas"><span class="tile-sm-icon">👥</span><div class="tile-sm-title">Minhas turmas</div></a><a class="tile-sm" id="teacherModeTile" href="/professor"><span class="tile-sm-icon">🎓</span><div class="tile-sm-title">Área do professor</div></a></div></div>
+  <div class="hub-section secondary-links"><div class="hub-section-head"><span class="icon">⚙️</span><h3>Mais opções</h3></div><div class="tile-grid-sm"><a class="tile-sm" href="/historico"><span class="tile-sm-icon">📊</span><div class="tile-sm-title">Meu histórico</div></a><a class="tile-sm" href="/minhas-turmas"><span class="tile-sm-icon">👥</span><div class="tile-sm-title">Minhas turmas</div></a><a class="tile-sm" id="teacherModeTile" href="/email-verification" style="display:none"><span class="tile-sm-icon">🎓</span><div class="tile-sm-title">Área do professor</div></a></div></div>
 
   <div class="hub-section">
     <div class="hub-section-head"><span class="icon">🔑</span><h3>Entrar em uma turma</h3></div>
@@ -289,30 +289,47 @@
 <script src="js/config.js"></script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { getInitialSession, watchSession, readRole } from '/js/auth-flow.js';
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
 let sessaoAtual = null;
 if (SUPABASE_URL) {
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-  const { data: { session } } = await supabase.auth.getSession();
+  let session=null, sessionError=false;
+  try {session=await getInitialSession(supabase);} catch(e){sessionError=true;}
   const bannerWrap = document.getElementById('loginBannerWrap');
   const greetLabel = document.getElementById('greetLabel');
 
   const teacherTile = document.getElementById('teacherModeTile');
-  if (!session) { if (teacherTile) teacherTile.style.display = 'none'; }
+  if (teacherTile) teacherTile.style.display = 'none';
   if (session) {
     sessaoAtual = session;
+    watchSession(supabase,session,next=>{sessaoAtual=next;},()=>{
+      sessaoAtual=null;
+      document.body.hidden=true;
+      location.reload();
+    });
+    readRole(supabase,session).then(role=>{
+      if(sessaoAtual?.user?.id===session.user.id && teacherTile && ['teacher','admin'].includes(role)) teacherTile.style.display='';
+    }).catch(()=>{
+      if(sessaoAtual?.user?.id===session.user.id) document.getElementById('profileStatus').textContent='Não foi possível confirmar seu perfil. Recarregue para tentar novamente.';
+    });
     document.getElementById('userEmail').textContent = session.user.email;
     greetLabel.textContent = 'Bem-vindo de volta';
     bannerWrap.innerHTML = `
       <div class="login-banner">
-        <div class="txt">Entrando como <strong>${session.user.email}</strong></div>
+        <div class="txt">Entrando como <strong id="activeEmail"></strong><p id="profileStatus" role="status"></p></div>
         <button class="ghost" id="btnSair" style="font-size:0.8rem;padding:8px 16px;">Sair</button>
       </div>`;
+    document.getElementById('activeEmail').textContent=session.user.email||'';
     document.getElementById('btnSair').addEventListener('click', async () => {
-      await supabase.auth.signOut();
+      const {error}=await supabase.auth.signOut();
+      if(error){document.getElementById('profileStatus').textContent='Não foi possível sair. Tente novamente.';return;}
       location.reload();
     });
+  } else if(sessionError) {
+    bannerWrap.innerHTML='<div class="login-banner" role="alert">Não foi possível verificar sua sessão. <button class="ghost" id="retryHub">Tentar novamente</button></div>';
+    document.getElementById('retryHub').onclick=()=>location.reload();
   } else {
     bannerWrap.innerHTML = `
       <div class="login-banner">
@@ -322,9 +339,10 @@ if (SUPABASE_URL) {
   }
 
   function sbFetch(path, options={}){
+    if(!sessaoAtual?.access_token) return Promise.reject(new Error('Sessão indisponível.'));
     const headers=Object.assign({
       'apikey': SUPABASE_KEY,
-      'Authorization': 'Bearer ' + (sessaoAtual?.access_token || SUPABASE_KEY),
+      'Authorization': 'Bearer ' + sessaoAtual.access_token,
       'Content-Type':'application/json'
     }, options.headers||{});
     return fetch(`${SUPABASE_URL}/rest/v1/${path}`, Object.assign({}, options, { headers }));
