@@ -7,7 +7,10 @@ import app from '../src/worker.mjs';
 import { totpCode, unbase32, iso, sha256, hashPassword } from '../src/auth.mjs';
 import { localD1, serve, AUTH_SECRET } from './local.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const require = createRequire(import.meta.url), playwright = require('playwright');
+const engine = process.env.ENGINE || 'chromium', phone = process.env.DEVICE ? playwright.devices[process.env.DEVICE] : { viewport: { width: 390, height: 844 } };
+let axe = null;
+try { axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { /* accessibility run installs it */ }
 const shots = new URL('../.local/', import.meta.url).pathname;
 mkdirSync(shots, { recursive: true });
 const write = process.stdout.write.bind(process.stdout);
@@ -18,7 +21,7 @@ const link = async to => { for (let i = 0; i < 50; i++) { const m = mails.filter
 const confirm = async (page, url, email) => { await page.goto(url); await page.waitForFunction(() => /Falta um passo/.test(document.querySelector('#authSub').textContent)); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit'); await page.waitForURL('**/trainer-hub'); };
 const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = staging ? 180000 : 30000, problems = [], results = [], calls = [], answers = [];
 let leaving = false; // requests cut by a sign-out are expected to log an error
-const browser = await chromium.launch();
+const browser = await playwright[engine].launch();
 const seed = { signup: crypto.randomUUID().replaceAll('-', '').repeat(2), reset: crypto.randomUUID().replaceAll('-', '').repeat(2) };
 if (staging) {
   // One password hash for the three accounts, then the hashes of the two links. Both fit a commit status.
@@ -80,8 +83,49 @@ async function factor(page) {
   await page.waitForURL('**/professor');
 }
 
+// WCAG 2.2 AA: axe in both themes, then what axe cannot see.
+async function accessible(page, path) {
+  await page.evaluate(axe);
+  for (const theme of ['light', 'dark']) {
+    const found = await page.evaluate(async theme => {
+      document.documentElement.dataset.theme = theme;
+      await new Promise(r => setTimeout(r, 350));
+      const r = await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] });
+      return r.violations.map(v => v.id + ' ×' + v.nodes.length + ' ' + v.nodes[0].target.join(' ') + ' ' + (v.nodes[0].any[0]?.message || '').slice(0, 120));
+    }, theme);
+    check('axe WCAG 2.2 AA ' + theme + ' ' + path + (found.length ? ' ' + JSON.stringify(found) : ''), !found.length);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  const extra = await page.evaluate(async () => {
+    const problems = [], wait = ms => new Promise(r => setTimeout(r, ms));
+    await wait(200);
+    if (document.documentElement.scrollWidth > innerWidth + 1) problems.push('reflow at 320 px: ' + document.documentElement.scrollWidth);
+    const style = document.createElement('style');
+    style.textContent = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}';
+    document.head.append(style); await wait(150);
+    for (const e of document.querySelectorAll('button,a,h1,h2,h3,label')) if (e.offsetParent && getComputedStyle(e).overflow !== 'visible' && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)) problems.push('text spacing cuts ' + e.textContent.trim().slice(0, 30));
+    style.remove();
+    const plain = new Map(), all = [...document.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')].filter(e => e.offsetParent && !e.disabled && e.tabIndex >= 0);
+    const look = e => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.textDecorationLine].join(); };
+    document.activeElement?.blur();
+    for (const e of all) plain.set(e, look(e));
+    for (const e of all) {
+      e.focus({ focusVisible: true }); await wait(20);
+      if (document.activeElement !== e) continue;
+      const r = e.getBoundingClientRect(), name = (e.id || e.textContent.trim() || e.name || e.tagName).slice(0, 30);
+      if (e.matches(':focus-visible') && look(e) === plain.get(e)) { await wait(250); if (look(e) === plain.get(e)) problems.push('no visible focus: ' + name); }
+      const inside = [[.5, .5], [.1, .2], [.9, .2], [.1, .8], [.9, .8]].map(([x, y]) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y));
+      if (r.width && inside.every(p => p && p !== e && !e.contains(p) && !p.contains(e))) problems.push('focus hidden behind something: ' + name);
+    }
+    if (!document.documentElement.lang) problems.push('no page language');
+    if (!document.title) problems.push('no title');
+    return [...new Set(problems)].slice(0, 8);
+  });
+  check('reflow, text spacing and keyboard focus on ' + path + (extra.length ? ' ' + JSON.stringify(extra) : ''), !extra.length);
+  await page.setViewportSize({ width: 360, height: 780 });
+}
 try {
-  const S = await device({ viewport: { width: 390, height: 844 } }), T = await device();
+  const S = await device(phone), T = await device();
   await S.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   await T.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   // The seed is inserted while this waits: a staff login works once it is there.
@@ -267,7 +311,7 @@ try {
   check('school AI draft is hidden from the student', !(await S.locator('.class-assignment', { hasText: 'Aufgabe Drei' }).textContent()).includes('Ver feedback'));
 
   for (const [who, paths] of [[S, ['/trainer-hub', '/trainer', '/historico', '/vokabeln', '/freie-korrektur', '/minhas-turmas']], [T, ['/professor']], [M, ['/admin-access']], [G, ['/', '/login', '/datenschutz']]]) {
-    await who.setViewportSize({ width: 360, height: 780 });
+    if (!process.env.DEVICE) await who.setViewportSize({ width: 360, height: 780 });
     for (const path of paths) {
       await who.goto(origin + path); await who.waitForTimeout(700);
       const found = await who.evaluate(async () => {
@@ -285,8 +329,25 @@ try {
       });
       const bad = Object.entries(found).filter(([, v]) => Array.isArray(v) ? v.length : v);
       check('360 px, labels and dark contrast on ' + path + (bad.length ? ' ' + JSON.stringify(Object.fromEntries(bad)) : ''), !bad.length);
+      if (axe) await accessible(who, path);
     }
   }
+
+  const again = await browser.newContext({ storageState: await S.context().storageState() });
+  const back = await again.newPage(); back.setDefaultTimeout(WAIT);
+  await back.goto(origin + '/historico'); await back.waitForSelector('.hist-card');
+  check('session survives closing the browser', true);
+  await again.close();
+  await S.goto(origin + '/trainer-hub'); await S.waitForSelector('#privacySettings input[type=checkbox]');
+  if (await S.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration()))) {
+    leaving = true;
+    await S.context().setOffline(true);
+    const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForTimeout(1500)).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
+    check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
+    await S.context().setOffline(false); leaving = false;
+    await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');
+    check('back online, still signed in', true);
+  } else write('  no service worker in this engine\n');
 
   const second = await S.context().newPage();
   await second.goto(origin + '/historico'); await second.waitForSelector('.hist-card');

@@ -26,7 +26,7 @@ const MUTANTS = [
   ['auth.mjs', ', ipAddress: null, userAgent: null', '', 'no address or browser in sessions'],
   ['auth.mjs', "if (row.hits > max) fail(429, 'too_many_attempts');", '', 'login rate limit'],
   ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],
-  ['auth.mjs', "c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)", "c.db.prepare('SELECT ?1').bind(user.id)", 'reset ends sessions'],
+  ['auth.mjs', "bind('reset:' + user.id),\n      c.db.prepare('DELETE FROM session WHERE userId=?1')", "bind('reset:' + user.id),\n      c.db.prepare('SELECT ?1')", 'reset ends sessions'],
   ['auth.mjs', "await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();", '', 'old session ends on elevation'],
   ['auth.mjs', 'result.success !== true || result.hostname !== c.url.hostname', 'result.success !== true', 'human check hostname'],
   ['auth.mjs', "catch { fail(503, 'human_check_unavailable'); }", 'catch { return; }', 'human check fails closed'],

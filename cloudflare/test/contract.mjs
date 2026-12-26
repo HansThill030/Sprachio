@@ -377,6 +377,9 @@ export async function runContract(app, env, origin, part) {
     ok('transferred class changes hands with its work', (await admin(M, 'class-transfer', { id: klassU.id, email: T.email })).data.state === 'saved' && (await call(U, 'GET', 'turmas')).data.length === 0 && (await call(T, 'GET', 'turmas?id=eq.' + klassU.id)).data.length === 1 && (await admin(M, 'class-transfer', { id: klassU.id, email: A.email })).data.state === 'unavailable');
     ok('suspension ends sessions and closes the login', (await admin(M, 'suspend', { id: U.id, on: true })).data.state === 'saved' && (await call(U, 'GET', 'historico')).status === 401 && (await call({}, 'POST', 'auth/login', { email: U.email, password: PASS })).data.error === 'account_suspended' && (await sql('SELECT count(*) n FROM session WHERE userId=?1', U.id).first()).n === 0);
     ok('restored account signs in; an admin cannot be suspended', (await admin(M, 'suspend', { id: U.id, on: false })).data.state === 'saved' && (await call(U, 'POST', 'auth/login', { email: U.email, password: PASS })).status === 200 && (await admin(M, 'suspend', { id: M.id, on: true })).data.state === 'unavailable');
+    await sql('UPDATE perfis SET suspended_at=?2 WHERE user_id=?1', B.id, iso()).run();
+    ok('suspension holds even for a session that is still there', (await call(B, 'GET', 'historico')).status === 401);
+    await sql('UPDATE perfis SET suspended_at=NULL WHERE user_id=?1', B.id).run();
     await sql("DELETE FROM account WHERE userId=?1", U.id).run();
     const own2 = {};
     ok('admin link gives a password to an account without one', (await admin(M, 'link', { id: U.id })).data.state === 'mailed' && (await call(null, 'POST', 'auth/reset', { token: await mail(U.email, '#token='), password: PASS })).status === 200 && (await call(own2, 'POST', 'auth/login', { email: U.email, password: PASS })).status === 200 && (await admin(M, 'link', { id: M.id })).data.state === 'unavailable');

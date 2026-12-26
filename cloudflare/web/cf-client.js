@@ -58,6 +58,7 @@ if (location.pathname === '/login') {
 const fragment = new URLSearchParams(location.hash.slice(1));
 const resetToken = location.pathname === '/reset-password' ? fragment.get('token') : null;
 let verifyToken = location.pathname === '/login' ? fragment.get('verify') : null;
+window.addEventListener('hashchange', () => { if (/[#&](verify|token)=/.test(location.hash)) location.reload(); }); // link opened in a tab that is already here
 if (resetToken || verifyToken) history.replaceState(null, '', location.pathname);
 let recovery = null;
 if (verifyToken) (function open() { // the page enables its buttons once they work

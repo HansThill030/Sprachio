@@ -24,7 +24,7 @@ jobs:
       - name: Browser
         if: ${{ !cancelled() }}
         working-directory: cloudflare
-        run: npx playwright install --with-deps chromium >/dev/null && node test/e2e.mjs
+        run: npm install --no-save --no-audit --no-fund axe-core@4.11.0 >/dev/null; npx playwright install --with-deps chromium >/dev/null && node test/e2e.mjs
       - name: Mutation
         if: ${{ !cancelled() }}
         run: node cloudflare/test/mutate.mjs
@@ -42,6 +42,28 @@ jobs:
           node cloudflare/scripts/pack.mjs /tmp/pack "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with: { name: pack, path: /tmp/pack, retention-days: 7 }
+
+  compat:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, engine: firefox, device: '' }
+          - { os: macos-latest, engine: webkit, device: '' }
+          - { os: macos-latest, engine: webkit, device: 'iPhone 15' }
+          - { os: macos-latest, engine: webkit, device: 'iPad (gen 11)' }
+          - { os: ubuntu-latest, engine: chromium, device: 'Pixel 7' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { working-directory: cloudflare } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs
+      - run: npx playwright install --with-deps ${{ matrix.engine }} >/dev/null && node test/e2e.mjs
+        env: { ENGINE: '${{ matrix.engine }}', DEVICE: '${{ matrix.device }}' }
 
   # Runs no project or npm code, because this is the only job that can write.
   publish-build:
