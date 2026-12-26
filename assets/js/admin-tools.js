@@ -85,9 +85,19 @@ function classes() {
   });
   body.append(button('Atualizar lista', load), list);
 }
+function report() {
+  const { body, act } = panel('Uso de IA e dados antigos', 'Últimos 30 dias. Só contagens, sem textos nem nomes. Nada é apagado aqui.');
+  const list = el('div'), names = { practice: 'prática', assignment_generation: 'criação de atividade', school_correction: 'correção escolar' };
+  body.append(button('Ver relatório', () => act(async () => {
+    const { usage, retention: r } = await call('report');
+    list.replaceChildren(...usage.map(u => el('p', {}, u.day.split('-').reverse().join('/') + ' · ' + names[u.operation] + ' · ' + u.calls + ' pedido(s), ' + u.ok + ' com resposta, ' + (u.failed + u.unknown) + ' sem resposta · ' + (u.neurons || 0) + ' neurônios')),
+      el('p', {}, 'Dados antigos: ' + r.usage_90_days + ' registros de uso e ' + r.attempts_90_days + ' tentativas com mais de 90 dias; ' + r.reviews_365_days + ' revisões com mais de 1 ano. Pedidos pendentes: ' + r.pending_requests + '.'));
+    return usage.length ? '' : 'Nenhum uso de IA no período.';
+  })), list);
+}
 // The role form appears only after the page has confirmed an admin session with a second factor.
 const form = document.getElementById('roleForm');
 new MutationObserver(() => {
   if (form.hidden) root.replaceChildren();
-  else if (!root.childElementCount) { accounts(); invites(); requests(); classes(); }
+  else if (!root.childElementCount) { accounts(); invites(); requests(); classes(); report(); }
 }).observe(form, { attributes: true, attributeFilter: ['hidden'] });

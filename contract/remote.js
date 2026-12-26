@@ -51700,6 +51700,8 @@ function library(c) {
       // limits live in limit(), on D1, for the only routes that are exposed
       emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, maxPasswordLength: 128, password: { hash: hashPassword2, verify: /* @__PURE__ */ __name(({ hash, password }) => checkPassword2(password, hash), "verify") } },
       session: { expiresIn: 7 * DAY2 / 1e3, updateAge: DAY2 / 1e3, additionalFields: { aal: { type: "number", defaultValue: 1, input: false } } },
+      // The library fills in address and browser on its own; nothing here needs them.
+      databaseHooks: { session: { create: { before: /* @__PURE__ */ __name(async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }), "before") } } },
       account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: true } },
       ...google2 ? { socialProviders: { google: { clientId: env2.GOOGLE_CLIENT_ID, clientSecret: env2.GOOGLE_CLIENT_SECRET, prompt: "select_account" } } } : {},
       advanced: {
@@ -51708,7 +51710,7 @@ function library(c) {
         defaultCookieAttributes: { secure, httpOnly: true, sameSite: "lax", path: "/" },
         cookies: { session_token: { name: secure ? "__Host-sprach" : "sprach" } },
         database: { generateId: /* @__PURE__ */ __name(() => crypto.randomUUID(), "generateId") },
-        ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] }
+        ipAddress: { disableIpTracking: true }
       },
       plugins: [sprachSession]
     }));
@@ -52566,6 +52568,15 @@ var operations = {
     const { results } = await c.db.prepare('SELECT t.id,t.nome,u.name professor,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id ORDER BY t.created_at DESC LIMIT 200').all();
     return results.map((r) => ({ ...r, active: !!r.expires_at && r.expires_at > iso() }));
   },
+  // Counts only. Old rows are reported, never deleted here: the retention period is the owner's decision.
+  async report(c) {
+    const ago = /* @__PURE__ */ __name((days) => iso(Date.now() - days * 864e5), "ago"), day2 = ago(90).slice(0, 10);
+    const [usage, old] = await c.db.batch([
+      c.db.prepare("SELECT day,operation,count(*) calls,sum(outcome='success') ok,sum(outcome='failure') failed,sum(dispatch_at IS NOT NULL AND outcome IS NULL) unknown,round(sum(neurons),1) neurons FROM ai_reservations WHERE day>=?1 GROUP BY day,operation ORDER BY day DESC,operation").bind(ago(30).slice(0, 10)),
+      c.db.prepare("SELECT (SELECT count(*) FROM ai_reservations WHERE day<?1) usage_90_days,(SELECT count(*) FROM ai_school_attempts WHERE closed_at<?2) attempts_90_days,(SELECT count(*) FROM ai_school_review_versions WHERE created_at<?3) reviews_365_days,(SELECT count(*) FROM privacy_requests WHERE state='pending') pending_requests").bind(day2, ago(90), ago(365))
+    ]);
+    return { usage: usage.results, retention: old.results[0] };
+  },
   async "class-ai"(c, a, b) {
     if (!UUID2.test(b.id || "") || typeof b.enabled !== "boolean") fail2(400, "invalid_field");
     const [r] = await c.db.batch([
@@ -52708,7 +52719,7 @@ async function runContract(app, env2, origin, part) {
   }, "mail");
   let changes = {};
   async function call(who, method, path, body, extra = {}) {
-    const headers = { "Content-Type": "application/json", Origin: origin, "cf-connecting-ip": "contract-" + run, ...extra };
+    const headers = { "Content-Type": "application/json", Origin: origin, "cf-connecting-ip": "contract-" + run, "User-Agent": "contract", ...extra };
     if (who?.cookie) headers.Cookie = who.cookie;
     for (const k of Object.keys(headers)) if (headers[k] === null) delete headers[k];
     const t = Date.now();
@@ -52764,6 +52775,7 @@ async function runContract(app, env2, origin, part) {
       ok2("confirmation link is single use", (await call(null, "POST", "auth/verify-email", { token: earlyToken })).status === 400);
       r = await sql2('SELECT s.token FROM session s JOIN "user" u ON u.id=s.userId WHERE u.email=?1', early).first();
       ok2("a session row copied from the database is not a login", (await call({ cookie: first.cookie.split("=")[0] + "=" + r.token }, "GET", "historico")).status === 401 && (await call(first, "GET", "historico")).status === 200);
+      ok2("session keeps no address or browser", (r = await sql2('SELECT s.ipAddress,s.userAgent FROM session s JOIN "user" u ON u.id=s.userId WHERE u.email=?1', early).first()) && !r.ipAddress && !r.userAgent, r);
       ok2("a cookie with a changed signature is refused", (await call({ cookie: first.cookie.slice(0, -6) + "AAAA%3D" }, "GET", "historico")).status === 401);
       A = await person("aluna-a");
       B = await person("aluno-b");
@@ -53009,8 +53021,10 @@ async function runContract(app, env2, origin, part) {
       const admin = /* @__PURE__ */ __name((p, name, body = {}) => call(p, "POST", "admin/" + name, body), "admin");
       r = await call(A, "GET", "export");
       ok2("export holds own data only", r.data.conta.email === A.email && r.data.entregas_turma.length >= 1 && !JSON.stringify(r.data).includes(B.id) && !/password|token/.test(Object.keys(r.data.conta).join()), Object.keys(r.data));
-      ok2("admin operations refused to others", (await Promise.all([A, T].flatMap((p) => ["users", "invite", "requests", "close-request", "classes", "class-ai"].map((n) => admin(p, n))))).every((x) => x.status === 403));
+      ok2("admin operations refused to others", (await Promise.all([A, T].flatMap((p) => ["users", "invite", "requests", "close-request", "classes", "class-ai", "report"].map((n) => admin(p, n))))).every((x) => x.status === 403));
       const guest = { email: "convidada-" + run + "@example.test", name: "Convidada", role: "student" };
+      r = (await admin(M, "report")).data;
+      ok2("report counts AI use without names or texts", r.usage.some((u) => u.operation === "practice" && u.ok >= 1 && u.failed >= 1) && r.retention.usage_90_days === 0 && !/example\.test/.test(JSON.stringify(r)), r);
       ok2("nobody invites an admin", (await admin(M, "invite", { ...guest, role: "admin" })).status === 400);
       ok2("invite is mailed, not shown", (r = await admin(M, "invite", guest)).data.state === "mailed" && !r.data.link, r);
       ok2("second invite to the same address refused", (await admin(M, "invite", guest)).status === 409);
