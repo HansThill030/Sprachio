@@ -306,6 +306,11 @@ try {
 check('no script error, CSP violation, XSS or unexpected host', !problems.length);
 for (const p of new Set(problems)) write('  ' + p + '\n');
 if (staging) {
+  // A class signing in at once. Unknown accounts pay for the same password derivation as real ones.
+  const burst = await Promise.all(Array.from({ length: 30 }, async (_, i) => { const t = Date.now(); const r = await fetch(origin + '/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ email: 'turma-' + i + '@example.test', password: 'errada-123' }) }); return [r.status, Date.now() - t]; }));
+  const slow = burst.map(b => b[1]).sort((a, b) => a - b);
+  check('30 sign-ins at once are all answered', burst.every(b => b[0] === 401));
+  write('  burst status=' + [...new Set(burst.map(b => b[0]))].join() + ' p50=' + slow[15] + ' max=' + slow[29] + '\n');
   const by = {};
   for (const c of calls) (by[c.path] ||= []).push(c);
   for (const [path, list] of Object.entries(by)) { const t = list.map(c => c.ms).sort((a, b) => a - b); write('  ' + path + ' n=' + list.length + ' p50=' + t[t.length >> 1] + ' max=' + t.at(-1) + ' failed=' + list.filter(c => c.status >= 400).map(c => c.status).join() + '\n'); }
