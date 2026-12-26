@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
       - working-directory: cloudflare
         run: npm ci
@@ -21,6 +21,8 @@ jobs:
         run: for t in tests/*; do node "$t" || exit 1; done
       - name: API contract
         run: node cloudflare/test/run.mjs
+      - name: Migration rehearsal
+        run: node cloudflare/test/migration.mjs
       - name: Browser
         if: ${{ !cancelled() }}
         working-directory: cloudflare
@@ -28,8 +30,20 @@ jobs:
       - name: Mutation
         if: ${{ !cancelled() }}
         run: node cloudflare/test/mutate.mjs
+
+  # What gets published is built apart from the tests, so nothing the tests run can touch it.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+        working-directory: cloudflare
+      - run: node cloudflare/build.mjs
       - name: Bundle check
-        if: ${{ !cancelled() }}
         working-directory: cloudflare
         run: |
           npx wrangler deploy --dry-run --outdir /tmp/pack/worker
@@ -40,7 +54,7 @@ jobs:
           cp -r cloudflare/dist /tmp/pack/assets
           rm -f /tmp/pack/*/README.md /tmp/pack/*/*.map
           node cloudflare/scripts/pack.mjs /tmp/pack "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: pack, path: /tmp/pack, retention-days: 7 }
 
   compat:
@@ -49,26 +63,60 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, engine: firefox, device: '' }
-          - { os: macos-latest, engine: webkit, device: '' }
-          - { os: macos-latest, engine: webkit, device: 'iPhone 15' }
-          - { os: macos-latest, engine: webkit, device: 'iPad (gen 11)' }
           - { os: ubuntu-latest, engine: chromium, device: 'Pixel 7' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults: { run: { working-directory: cloudflare } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
       - run: npm ci && node build.mjs
       - run: npx playwright install --with-deps ${{ matrix.engine }} >/dev/null && node test/e2e.mjs
         timeout-minutes: 14
         env: { ENGINE: '${{ matrix.engine }}', DEVICE: '${{ matrix.device }}' }
 
+  # One Mac for everything Apple: the free runners are few.
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: cloudflare } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci && node build.mjs && npx playwright install webkit >/dev/null
+      - name: WebKit desktop
+        run: node test/e2e.mjs
+        env: { ENGINE: webkit }
+      - name: WebKit iPhone
+        if: ${{ !cancelled() }}
+        run: node test/e2e.mjs
+        env: { ENGINE: webkit, DEVICE: 'iPhone 15' }
+      - name: WebKit iPad
+        if: ${{ !cancelled() }}
+        run: node test/e2e.mjs
+        env: { ENGINE: webkit, DEVICE: 'iPad (gen 11)' }
+      - name: Safari on macOS
+        if: ${{ !cancelled() }}
+        run: sudo safaridriver --enable; node test/safari.mjs
+      - name: Safari on iPhone and iPad simulators
+        if: ${{ !cancelled() }}
+        run: |
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available | grep -E "^ +$kind" | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+            xcrun simctl list devices available | grep "$id"
+            xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b >/dev/null
+            DEVICE=$kind node test/safari.mjs || bad=1
+            xcrun simctl shutdown "$id"
+          done
+          [ -z "$bad" ]
+
   # Runs no project or npm code, because this is the only job that can write.
   publish-build:
-    needs: test
+    needs: [test, build]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -97,9 +145,9 @@ jobs:
     permissions: { contents: read, statuses: write }
     defaults: { run: { working-directory: cloudflare } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
       - run: npm ci && npx playwright install --with-deps chromium >/dev/null
       - name: Start
@@ -118,7 +166,7 @@ jobs:
           until grep -q '^exit ' /tmp/journey.log; do sleep 5; done
           cat /tmp/journey.log; echo ANSWERS; cat .local/ai-answers.json; grep -q '^exit 0' /tmp/journey.log
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: journey-result, path: "cloudflare/.local/*.*", include-hidden-files: true, retention-days: 7 }
 
   # Runs only when the commit message contains [human]. Needs Turnstile switched on.
@@ -128,9 +176,9 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: cloudflare } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
       - run: npm ci && npx playwright install --with-deps chromium >/dev/null
       - run: node test/human.mjs
