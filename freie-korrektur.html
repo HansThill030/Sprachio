@@ -133,7 +133,7 @@ textarea.big.small{min-height:220px;}
     <div class="fb-section"><h3>Análise linguística</h3><div id="fbSprache"></div></div>
     <div class="fb-section"><h3>Feedback</h3><ul class="korrekturen" id="korrekturenList"></ul></div>
     <div class="tip-box" id="fbTip"></div>
-    <button class="ghost" id="btnMusterloesung" style="margin-top:16px;">📄 Musterlösung anzeigen</button>
+    <button class="ghost" id="btnMusterloesung" style="margin-top:16px;">📄 Ver texto-modelo</button>
     <div id="musterloesungResult"></div>
   </div>
 
@@ -280,7 +280,7 @@ $('fileInput').addEventListener('change', async (e) => {
       const { dataUrl, mimeType, base64 } = await comprimirImagem(file);
       state.imagens.push({ mimeType, data: base64, previewUrl: dataUrl });
     } catch(err) {
-      alert(`Fehler beim Verarbeiten von "${file.name}". Bitte versuche es mit einem anderen Foto.`);
+      alert(`Não foi possível processar "${file.name}". Tente outra foto.`);
     }
   }
   e.target.value = '';
@@ -439,7 +439,7 @@ $('btnKorrigieren').addEventListener('click', async () => {
 
 $('btnNovaKorrektur').addEventListener('click', () => {
   $('musterloesungResult').innerHTML = '';
-  $('btnMusterloesung').textContent = '📄 Musterlösung anzeigen';
+  $('btnMusterloesung').textContent = '📄 Ver texto-modelo';
   $('feedback').style.display = 'none';
   $('practiceSaveStatus')?.remove?.();
   $('navNovaCorrekturWrap').style.display = 'none';
@@ -812,7 +812,7 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Nível s
     $('musterloesungResult').innerHTML = `<div class="fokus-result" style="margin-top:12px;">Não foi possível criar a correção. Tente novamente.</div>`;
   }
   btn.disabled = false;
-  btn.textContent = '📄 Musterlösung anzeigen';
+  btn.textContent = '📄 Ver texto-modelo';
 });
 
 function mostrarEstadoPersistencia(message) {

@@ -515,7 +515,7 @@ function renderMsPicker(){
     .sort((a,b) => (extrairNumeroModellsatz(a.filename)||99) - (extrairNumeroModellsatz(b.filename)||99));
 
   if (!lista.length) {
-    grid.innerHTML = `<div class="ms-empty">Keine Modellsätze im Banco für das Niveau "${niveauLabel(state.niveau)}". Bitte erst Modellsätze über das Supabase-Dashboard einfügen.</div>`;
+    grid.innerHTML = `<div class="ms-empty">Ainda não há simulados cadastrados para o nível ${niveauLabel(state.niveau)}.</div>`;
     return;
   }
   grid.innerHTML = '';
@@ -1475,7 +1475,7 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Niveau s
     $('musterloesungResult').innerHTML = `<div class="fokus-result" style="margin-top:12px;">Não foi possível gerar. Tente de novo.</div>`;
   }
   btn.disabled = false;
-  btn.textContent = '📄 Musterlösung anzeigen';
+  btn.textContent = '📄 Ver texto-modelo';
 });
 
 if ($('btnNeueTextsorte')) $('btnNeueTextsorte').addEventListener('click', () => { state.maxPage = 0; goToPage('config'); });
@@ -1483,7 +1483,7 @@ if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
   $('textInput').value=''; updateWordCount(); renderAufgabeInline(); goToPage('schreiben'); iniciarCronometro();
   iniciarSalvamentoNuvemPeriodico();
   if ($('musterloesungResult')) $('musterloesungResult').innerHTML = '';
-  if ($('btnMusterloesung')) $('btnMusterloesung').textContent = '📄 Musterlösung anzeigen';
+  if ($('btnMusterloesung')) $('btnMusterloesung').textContent = '📄 Ver texto-modelo';
 });
 
 /* ---------- Init ---------- */
@@ -1662,7 +1662,7 @@ async function salvarVocabulario(cartas, niveau){
 async function carregarHistorico(){
   const el = $('historicoLista');
   if (!el) return;
-  el.innerHTML = '<div class="hist-loading">Laden&hellip;</div>';
+  el.innerHTML = '<div class="hist-loading">Carregando&hellip;</div>';
   try {
     const res = await sbFetch('historico?select=*&order=created_at.desc&limit=50');
     if (!res.ok) throw new Error('Falha ao carregar histórico');

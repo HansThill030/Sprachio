@@ -227,7 +227,7 @@ function analisarErros(){
         </div>
       </div>`).join('');
 
-  $('fokusUebungWrap').innerHTML = `<button class="fokus-btn" id="btnFokusUebung">🎯 Fokus-Übung zu diesen Fehlern generieren</button><div id="fokusResult"></div>`;
+  $('fokusUebungWrap').innerHTML = `<button class="fokus-btn" id="btnFokusUebung">🎯 Gerar exercício sobre estes erros</button><div id="fokusResult"></div>`;
   $('btnFokusUebung').addEventListener('click', gerarFokusUebung);
 }
 
@@ -264,7 +264,7 @@ Erstelle eine kurze, gezielte Übung (3-5 Aufgaben) speziell zu diesen wiederkeh
     $('fokusResult').innerHTML = `<div class="fokus-result">Não foi possível criar o exercício. Tente novamente.</div>`;
   }
   btn.disabled = false;
-  btn.textContent = '🎯 Fokus-Übung zu diesen Fehlern generieren';
+  btn.textContent = '🎯 Gerar exercício sobre estes erros';
 }
 
 /* ---------- PDF Export ---------- */
