@@ -14,9 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - working-directory: cloudflare
-        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
-      - name: Lockfile
-        run: git ls-files --error-unmatch cloudflare/package-lock.json 2>/dev/null || (gzip -9c cloudflare/package-lock.json | base64 -w 4000 | sed 's/^/LOCK /')
+        run: npm ci
       - run: node cloudflare/build.mjs
       - name: Shared page tests
         run: for t in tests/*; do node "$t" || exit 1; done

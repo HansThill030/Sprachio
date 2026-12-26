@@ -220,6 +220,9 @@ export async function runContract(app, env, origin) {
     await consent(T);
     ok('teacher consent alone is not enough', (await fix(T)).status === 403);
     await sql('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) VALUES(?1,?2,?3)', klass.id, M.id, iso(Date.now() + 3600000)).run();
+    await consent(A, false);
+    ok('school AI needs the consent of the student too', (await fix(T)).status === 403);
+    await consent(A);
     ok('student and other teacher cannot correct or review', (await Promise.all([fix(A), fix(U), review(A, 'read'), review(U, 'read')])).every(x => x.status === 403));
     const fixes = await Promise.all([1, 2, 3].map(() => fix(T)));
     ok('concurrent corrections run once', fixes.filter(x => x.data.state === 'completed').length >= 1 && (await sql('SELECT count(*) n FROM ai_school_attempts WHERE delivery_id=?1', row.id).first()).n === 1, fixes.map(x => x.data));
@@ -232,6 +235,7 @@ export async function runContract(app, env, origin) {
     ok('concurrent edits: one wins, one conflicts', saves.map(x => x.status).sort().join() === '200,409', saves.map(x => x.data));
     ok('rejection needs a reason and stays private', (await review(T, 'reject', { version: 1, reason: ' ' })).status === 400 && (await review(T, 'reject', { version: 1, reason: 'Motivo interno' })).data.version === 2 && !JSON.stringify(await studentView()).includes('Motivo'));
     await review(T, 'save', { version: 2, feedback });
+    ok('a draft cannot be published without approval', (await review(T, 'publish', { version: 3, confirm: true })).status === 403 && (await studentView()).feedback === null);
     ok('approval does not publish', (await review(T, 'approve', { version: 3, confirm: true })).data.version === 4 && (await studentView()).feedback === null);
     const pubId = uid(), pub = { request_id: pubId, operation: 'school_review', delivery_id: row.id, action: 'publish', version: 4, confirm: true };
     ok('teacher publishes', (r = await call(T, 'POST', 'ai', pub)).data.version === 5, r);

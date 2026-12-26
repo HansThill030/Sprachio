@@ -177,7 +177,7 @@ try {
   await G.getByText(/Exclusão · Pendente/).waitFor({ state: 'attached' });
   await M.getByRole('button', { name: 'Atualizar lista' }).first().click();
   await M.getByRole('button', { name: 'Apagar conta' }).click(); await M.getByText('Conta apagada.').waitFor();
-  await G.goto(origin + '/trainer-hub'); await G.waitForURL('**/login**');
+  await G.goto(origin + '/historico'); await G.waitForURL('**/login**');
   check('admin erases the account on request and its session ends', true);
   await M.getByRole('button', { name: 'Atualizar lista' }).last().click();
   await M.getByRole('button', { name: 'Liberar' }).click(); await M.getByRole('button', { name: 'Bloquear' }).waitFor();
