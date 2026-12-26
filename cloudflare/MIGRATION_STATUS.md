@@ -28,7 +28,7 @@ Tempo no servidor no contrato remoto (186 chamadas, uma execução, D1 em ENAM):
 
 ## Aberto
 
-1. **Push**: os commits não estão no GitHub. A sessão não tinha a conta GitHub ligada.
+1. **Pull request**: a branch está no GitHub e o CI passa, mas nada foi levado à `main`. Isso é decisão do dono.
 2. **Better Auth**: não usado. O ambiente não permitia instalar pacotes. Ver DECISIONS.md, item 1.
 3. **E-mail**: sem serviço configurado. Cadastro e "esqueci a senha" respondem indisponível no ambiente remoto. Funcionam nos testes com capturador.
 4. **Supabase staging** `tgtcqzpmvqdtyacoactx`: não aparece na conta ligada. As funções foram portadas dos SQL em `supabase/staging`; o banco vivo não foi comparado.
@@ -49,4 +49,4 @@ Corrigidos só no build Cloudflare; as páginas originais não foram alteradas.
 
 ## Próxima ação
 
-Ligar o GitHub, enviar a branch, entrar com as três contas de teste e percorrer o fluxo professor/aluno no ambiente remoto.
+Entrar com as três contas de teste e percorrer o fluxo professor/aluno no ambiente remoto.
