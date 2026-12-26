@@ -47,8 +47,9 @@ function headerRules() {
   return path => rules.filter(([p]) => p === '/*' || p === path).flatMap(([, h]) => h);
 }
 export function serve(app, env, port = 0) {
-  const headersFor = headerRules();
+  const headersFor = headerRules(), site = {};
   const server = createServer(async (req, res) => {
+    if (site.down) return req.destroy(); // no connection at all
     const url = new URL(req.url, 'http://localhost:' + server.address().port);
     if (url.pathname.startsWith('/api/')) {
       const chunks = [];
@@ -66,5 +67,5 @@ export function serve(app, env, port = 0) {
     res.setHeader('Content-Type', TYPES[extname(path)] || 'application/octet-stream');
     res.end(readFileSync(file));
   });
-  return new Promise(done => server.listen(port, '127.0.0.1', () => done({ origin: 'http://localhost:' + server.address().port, close: () => server.close() })));
+  return new Promise(done => server.listen(port, '127.0.0.1', () => done(Object.assign(site, { origin: 'http://localhost:' + server.address().port, close: () => server.close() }))));
 }

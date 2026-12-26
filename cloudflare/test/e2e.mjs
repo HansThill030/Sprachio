@@ -15,9 +15,10 @@ const shots = new URL('../.local/', import.meta.url).pathname;
 mkdirSync(shots, { recursive: true });
 const write = process.stdout.write.bind(process.stdout);
 console.log = () => {};
+if (!process.env.STAGING) setTimeout(() => { console.log('FAIL stuck, last results: ' + JSON.stringify(results.slice(-3))); process.exit(1); }, 9 * 60e3).unref();
 let dropped = null, forged = null; // a lost connection and a hostile model answer, made by the server because service workers bypass page routes in WebKit
 const staging = process.env.STAGING, DB = localD1(), mails = [];
-const { origin, close } = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
+const site = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } }), { origin, close } = site;
 const link = async to => { for (let i = 0; i < 50; i++) { const m = mails.filter(x => x.to === to).pop(); if (m) return m.text.match(/http\S+/)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail to ' + to); };
 const confirm = async (page, url, email) => { await page.goto(url); await page.waitForFunction(() => /Falta um passo/.test(document.querySelector('#authSub').textContent)); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit'); await page.waitForURL('**/trainer-hub'); };
 const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = staging ? 180000 : 30000, problems = [], results = [], calls = [], answers = [];
@@ -344,10 +345,11 @@ try {
   await S.goto(origin + '/trainer-hub'); await S.waitForSelector('#privacySettings input[type=checkbox]');
   if (await S.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration()))) {
     leaving = true;
-    await S.context().setOffline(true);
+    if (staging) await S.context().setOffline(true); else site.down = true;
     const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForTimeout(1500)).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
     check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
-    await S.context().setOffline(false); leaving = false;
+    if (staging) await S.context().setOffline(false); else site.down = false;
+    leaving = false;
     await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');
     check('back online, still signed in', true);
   } else write('  no service worker in this engine\n');

@@ -63,6 +63,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci && node build.mjs
       - run: npx playwright install --with-deps ${{ matrix.engine }} >/dev/null && node test/e2e.mjs
+        timeout-minutes: 14
         env: { ENGINE: '${{ matrix.engine }}', DEVICE: '${{ matrix.device }}' }
 
   # Runs no project or npm code, because this is the only job that can write.
