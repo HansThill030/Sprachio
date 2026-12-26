@@ -1,5 +1,5 @@
 {
- "commit": "b0acd758b8777b9c8591cd8d19677a00ff1e1de7",
+ "commit": "4de00261b2b94f2efb8a2bac6717c523e3cb386d",
  "files": {
   "assets/_headers": "4271de88c25dbfd80f3c8bbdb6242895da6dc62f4477868b74f4d33841f2ccfe",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
@@ -22,8 +22,8 @@
   "assets/trainer-hub.html": "8bc66225b179ec4b06b23c61e7b2488814a4664ffa9b8344ec5bfb18783a2c28",
   "assets/trainer.html": "631f7228b7f9113c2a25575d6dade243c678174df16e423401d4faf16c2aa804",
   "assets/vokabeln.html": "4162f8a1bddc9a492ec3afd4cf9551f99a903bc6f684f0f3fc100afdba4feca1",
-  "contract/remote.js": "d244b91c1c99c7ad091ae608df06121076dc459739ae8a4a5b4c092e79c63ec6",
-  "worker/worker.js": "82cb5e91366f260c43d3ea2c1c0cf9a014185ccb560b27221a0442e5d5db776b",
+  "contract/remote.js": "9ce2ff9c6df3e0c7083eea9f889a9267ef96e9674ee8c0b67b2a00480ea2b6d5",
+  "worker/worker.js": "654a913ed39502f13703d58512c855b4055eb41db7ae10c86b1390857b0a8820",
   "assets/assets/icon-192.png": "8d6db84f3657820eb1836dcb8762661edee5884eb9363329e16c3b7fb813f886",
   "assets/assets/icon-512.png": "cf5aacc8c39881cc0bab8511e361208f4dfe33150a63eb28bb23cdb20c86a342",
   "assets/assets/mark.png": "8e3bdf5ef4369e055694d75319ae44e9c2fe3ed98fc9f003e87ef0f91f5d8a89",
@@ -31,7 +31,7 @@
   "assets/js/access-control.js": "656d172d4e998784dc5aa8dc8c1e4ec95643332f223e65c6aff2c73964cd7d04",
   "assets/js/admin-tools.js": "f10efca514a2763bb2e70ace9cf37070a264e183d4da21c28aa9e27f77ff216c",
   "assets/js/app.js": "74925e4d85e71f178df88f975875483c42fdee8dceccf5b21be072b36455424b",
-  "assets/js/aufgabe-turma.js": "b9ed0a06c2e589791c129fd9fc3e1435d1a1172a11be157b005173be7b59306a",
+  "assets/js/aufgabe-turma.js": "fa8327452c360affd8d3fc0388f3a05a1a67a9f010bc7084969b9d428ef15802",
   "assets/js/auth-flow.js": "83369a5f53ecc49b6b94a2f10ba7a0720cf4fc719c9cc2aeea188378be1109ed",
   "assets/js/cf-client.js": "3423a19528486ce5dcfa44e252aad8cebcf4a77a5cd20f450491bbd708f4284f",
   "assets/js/config.js": "65f1963a25addd7d6d720dd8bac8bfd309a59f996b655b63765e59bf0122c3af",
