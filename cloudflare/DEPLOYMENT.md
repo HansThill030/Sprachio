@@ -9,7 +9,15 @@ Em `cloudflare/`:
     npm ci
     npm run build && npm test && npm run test:browser && npm run test:mutation
 
-O GitHub Actions roda tudo a cada push. Ele não publica nada.
+O GitHub Actions roda tudo a cada push. Se passar, grava o pacote na branch `cloudflare-build`, com `manifest.json` (commit de origem e SHA-256 de cada arquivo). Essa branch não publica nada na Cloudflare.
+
+### No Worker real
+
+`contract/remote.js` do pacote roda o contrato dentro do Worker, no D1 real, em `/<TEST_KEY>/1` e `/<TEST_KEY>/2`. Publicar de novo entre as duas metades: a primeira gasta a folga de CPU do plano grátis. Depois, publicar o aplicativo.
+
+### Jornadas no site publicado
+
+Com o Turnstile desligado, fazer um commit com `[journey]` na mensagem. O GitHub inventa contas e mostra só os hashes, como status do commit (`journey/password`, `journey/links`). O operador insere em `user`, `account`, `perfis` e `verification`: professor `prof@example.test`, admin `admin-jornada@example.test`, link de cadastro de `aluna@example.test` (primeiros 64 caracteres) e, depois que ela entrar, o link `reset:<id>` (últimos 64). Apagar as contas no fim.
 
 ## Publicar
 
@@ -26,9 +34,32 @@ Depois: `/api/health`, login das três contas, uma correção por IA.
 
 `npx wrangler secret put NOME`. Só `AUTH_SECRET` é obrigatório, e já existe.
 
-- **Turnstile**: criar um widget para `sprach-cloudflare-staging.hanspro-030.workers.dev`; `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET`.
-- **E-mail, Brevo**: 300 e-mails por dia grátis, conta aprovada por eles, domínio de envio com registros DNS. `BREVO_API_KEY` e `MAIL_FROM`. Resend dá 100 por dia. Cloudflare Email, no plano grátis, só envia a endereços verificados da própria conta.
-- **Google**: cliente OAuth "Web", retorno `https://sprach-cloudflare-staging.hanspro-030.workers.dev/api/auth/callback/google`; `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
+### Turnstile
+
+Widget `sprach-cloudflare-staging`, modo gerenciado, só para este endereço. Chaves já no Worker.
+
+### Google (o botão fica escondido até existir)
+
+1. Em `console.cloud.google.com`, criar um projeto e abrir **Google Auth Platform**.
+2. **Get started**: nome Sprachio, e-mail de suporte, público **External**, contato. Enquanto o app estiver em teste, só entram os e-mails da lista de usuários de teste.
+3. **Clients**, **Create client**, tipo **Web application**.
+4. Em **Authorized redirect URIs**, exatamente:
+   `https://sprach-cloudflare-staging.hanspro-030.workers.dev/api/auth/callback/google`
+5. Copiar o **Client secret** na hora. O Google só mostra uma vez.
+6. No painel da Cloudflare, Worker `sprach-cloudflare-staging`, **Settings**, **Variables and Secrets**, tipo **Secret**: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. Nunca mandar por chat.
+7. Testar: conta nova entra como aluno; conta já existente com o mesmo e-mail é a mesma conta.
+
+O aplicativo pede só nome e e-mail.
+
+### Brevo (cadastro e recuperação ficam fechados até existir)
+
+1. Criar conta grátis em `brevo.com`. O plano grátis dá 300 e-mails por dia.
+2. **Senders, Domains & Dedicated IPs**, **Domains**, adicionar um subdomínio só para isso, por exemplo `mail.hanst030.com`. Escolher a configuração **manual**. A automática altera o DNS sozinha.
+3. A Brevo mostra os registros: código Brevo (TXT), DKIM e DMARC. **Não publicar sem decisão do dono.** Se já houver DMARC no domínio, não criar um segundo.
+4. Publicados os registros, voltar à Brevo e autenticar. Pode levar até 48 horas.
+5. **SMTP & API**, **API Keys**, criar uma chave.
+6. Na Cloudflare, como acima: segredo `BREVO_API_KEY` e variável `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`.
+7. Testar: cadastro, confirmação, recuperação, convite.
 
 ## Contas
 

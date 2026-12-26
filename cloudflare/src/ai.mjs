@@ -17,8 +17,18 @@ const RULES = 'Du unterstützt eine Lernplattform für Deutsch als Fremdsprache 
 
 export const provider = env => env.AI_PROVIDER === 'workers-ai' && env.AI ? 'workers-ai' : 'mock';
 
-// The model sometimes writes keys with umlauts; the pages and validators use the ASCII names.
-const ascii = k => k.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+// Constrains the answer to what schoolFeedback() in the shared handler accepts; free JSON failed most of the time.
+const text = max => ({ type: 'string', minLength: 1, maxLength: max });
+const object = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const SCHOOL = object({
+  niveau_einschaetzung: { type: 'string', enum: ['A1', 'A2', 'B1', 'B2', 'C1'] },
+  status: { type: 'string', enum: ['erreicht', 'knapp erreicht', 'noch nicht erreicht', 'übertroffen'] },
+  erfuellung: text(1500), aufbau: text(1500), sprache: text(1500), tipp: text(1500),
+  korrekturen: { type: 'array', maxItems: 6, items: object({ original: text(600), korrektur: text(600), erklaerung: text(600) }) }
+});
+
+// The model sometimes writes keys with umlauts, or drops one; the pages and validators use the ASCII names.
+const ascii = k => k.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace('einschatzung', 'einschaetzung');
 const plainKeys = v => Array.isArray(v) ? v.map(plainKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ascii(k), plainKeys(x)])) : v;
 export function tidy(text, operation) {
   const body = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
@@ -45,7 +55,8 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   const out = await c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
     max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
-    ...(/\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
+    ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
+      : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
   });
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = Math.min(worst, usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
@@ -53,7 +64,7 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
     c.db.prepare('UPDATE ai_neurons_day SET neurons=max(0,neurons-?2) WHERE day=?1').bind(day, worst - spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
-  const text = choice?.message?.content;
-  if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) fail(502, 'invalid_model_output');
-  return tidy(text, operation);
+  const answer = choice?.message?.content;
+  if (choice?.finish_reason !== 'stop' || typeof answer !== 'string' || !answer.trim()) fail(502, 'invalid_model_output');
+  return tidy(answer, operation);
 }

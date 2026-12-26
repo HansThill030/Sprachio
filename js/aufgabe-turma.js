@@ -95,6 +95,7 @@
 
       // app.js carrega o rascunho durante sua inicialização.
       for (let i = 0; i < 150; i++) {
+        if (document.getElementById('page-schreiben')?.classList.contains('active')) return; // app.js already opened the task
         const btn = document.getElementById('btnFortsetzenRascunho');
         if (btn) {
           btn.click();
@@ -110,9 +111,9 @@
       const box = document.getElementById('feedback') || document.body;
       if (box && box.id === 'feedback') {
         const el = document.getElementById('fbErfuellung');
-        if (el) el.textContent = 'Die Aufgabe konnte nicht geladen werden. Bitte versuche es erneut.';
+        if (el) el.textContent = 'Não foi possível abrir a atividade. Recarregue a página e tente de novo.';
       }
-      alert('Die Aufgabe konnte nicht geladen werden. Bitte versuche es erneut.');
+      alert('Não foi possível abrir a atividade. Recarregue a página e tente de novo.');
       console.error('[Sprachio Aufgabe – Ursache]', message);
     }
   }

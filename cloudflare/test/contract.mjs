@@ -308,9 +308,10 @@ export async function runContract(app, env, origin, part) {
     reply.text = '{"niveau_einschaetzung":"B1","status":"perfekt","erfuellung":"x","aufbau":"x","sprache":"x","tipp":"x","korrekturen":[]}';
     r = await ai(T, { operation: 'school_correction', delivery_id: row4.id, max_tokens: 5000 });
     ok('invalid model grade is refused and the delivery is released', r.data.state === 'failed' && (await call(A, 'GET', 'entregas_turma?id=eq.' + row4.id)).data[0].status === 'enviada', r);
-    reply.text = '{"niveau_einschätzung":"B1","status":"erreicht","erfüllung":"x","aufbau":"x","sprache":"x","tipp":"x","korrekturen":' + JSON.stringify(Array(8).fill({ original: 'a', korrektur: 'b', erklärung: 'c' })) + '}';
+    reply.text = '{"niveau_einschatzung":"B1","status":"erreicht","erfüllung":"x","aufbau":"x","sprache":"x","tipp":"x","korrekturen":' + JSON.stringify(Array(8).fill({ original: 'a', korrektur: 'b', erklärung: 'c' })) + '}';
     r = await ai(T, { operation: 'school_correction', delivery_id: row4.id, max_tokens: 5000 });
     ok('real correction is stored as a private draft', r.data.state === 'completed' && (await call(A, 'GET', 'entregas_turma?id=eq.' + row4.id)).data[0].feedback === null && (await ai(T, { operation: 'school_review', delivery_id: row4.id, action: 'read' })).data.feedback.korrekturen.length === 6, r);
+    ok('school correction asks the model for the exact fields', seen.at(-1).input.response_format.json_schema?.schema.required.length === 7 && seen[0].input.response_format.type === 'json_object');
     changes = {};
 
     /* ---------- export and admin operations ---------- */
