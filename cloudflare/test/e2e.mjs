@@ -1,6 +1,6 @@
 // Browser test on Chromium against the local server:  npm run test:browser (in cloudflare/)
 // With STAGING=<origin> the same journeys run on the published site with the real model. The accounts are
-// invented here; only their hashes leave this process (journey-seed.json), for an operator to insert in D1.
+// invented here; only their hashes leave this process, for an operator to insert in D1 (DEPLOYMENT.md).
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import app from '../src/worker.mjs';
@@ -19,10 +19,9 @@ const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = st
 const browser = await chromium.launch();
 const seed = { signup: crypto.randomUUID().replaceAll('-', '').repeat(2), reset: crypto.randomUUID().replaceAll('-', '').repeat(2) };
 if (staging) {
-  const people = [], day = iso(Date.now() + 86400000);
-  for (const [name, email, role] of [['Prof Teste', 'prof@example.test', 'teacher'], ['Admin Teste', 'admin-jornada@example.test', 'admin']]) people.push({ id: crypto.randomUUID(), name, email, role, hash: await hashPassword(PASS) });
-  const pupil = { email: 'aluna@example.test', name: 'Aluna Teste', hash: await hashPassword(PASS) };
-  writeFileSync(shots + 'journey-seed.json', JSON.stringify({ people, links: [{ id: await sha256(seed.signup), identifier: 'signup:' + pupil.email, value: JSON.stringify(pupil), expiresAt: day }], resetFor: pupil.email, reset: await sha256(seed.reset) }));
+  // One password hash for the three accounts, then the hashes of the two links. Both fit a commit status.
+  writeFileSync(shots + 'journey-password', (await hashPassword(PASS)).slice(7));
+  writeFileSync(shots + 'journey-links', await sha256(seed.signup) + await sha256(seed.reset));
   write('Waiting for the seed\n');
 }
 const check = (name, pass) => { results.push(!!pass); write((pass ? 'PASS ' : 'FAIL ') + name + '\n'); };
