@@ -188,7 +188,7 @@ try {
     for (const path of paths) {
       await who.goto(origin + path); await who.waitForTimeout(700);
       const found = await who.evaluate(async () => {
-        const wide = document.documentElement.scrollWidth > innerWidth + 1;
+        const wide = document.documentElement.scrollWidth > innerWidth + 1 ? [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map(e => e.tagName + '#' + e.id + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right)) : [];
         const shown = e => e.offsetParent !== null;
         const bare = [...document.querySelectorAll('input,select,textarea')].filter(shown).filter(e => !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.title).map(e => e.id || e.type);
         const mute = [...document.querySelectorAll('button,a[href]')].filter(shown).filter(e => !e.textContent.trim() && !e.getAttribute('aria-label') && !e.title && !e.querySelector('img[alt]:not([alt=""])')).map(e => e.id || e.outerHTML.slice(0, 60));
@@ -197,7 +197,7 @@ try {
         await new Promise(r => setTimeout(r, 400));
         const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
         const back = e => { for (; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; const c = s.backgroundColor; if (/^rgb\(/.test(c)) return c; if (!/, 0\)$/.test(c)) return null; } return 'rgb(255,255,255)'; };
-        const dim = [...document.querySelectorAll('button,a,label,h1,h2,h3,p')].filter(shown).filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && !e.disabled).filter(e => { const s = getComputedStyle(e), b = back(e); if (!b || s.opacity < 1 || !/^rgb\(/.test(s.color)) return false; const x = lum(s.color), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) < 4.5; }).map(e => e.textContent.trim().slice(0, 30));
+        const dim = [...document.querySelectorAll('button,a,label,h1,h2,h3,p')].filter(shown).filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && !e.disabled).filter(e => { const s = getComputedStyle(e), b = back(e); if (!b || s.opacity < 1 || !/^rgb\(/.test(s.color)) return false; const x = lum(s.color), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) < 4.5; }).map(e => e.className + '|' + e.parentElement.className + '|' + getComputedStyle(e).color + ' on ' + back(e) + '|' + e.textContent.trim().slice(0, 30));
         return { wide, bare, mute, pics, dim: [...new Set(dim)].slice(0, 5) };
       });
       const bad = Object.entries(found).filter(([, v]) => Array.isArray(v) ? v.length : v);
