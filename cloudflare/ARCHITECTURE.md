@@ -17,7 +17,7 @@ Reaproveitado sem alteração: `supabase/functions/gemini-proxy-v2/{handler,priv
 
 - **D1**: tudo que é dado. Escritas concorrentes usam `db.batch()` com `changes()=1`.
 - **Workers AI**: `@cf/google/gemma-4-26b-a4b-it`, texto e foto.
-- **KV, R2**: ligados, sem uso.
+- **KV**: usado só durante a publicação. **R2**: guarda a cópia do banco; o site não usa.
 - **Segredos**: lista em `wrangler.jsonc`.
 
 O Supabase não é chamado em nenhum momento por esta versão.

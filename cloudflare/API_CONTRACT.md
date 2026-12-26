@@ -27,7 +27,7 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |
 | `POST practice` | com consentimento, texto ou foto | `gemini-proxy` |
 | `GET export` | o próprio | pedido manual |
-| `POST admin/{users,invite,requests,close-request,classes,class-ai}` (2F) | admin | SQL manual |
+| `POST admin/{users,invite,requests,close-request,classes,class-ai,report}` (2F) | admin | SQL manual |
 
 `GET /api/health` responde `{"ok":true}` e nada mais.
 

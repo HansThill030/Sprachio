@@ -1,24 +1,25 @@
 # Estado da migração
 
-Atualizado em 26/12/2026, noite. **Não concluída.** O código está pronto e testado no CI; a versão nova não está no ar.
+26/12/2026, noite. **Homologação publicada e testada. Migração definitiva não feita: depende do dono.**
 
 | | |
 |---|---|
-| Branch | `migration/cloudflare-native` |
-| No ar | versão `09f77e9a`, código do commit `a485d0b`, IA simulada, autenticação antiga |
-| Pronto, não publicado | tudo depois de `a485d0b`: Better Auth, Workers AI, foto, administração, exportação |
-| D1 | migrações 0001 e 0002 aplicadas; **0003 pendente** |
+| Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev |
+| No ar | versão `876b260e`, commit `4de0026` |
+| Pacote | branch `cloudflare-build`, commit `b338790`, hashes conferidos na publicação |
+| D1 | migrações 0001, 0002 e 0003 |
+| Turnstile | ligado |
+| IA | Workers AI real |
+| Google e Brevo | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
-## Por que não foi publicada
-
-O ambiente de desenvolvimento não acessa npm, então o pacote com Better Auth só é montado no GitHub Actions. Levar esse pacote ao Worker exige que o Actions grave ou publique algo, e isso depende da autorização do dono.
+Commits depois de `4de0026` mudam só testes e documentos.
 
 ## Falta
 
-1. Autorizar o caminho de publicação, ou rodar os três comandos de DEPLOYMENT.md.
-2. Repetir contrato e jornadas na versão publicada.
-3. Turnstile, e-mail e Google: criar credenciais.
-4. Modelos DSD: não estão no repositório. Vêm do banco Supabase, com direito de uso confirmado.
-5. Privacidade: textos legais e risco 1 de SECURITY_AUDIT.md.
-6. Funções de relatório `sprach_ai_usage_summary` e `sprach_privacy_retention_inventory`: não portadas.
+1. Dono entrar uma vez com o Turnstile ligado.
+2. Credenciais Google e Brevo (DEPLOYMENT.md).
+3. Decidir a região do banco antes de dados reais (PRIVACY.md).
+4. Revisão jurídica (PRIVACY.md, parte 3).
+5. Modelos DSD, com direito de uso.
+6. Plano do Workers, antes de abrir a uma escola inteira (TEST_REPORT.md, CPU).

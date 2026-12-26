@@ -70,7 +70,7 @@ O aplicativo pede só nome e e-mail.
 
 ## Custos
 
-Zero previsto. Workers AI dá 10.000 neurônios por dia sem cobrança; o banco trava em 9.000. Uma correção curta gastou 18. O teto conta só este aplicativo: outro uso de IA na mesma conta soma por fora. No plano gratuito do Workers, o limite é 10 ms de CPU por requisição e o login gasta mais; confirmar o plano antes de abrir a uma turma.
+Zero previsto. Workers AI dá 10.000 neurônios por dia sem cobrança; o banco trava em 9.000. Uma jornada completa gastou cerca de 300. O teto conta só este aplicativo: outro uso de IA na mesma conta soma por fora. O login gasta mais CPU que o previsto no plano grátis; números em TEST_REPORT.md.
 
 ## Migração final (somente com ordem do dono)
 

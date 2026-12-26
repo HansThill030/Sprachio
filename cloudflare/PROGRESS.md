@@ -9,4 +9,14 @@
 - `ffffea7`: lockfile, testes de aprovação e de consentimento do aluno.
 - `c0b2d8a` e seguinte: rótulos, tema escuro, largura em 360 px, estes documentos.
 
-**Próxima ação exata:** publicar conforme DEPLOYMENT.md e repetir `test/contract.mjs` pelo `test/remote.mjs`.
+**26/12/2026, noite, publicação autorizada.**
+- `2535cce`: pacote na branch `cloudflare-build`.
+- D1: cópia no R2, migração 0003 aplicada, desfeita e reaplicada como ensaio.
+- `ec0052e`: contrato em duas metades, por limite do plano grátis.
+- `1357aa4` a `c9626eb`: jornadas no site publicado, sem segredo em log.
+- `9d0372e`, `5b3a6a8`: botões só ativos quando funcionam.
+- `288ea73`: sem IP em sessão e registro, página de privacidade correta, relatórios.
+- `4de0026`: formato imposto na correção escolar. **Publicado.**
+- `5d14eb6`: teste do Turnstile.
+
+**Próxima ação exata:** itens de "Falta" em MIGRATION_STATUS.md.
