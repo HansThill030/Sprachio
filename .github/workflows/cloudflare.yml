@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - working-directory: cloudflare
@@ -30,4 +31,37 @@ jobs:
       - name: Bundle check
         if: ${{ !cancelled() }}
         working-directory: cloudflare
-        run: npx wrangler deploy --dry-run && npm audit --omit=dev
+        run: |
+          npx wrangler deploy --dry-run --outdir /tmp/pack/worker
+          npx wrangler deploy --dry-run test/remote.mjs --outdir /tmp/pack/contract
+          npm audit --omit=dev
+      - name: Pack
+        run: |
+          cp -r cloudflare/dist /tmp/pack/assets
+          rm -f /tmp/pack/*/README.md /tmp/pack/*/*.map
+          node cloudflare/scripts/pack.mjs /tmp/pack "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with: { name: pack, path: /tmp/pack, retention-days: 7 }
+
+  # Runs no project or npm code, because this is the only job that can write.
+  publish-build:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: cloudflare-build
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pack, path: pack }
+      - name: Commit to cloudflare-build
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q out && cd out
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q origin cloudflare-build && git checkout -q cloudflare-build || git checkout -q --orphan cloudflare-build
+          git rm -rqf --ignore-unmatch . && cp -r ../pack/. .
+          git add -A && git commit -qm "Build of $GITHUB_SHA" && git push -q origin cloudflare-build
+          git rev-parse HEAD
