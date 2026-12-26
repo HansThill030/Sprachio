@@ -15,7 +15,7 @@ const shots = new URL('../.local/', import.meta.url).pathname;
 mkdirSync(shots, { recursive: true });
 const write = process.stdout.write.bind(process.stdout);
 console.log = () => {};
-if (!process.env.STAGING) setTimeout(() => { console.log('FAIL stuck, last results: ' + JSON.stringify(results.slice(-3))); process.exit(1); }, 9 * 60e3).unref();
+if (!process.env.STAGING) setTimeout(() => { write('FAIL stuck\n'); process.exit(1); }, 9 * 60e3).unref();
 let dropped = null, forged = null; // a lost connection and a hostile model answer, made by the server because service workers bypass page routes in WebKit
 const staging = process.env.STAGING, DB = localD1(), mails = [];
 const site = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } }), { origin, close } = site;

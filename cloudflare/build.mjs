@@ -45,7 +45,7 @@ function transform(path, text) {
       "const r=await sbFetch('aufgabas_turma?id=eq.'+encodeURIComponent(btn.dataset.delAufgabe),{method:'DELETE'});if(!r.ok){alert('Atividade não excluída. Atividades com entregas são mantidas.');return;}", path);
   }
   if (path === 'service-worker.js') {
-    t = once(t, "const CACHE_NAME = 'sprachio-v5';", "const CACHE_NAME = 'sprach-cloudflare-v2';", path);
+    t = once(t, "const CACHE_NAME = 'sprachio-v6';", "const CACHE_NAME = 'sprach-cloudflare-v3';", path);
     t = once(t, "  '/js/consent.js',\n", "  '/js/cf-client.js',\n  '/js/auth-flow.js',\n  '/assets/fonts/inter.woff2',\n  '/assets/fonts/space-grotesk.woff2',\n", path);
     t = once(t, "if (event.request.method !== 'GET') return;", "if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;", path);
   }
