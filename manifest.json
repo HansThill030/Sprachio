@@ -1,13 +1,13 @@
 {
- "commit": "58a5f04c51bed035dc3889a84145a57554a5199f",
+ "commit": "5b3a6a89d669333ff47be87e6b9e22e290920ca3",
  "files": {
-  "assets/_headers": "45b08b7282a9c58d21c659912e5674d5f3df8fddc76ea97d44e29ce4bc1a870a",
+  "assets/_headers": "4271de88c25dbfd80f3c8bbdb6242895da6dc62f4477868b74f4d33841f2ccfe",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
   "assets/aufgabe-turma.html": "d23ee1bead0a82376722cb36ef7bbc2415b2667cf7fc6333a87ae53092620596",
   "assets/auth-callback.html": "37694390ef8b15856237451f39c8d397f0234e5f4c759b4b490a587d0a0d9435",
   "assets/datenschutz.html": "dff35d31aff3b69970c3bd980f60dbb0ce11e7879503959e2628797804caa684",
   "assets/email-verification.html": "b0f40bfe1d13b1bedb77c72be4eea8a19efc80b8bf06ce848c32b645dd8b58a4",
-  "assets/freie-korrektur.html": "db33dde4bba728b9a4fc831c56660c36763baa6c0b47b487e79e95875de115ec",
+  "assets/freie-korrektur.html": "6e739eae8e27c9f3ec6d380990dd03c9a1650a5a3bc39ef9352e5cc1e95551f2",
   "assets/historico.html": "a71e618b8c936152fb2c539281777a26078291adef2cae423f284a435186dae8",
   "assets/index.html": "7afce87517870e314249835e6b529489d17e61a5e91e7103fd30c944b330f4e0",
   "assets/login.html": "e95794bf4b9e14953b8f0224e669c6f17111cdea7f96a55d15815ad50b8cf8ab",
