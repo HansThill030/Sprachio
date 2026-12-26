@@ -1,0 +1,271 @@
+// API contract, run unchanged against local SQLite and against the real D1 inside workerd.
+// All people are fictitious (@example.test) and are removed at the end.
+import { totpCode, unbase32, iso } from '../src/auth.mjs';
+
+const uid = () => crypto.randomUUID();
+const PASS = 'Teste-' + uid();
+
+export async function runContract(app, env, origin) {
+  const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), times = {};
+  const jobs = [];
+  const testEnv = { ...env, DB: db, AUTH_SECRET: env.AUTH_SECRET, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
+  const ctx = { waitUntil: p => jobs.push(p) };
+  const ok = (name, pass, detail) => results.push({ name, pass: !!pass, ...(pass ? {} : { detail: JSON.stringify(detail)?.slice(0, 300) }) });
+  const sql = (q, ...a) => db.prepare(q).bind(...a);
+  const mail = async (to, part) => {
+    await Promise.all(jobs);
+    const m = mails.filter(x => x.to === to && x.text.includes(part)).pop();
+    return m ? m.text.split(part)[1].slice(0, 64) : null;
+  };
+  async function call(who, method, path, body, extra = {}) {
+    const headers = { 'Content-Type': 'application/json', Origin: origin, 'cf-connecting-ip': 'contract-' + run, ...extra };
+    if (who?.cookie) headers.Cookie = who.cookie;
+    for (const k of Object.keys(headers)) if (headers[k] === null) delete headers[k];
+    const t = Date.now();
+    const res = await app.fetch(new Request(origin + '/api/v1/' + path, { method, headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }), testEnv, ctx);
+    const key = method + ' ' + path.split('?')[0];
+    (times[key] ||= []).push(Date.now() - t);
+    const set = res.headers.getSetCookie().pop();
+    if (who && set) who.cookie = set.split(';')[0];
+    return { status: res.status, data: res.status === 204 ? null : await res.json(), set, res };
+  }
+  const person = async (name, role) => {
+    const p = { email: name + '-' + run + '@example.test', name, cookie: '' };
+    await call(null, 'POST', 'auth/signup', { email: p.email, password: PASS, name });
+    const r = await call(p, 'POST', 'auth/verify-email', { token: await mail(p.email, '#verify=') });
+    p.id = r.data.user?.id;
+    if (role) await sql('UPDATE perfis SET role=?2 WHERE user_id=?1', p.id, role).run();
+    return p;
+  };
+  const elevate = async p => {
+    const e = await call(p, 'POST', 'auth/totp-enroll', {});
+    p.secret = unbase32(e.data.secret);
+    p.step = Math.floor(Date.now() / 30000);
+    p.before = p.cookie;
+    return call(p, 'POST', 'auth/totp-verify', { code: await totpCode(p.secret, p.step) });
+  };
+
+  try {
+    /* ---------- accounts and sessions ---------- */
+    const early = 'early-' + run + '@example.test';
+    let r = await call(null, 'POST', 'auth/signup', { email: early, password: PASS, name: 'Early', role: 'admin' });
+    ok('sign-up accepted', r.status === 200, r);
+    ok('no account before the mailbox confirms', !await sql('SELECT 1 x FROM "user" WHERE email=?1', early).first());
+    ok('login refused before confirmation', (await call(null, 'POST', 'auth/login', { email: early, password: PASS })).status === 401);
+    const earlyToken = await mail(early, '#verify=');
+    const first = {};
+    r = await call(first, 'POST', 'auth/verify-email', { token: earlyToken });
+    ok('confirmation signs in as student, client role ignored', r.status === 200 && r.data.user.role === 'student', r);
+    ok('session cookie is HttpOnly, SameSite, host-only', /HttpOnly/.test(r.set) && /SameSite=Lax/.test(r.set) && !/Domain/i.test(r.set) && (!origin.startsWith('https') || (/Secure/.test(r.set) && r.set.startsWith('__Host-'))), r.set);
+    ok('confirmation link is single use', (await call(null, 'POST', 'auth/verify-email', { token: earlyToken })).status === 400);
+    ok('raw session token is not stored', !await sql('SELECT 1 x FROM session WHERE token=?1', first.cookie.split('=')[1]).first());
+
+    const A = await person('aluna-a'), B = await person('aluno-b'), T = await person('prof-t', 'teacher'), U = await person('prof-u', 'teacher'), M = await person('admin-m', 'admin');
+    const known = await call(null, 'POST', 'auth/signup', { email: A.email, password: PASS, name: 'x' });
+    const fresh = await call(null, 'POST', 'auth/signup', { email: 'novo-' + run + '@example.test', password: PASS, name: 'x' });
+    ok('sign-up does not reveal existing accounts', known.status === fresh.status && JSON.stringify(known.data) === JSON.stringify(fresh.data));
+    const f1 = await call(null, 'POST', 'auth/forgot', { email: A.email }), f2 = await call(null, 'POST', 'auth/forgot', { email: 'ninguem-' + run + '@example.test' });
+    ok('recovery does not reveal existing accounts', f1.status === 200 && f2.status === 200 && JSON.stringify(f1.data) === JSON.stringify(f2.data));
+    ok('wrong password and unknown account look the same', (await call(null, 'POST', 'auth/login', { email: A.email, password: 'errada-123' })).data.error === (await call(null, 'POST', 'auth/login', { email: 'ninguem-' + run + '@example.test', password: 'errada-123' })).data.error);
+
+    const other = {}, reset = await mail(A.email, '#token='), PASS2 = PASS + '-2';
+    ok('second device signs in', (await call(other, 'POST', 'auth/login', { email: A.email, password: PASS })).status === 200);
+    ok('reset token is recognised', (await call(null, 'POST', 'auth/reset-check', { token: reset })).data.user?.id === A.id);
+    ok('short password refused', (await call(null, 'POST', 'auth/reset', { token: reset, password: '123' })).status === 400);
+    const twice = await Promise.all([1, 2].map(() => call(null, 'POST', 'auth/reset', { token: reset, password: PASS2 })));
+    ok('concurrent resets: one wins', twice.filter(x => x.status === 200).length === 1, twice.map(x => x.status));
+    ok('reset token cannot be replayed', (await call(null, 'POST', 'auth/reset', { token: reset, password: PASS })).status === 400);
+    ok('reset ends every session', (await call(A, 'GET', 'historico')).status === 401 && (await call(other, 'GET', 'historico')).status === 401);
+    ok('old password refused', (await call(null, 'POST', 'auth/login', { email: A.email, password: PASS })).status === 401);
+    ok('new password works', (await call(A, 'POST', 'auth/login', { email: A.email, password: PASS2 })).status === 200);
+
+    const out = {};
+    await call(out, 'POST', 'auth/login', { email: A.email, password: PASS2 });
+    const stolen = { cookie: out.cookie };
+    await call(out, 'POST', 'auth/logout', {});
+    ok('logout revokes the session on the server', (await call(stolen, 'GET', 'historico')).status === 401);
+    await call(out, 'POST', 'auth/login', { email: A.email, password: PASS2 });
+    await sql('UPDATE session SET expiresAt=?2 WHERE userId=?1 AND id=(SELECT id FROM session WHERE userId=?1 ORDER BY createdAt DESC LIMIT 1)', A.id, iso(Date.now() - 1000)).run();
+    ok('expired session refused', (await call(out, 'GET', 'historico')).status === 401);
+
+    /* ---------- request checks ---------- */
+    ok('anonymous request refused', (await call(null, 'GET', 'turmas')).status === 401);
+    ok('write from another origin refused', (await call(A, 'POST', 'vocabulario', [], { Origin: 'https://evil.example' })).status === 403);
+    ok('write without Origin refused', (await call(A, 'POST', 'auth/logout', {}, { Origin: null })).status === 403);
+    ok('non-JSON write refused', (await call(A, 'POST', 'auth/login', 'a=b', { 'Content-Type': 'text/plain' })).status === 415);
+    ok('oversized body refused', (await call(A, 'POST', 'historico', JSON.stringify({ x: 'a'.repeat(300000) }))).status === 413);
+    ok('unknown table refused', (await call(A, 'GET', 'user')).status === 404 && (await call(A, 'GET', 'session')).status === 404 && (await call(A, 'GET', 'audit_logs')).status === 404);
+    ok('unknown column refused', (await call(A, 'GET', 'historico?select=id,password')).status === 400);
+    ok('injection in filter name, order and select refused', (await Promise.all(['historico?id%3D1%20OR%201=eq.1', 'historico?order=id;drop.asc', 'historico?select=id%20FROM%20user--', 'historico?limit=1%20OR%201'].map(p => call(A, 'GET', p)))).every(x => x.status === 400));
+    r = await call(A, 'GET', 'historico?niveau=eq.' + encodeURIComponent("x' OR '1'='1"));
+    ok('injection in filter value is only data', r.status === 200 && r.data.length === 0, r);
+
+    /* ---------- second factor ---------- */
+    ok('student cannot enrol a staff factor', (await call(A, 'POST', 'auth/totp-enroll', {})).status === 403);
+    ok('teacher without second factor cannot read classes', (await call(T, 'GET', 'turmas')).data.error === 'mfa_required');
+    await call(T, 'POST', 'auth/totp-enroll', {});
+    ok('wrong code refused', (await call(T, 'POST', 'auth/totp-verify', { code: '000000' })).status === 401);
+    r = await elevate(T);
+    ok('correct code raises the session', r.status === 200 && r.data.aal === 2, r);
+    ok('session token rotates on elevation', T.before !== T.cookie && (await call({ cookie: T.before }, 'GET', 'historico')).status === 401);
+    ok('used code cannot be replayed', (await call(T, 'POST', 'auth/totp-verify', { code: await totpCode(T.secret, T.step) })).status === 401);
+    ok('confirmed factor cannot be replaced', (await call(T, 'POST', 'auth/totp-enroll', {})).status === 409);
+    await elevate(U); await elevate(M);
+
+    /* ---------- classes ---------- */
+    const klass = { id: uid(), professor_id: T.id, nome: 'Turma <b>A</b>', codigo: run.toUpperCase().slice(0, 6) }, klassU = { id: uid(), professor_id: U.id, nome: 'Turma U', codigo: run.toUpperCase().slice(2, 8) };
+    const rep = { Prefer: 'return=representation' };
+    r = await call(T, 'POST', 'turmas', klass, rep);
+    ok('teacher creates a class', r.status === 201 && r.data[0].codigo === klass.codigo && r.data[0].aberta === true, r);
+    ok('same class id is not created twice', (await call(T, 'POST', 'turmas', klass, rep)).status === 409);
+    await call(U, 'POST', 'turmas', klassU);
+    ok('teacher cannot create a class for someone else', (await call(T, 'POST', 'turmas', { ...klass, id: uid(), professor_id: U.id })).status === 403);
+    ok('student cannot create a class', (await call(A, 'POST', 'turmas', { ...klass, id: uid(), professor_id: A.id })).status === 403);
+    ok('student cannot look a class up by code', (await call(A, 'GET', 'turmas?codigo=eq.' + klass.codigo)).data.length === 0);
+    ok('membership cannot be written directly', (await call(A, 'POST', 'turma_membros', { turma_id: klass.id, user_id: A.id })).status === 405);
+    const join = (p, code) => call(p, 'POST', 'rpc/sprach_join_class', { p_code: code });
+    ok('unknown code looks unavailable', (await join(A, 'ZZZZZZ')).data === 'unavailable');
+    const joins = await Promise.all([1, 2, 3].map(() => join(A, klass.codigo)));
+    ok('concurrent joins add one membership', joins.filter(x => x.data === 'joined').length === 1 && joins.every(x => ['joined', 'already_member'].includes(x.data)), joins.map(x => x.data));
+    ok('join writes one audit row', (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='CLASS_JOIN'", A.id).first()).n === 1);
+    ok('teacher cannot join as student', (await join(T, klassU.codigo)).data === 'denied');
+    await join(B, klassU.codigo);
+    await sql('UPDATE access_join_attempts SET attempts=20 WHERE user_id=?1', B.id).run();
+    ok('join attempts are limited per day', (await join(B, klass.codigo)).data === 'limit' && !await sql('SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2', B.id, klass.id).first());
+    r = await call(A, 'GET', 'turma_membros?user_id=eq.' + A.id + '&select=turma_id,turmas(id,nome)');
+    ok('student sees own class with its name', r.data.length === 1 && r.data[0].turmas.nome === klass.nome, r);
+
+    /* ---------- tasks and deliveries ---------- */
+    const task = { id: uid(), turma_id: klass.id, niveau: 'B1', aufgabenstellung: 'Schreibe einen Text.' }, spare = { ...task, id: uid() };
+    ok('teacher posts a task', (await call(T, 'POST', 'aufgabas_turma', task, rep)).status === 201);
+    await call(T, 'POST', 'aufgabas_turma', spare);
+    ok('teacher cannot post to another class', (await call(U, 'POST', 'aufgabas_turma', { ...task, id: uid() })).status === 403);
+    ok('invalid level refused', (await call(T, 'POST', 'aufgabas_turma', { ...task, id: uid(), niveau: 'Z9' })).status === 400);
+    ok('member reads the task, outsider does not', (await call(A, 'GET', 'aufgabas_turma?id=eq.' + task.id)).data.length === 1 && (await call(B, 'GET', 'aufgabas_turma?id=eq.' + task.id)).data.length === 0);
+    const text = '<img src=x onerror=alert(1)> Mein Text.', give = { tarefa_id: task.id, turma_id: klass.id, aluno_id: A.id, aluno_email: A.email, texto: text, status: 'enviada' };
+    ok('delivery for another student refused', (await call(A, 'POST', 'entregas_turma', { ...give, aluno_id: B.id })).status === 403);
+    ok('outsider cannot deliver', (await call(B, 'POST', 'entregas_turma', { ...give, aluno_id: B.id, aluno_email: B.email })).status === 403);
+    ok('task and class must match', (await call(A, 'POST', 'entregas_turma', { ...give, turma_id: klassU.id })).status === 403);
+    ok('student cannot send feedback or a corrected status', (await call(A, 'POST', 'entregas_turma', { ...give, feedback: {} })).status === 400 && (await call(A, 'POST', 'entregas_turma', { ...give, status: 'corrigida_professora' })).status === 400);
+    const sent = await Promise.all([1, 2].map(() => call(A, 'POST', 'entregas_turma', give, rep)));
+    ok('double submit stores one delivery', sent.map(x => x.status).sort().join() === '201,409', sent.map(x => x.status));
+    const row = sent.find(x => x.status === 201).data[0];
+    ok('text is stored as sent', row.texto === text && row.feedback === null);
+    ok('own teacher sees the delivery', (await call(T, 'GET', 'entregas_turma?turma_id=eq.' + klass.id)).data.length === 1);
+    ok('other teacher, other student and admin do not', (await Promise.all([U, B, M].map(p => call(p, 'GET', 'entregas_turma?id=eq.' + row.id)))).every(x => x.data.length === 0));
+    ok('delivery cannot be edited or deleted', (await call(A, 'PATCH', 'entregas_turma?id=eq.' + row.id, { texto: 'x' })).status === 405 && (await call(A, 'DELETE', 'entregas_turma?id=eq.' + row.id)).status === 405);
+    ok('answered task is kept, unanswered task is deleted', (await call(T, 'DELETE', 'aufgabas_turma?id=eq.' + task.id)).status === 409 && (await call(T, 'DELETE', 'aufgabas_turma?id=eq.' + spare.id)).status === 204);
+    ok('admin lists class metadata, everyone reads model tasks', (await call(M, 'GET', 'turmas?select=id,nome,codigo,professor_id')).data.length >= 2 && (await call(M, 'GET', 'turma_membros')).status === 200 && (await call(A, 'GET', 'modellsaetze?select=*&order=created_at.desc')).status === 200);
+    ok('student cannot delete a task', (await call(A, 'DELETE', 'aufgabas_turma?id=eq.' + task.id)).status === 409);
+    ok('teacher sees names of own students only', (await call(T, 'GET', 'perfis?user_id=in.("' + A.id + '","' + B.id + '")&select=user_id,nome')).data.length === 1);
+
+    /* ---------- personal practice data ---------- */
+    const hist = { user_id: A.id, niveau: 'B1', textsorte: 'Beitrag', schwierigkeit: 4, thema: 'Test', texto_aluno: 'x', nivel_atingido: 'B1', status: 'erreicht', erfuellung: null, aufbau: null, sprache: null, tipp: null, korrekturen: JSON.stringify([{ original: 'a', korrektur: 'b', erklaerung: 'Kasus' }]) };
+    ok('practice result is saved', (await call(A, 'POST', 'historico', hist)).status === 201);
+    ok('saved corrections feed the learning errors', (await call(A, 'GET', 'erros_aprendizagem')).data[0]?.categoria === 'Kasus');
+    ok('history cannot be written for someone else', (await call(A, 'POST', 'historico', { ...hist, user_id: B.id })).status === 403);
+    ok('history is private, also from the teacher', (await call(B, 'GET', 'historico')).data.length === 0 && (await call(T, 'GET', 'historico?user_id=eq.' + A.id)).data.length === 0);
+    await call(A, 'POST', 'vocabulario', [{ user_id: A.id, wort: 'Haus', bedeutung: 'casa', beispiel: null, niveau: 'B1', proxima_revisao: '2026-01-01' }]);
+    const word = (await call(A, 'GET', 'vocabulario?select=*&order=proxima_revisao.asc')).data[0];
+    const rate = () => call(A, 'PATCH', 'vocabulario?id=eq.' + word.id + '&user_id=eq.' + A.id + '&intervalo_dias=eq.1&fator_facilidade=eq.2.5&proxima_revisao=eq.2026-01-01', { intervalo_dias: 3, fator_facilidade: 2.6, proxima_revisao: '2026-01-04' }, rep);
+    ok('spaced repetition update returns the row', (r = await rate()).data[0]?.intervalo_dias === 3, r);
+    ok('stale review does not overwrite', (await rate()).data.length === 0);
+    ok('another student cannot change the card', (await call(B, 'PATCH', 'vocabulario?id=eq.' + word.id, { intervalo_dias: 9 })).data.length === 0);
+    const draft = { user_id: A.id, niveau: 'B1', tipo_key: 'beitrag', schwierigkeit: 4, aufgaba_obj: { aufgabe: 'x' }, texto: 'eins', segundos_restantes: 10, atualizado_em: iso() };
+    await call(A, 'POST', 'rascunhos', draft); await call(A, 'POST', 'rascunhos', { ...draft, texto: 'zwei' });
+    r = await call(A, 'GET', 'rascunhos?user_id=eq.' + A.id + '&select=*&limit=1');
+    ok('draft is replaced, not duplicated', r.data.length === 1 && r.data[0].texto === 'zwei' && r.data[0].aufgaba_obj.aufgabe === 'x', r);
+    ok('draft delete honours its timestamp', (await call(A, 'DELETE', 'rascunhos?user_id=eq.' + A.id + '&atualizado_em=eq.2020-01-01')).status === 204 && (await call(A, 'GET', 'rascunhos')).data.length === 1);
+
+    /* ---------- privacy and practice AI ---------- */
+    const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
+    const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
+    ok('practice AI needs consent first', (await practice(A)).data.error === 'privacy_permission_required');
+    const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
+    ok('consent is stored', (r = await consent(A)).data.practice_enabled === true, r);
+    r = await practice(A);
+    ok('practice AI answers with the labelled mock', r.status === 200 && JSON.parse(r.data.text).status === 'noch nicht erreicht', r);
+    ok('usage row holds counts, not text', (r = await sql('SELECT * FROM ai_reservations WHERE user_id=?1', A.id).first()).outcome === 'success' && r.redaction_count === 1 && !JSON.stringify(r).includes('a@b.de'), r);
+    const reqId = uid(), dup = { request_id: reqId, operation: 'practice', prompt: 'x', max_tokens: 128 };
+    const dups = await Promise.all([1, 2].map(() => call(A, 'POST', 'ai', dup)));
+    ok('same request id is charged once', dups.map(x => x.status).sort().join() === '200,409' && (await sql('SELECT calls FROM ai_user_day WHERE user_id=?1', A.id).first()).calls === 2, dups.map(x => x.status));
+    await sql('UPDATE ai_user_day SET calls=39 WHERE user_id=?1', A.id).run();
+    const last = await Promise.all([1, 2, 3].map(() => practice(A)));
+    ok('daily quota holds under concurrency', last.filter(x => x.status === 200).length === 1 && last.filter(x => x.status === 429).length === 2, last.map(x => x.status));
+    ok('data request is registered once', (await ai(A, { operation: 'privacy', action: 'export', confirm: true })).data.request_id === (await ai(A, { operation: 'privacy', action: 'export', confirm: true })).data.request_id);
+
+    /* ---------- school correction ---------- */
+    const fix = p => ai(p, { operation: 'school_correction', delivery_id: row.id, max_tokens: 5000 });
+    const review = (p, action, extra = {}) => ai(p, { operation: 'school_review', delivery_id: row.id, action, ...extra });
+    ok('AI correction needs teacher consent and class allowlist', (await fix(T)).status === 403);
+    await consent(T);
+    ok('teacher consent alone is not enough', (await fix(T)).status === 403);
+    await sql('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) VALUES(?1,?2,?3)', klass.id, M.id, iso(Date.now() + 3600000)).run();
+    ok('student and other teacher cannot correct or review', (await Promise.all([fix(A), fix(U), review(A, 'read'), review(U, 'read')])).every(x => x.status === 403));
+    const fixes = await Promise.all([1, 2, 3].map(() => fix(T)));
+    ok('concurrent corrections run once', fixes.filter(x => x.data.state === 'completed').length >= 1 && (await sql('SELECT count(*) n FROM ai_school_attempts WHERE delivery_id=?1', row.id).first()).n === 1, fixes.map(x => x.data));
+    const studentView = async () => (await call(A, 'GET', 'entregas_turma?aluno_id=eq.' + A.id + '&select=status,feedback,corrigido_em')).data[0];
+    ok('AI draft stays private', (r = await studentView()).feedback === null && r.corrigido_em === null, r);
+    const feedback = { niveau_einschaetzung: 'B1', status: 'erreicht', erfuellung: 'gut', aufbau: 'gut', sprache: 'gut', tipp: 'weiter', korrekturen: [], rubric: { version: 'sprach-v1', level: 'B1', scores: { task: 2, structure: 2, accuracy: 1, range: 2 }, custom: [] } };
+    ok('AI draft cannot be approved or published directly', (await review(T, 'approve', { version: 0, confirm: true })).status === 403 && (await review(T, 'publish', { version: 0, confirm: true })).status === 403);
+    ok('rubric must match the task level', (await review(T, 'save', { version: 0, feedback: { ...feedback, rubric: { ...feedback.rubric, level: 'A2' } } })).status === 403);
+    const saves = await Promise.all([1, 2].map(() => review(T, 'save', { version: 0, feedback })));
+    ok('concurrent edits: one wins, one conflicts', saves.map(x => x.status).sort().join() === '200,409', saves.map(x => x.data));
+    ok('rejection needs a reason and stays private', (await review(T, 'reject', { version: 1, reason: ' ' })).status === 400 && (await review(T, 'reject', { version: 1, reason: 'Motivo interno' })).data.version === 2 && !JSON.stringify(await studentView()).includes('Motivo'));
+    await review(T, 'save', { version: 2, feedback });
+    ok('approval does not publish', (await review(T, 'approve', { version: 3, confirm: true })).data.version === 4 && (await studentView()).feedback === null);
+    const pubId = uid(), pub = { request_id: pubId, operation: 'school_review', delivery_id: row.id, action: 'publish', version: 4, confirm: true };
+    ok('teacher publishes', (r = await call(T, 'POST', 'ai', pub)).data.version === 5, r);
+    ok('retry of the same publish is recognised', (r = await call(T, 'POST', 'ai', pub)).data.version === 5 && (await sql('SELECT count(*) n FROM ai_school_review_versions WHERE delivery_id=?1', row.id).first()).n === 6, r);
+    ok('student now sees exactly the published feedback', (r = await studentView()).status === 'corrigida_professora' && r.feedback.erfuellung === 'gut' && !!r.corrigido_em && !('reason' in r.feedback), r);
+
+    const task2 = { ...task, id: uid() };
+    await call(T, 'POST', 'aufgabas_turma', task2);
+    const row2 = (await call(A, 'POST', 'entregas_turma', { ...give, tarefa_id: task2.id, texto: 'Zwei' }, rep)).data[0];
+    const start = id => ai(T, { operation: 'school_review', delivery_id: id, action: 'start', confirm: true });
+    const race = await Promise.all([start(row2.id), ai(T, { operation: 'school_correction', delivery_id: row2.id, max_tokens: 5000 })]);
+    ok('manual start and AI correction exclude each other', (await sql('SELECT count(*) n FROM ai_school_review_versions WHERE delivery_id=?1', row2.id).first()).n === 1, race.map(x => x.data));
+    const task3 = { ...task, id: uid() };
+    await call(T, 'POST', 'aufgabas_turma', task3);
+    const row3 = (await call(A, 'POST', 'entregas_turma', { ...give, tarefa_id: task3.id, texto: 'Drei' }, rep)).data[0], lost = uid();
+    await db.batch([
+      sql("INSERT INTO ai_school_attempts(request_id,actor_id,delivery_id,state,lease_until,created_at) VALUES(?1,?2,?3,'active',?4,?4)", lost, T.id, row3.id, iso(Date.now() - 1000)),
+      sql("UPDATE entregas_turma SET status='em_correcao_ia' WHERE id=?1", row3.id)
+    ]);
+    ok('expired attempt asks for recovery', (await ai(T, { operation: 'school_status', delivery_id: row3.id })).data.state === 'recovery_required');
+    ok('recovery frees the delivery', (await call(T, 'POST', 'ai', { request_id: lost, operation: 'school_recovery', delivery_id: row3.id, confirm: true })).data.state === 'recovered' && (await start(row3.id)).data.state === 'committed');
+    ok('manual review works without AI', (await ai(T, { operation: 'school_status', delivery_id: row3.id })).data.state === 'manual_review');
+
+    /* ---------- roles and removal ---------- */
+    const role = (p, target, from, to) => call(p, 'POST', 'rpc/sprach_change_role', { p_target: target, p_expected: from, p_new: to });
+    ok('only an admin with second factor changes roles', (await role(A, A.id, 'student', 'teacher')).data === 'denied' && (await role(T, A.id, 'student', 'teacher')).data === 'denied');
+    ok('nobody grants admin or changes own role', (await role(M, B.id, 'student', 'admin')).data === 'denied' && (await role(M, M.id, 'admin', 'student')).data === 'denied');
+    ok('role change blocked while class ties exist', (await role(M, B.id, 'student', 'teacher')).data === 'blocked' && (await role(M, T.id, 'teacher', 'student')).data === 'blocked');
+    ok('role change is audited and ends sessions', (await role(M, first.id || (await sql('SELECT id FROM "user" WHERE email=?1', early).first()).id, 'student', 'teacher')).data === 'changed' && (await call(first, 'GET', 'historico')).status === 401 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='ROLE_CHANGE'", M.id).first()).n === 1);
+    const kick = (p, k, m) => call(p, 'POST', 'rpc/sprach_remove_member', { p_class: k, p_member: m });
+    ok('teacher cannot remove from another class', (await kick(U, klass.id, A.id)).data === 'denied');
+    ok('teacher removes a student', (await kick(T, klass.id, A.id)).data === 'removed');
+    ok('removed student loses the tasks', (await call(A, 'GET', 'aufgabas_turma?turma_id=eq.' + klass.id)).data.length === 0);
+
+    /* ---------- abuse and integrity ---------- */
+    let blocked = 0;
+    for (let i = 0; i < 12; i++) if ((await call(null, 'POST', 'auth/login', { email: 'alvo-' + run + '@example.test', password: 'errada-123' })).status === 429) blocked++;
+    ok('login attempts are limited per account', blocked === 2, blocked);
+    ok('sign-up closed when no mail service is set', (await app.fetch(new Request(origin + '/api/v1/auth/signup', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'x@example.test', password: PASS, name: 'x' }) }), { ...testEnv, EMAIL: undefined }, ctx)).status === 503);
+    ok('foreign keys are consistent', (await db.prepare('PRAGMA foreign_key_check').all()).results.length === 0);
+    ok('quick_check is ok', Object.values((await db.prepare('PRAGMA quick_check').first()))[0] === 'ok');
+  } catch (e) {
+    ok('suite finished', false, String(e?.stack || e));
+  } finally {
+    await Promise.all(jobs).catch(() => {});
+    const users = "(SELECT id FROM \"user\" WHERE email LIKE '%-" + run + "@example.test')", classes = '(SELECT id FROM turmas WHERE professor_id IN ' + users + ')', works = '(SELECT id FROM entregas_turma WHERE turma_id IN ' + classes + ')';
+    await db.batch([
+      'DELETE FROM ai_school_attempts WHERE delivery_id IN ' + works, 'DELETE FROM ai_school_review_versions WHERE delivery_id IN ' + works, 'DELETE FROM ai_class_allowlist WHERE class_id IN ' + classes,
+      ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'privacy_requests', 'historico', 'vocabulario', 'rascunhos', 'turma_membros'].map(t => 'DELETE FROM ' + t + ' WHERE user_id IN ' + users),
+      'DELETE FROM audit_logs WHERE actor_id IN ' + users, 'DELETE FROM turmas WHERE professor_id IN ' + users, 'DELETE FROM "user" WHERE email LIKE \'%-' + run + "@example.test'", "DELETE FROM verification WHERE identifier LIKE '%-" + run + "@example.test'", 'DELETE FROM auth_rate'
+    ].map(q => db.prepare(q)));
+  }
+  const all = Object.values(times).flat().sort((a, b) => a - b), pct = (list, p) => list[Math.min(list.length - 1, Math.floor(list.length * p))];
+  const login = (times['POST auth/login'] || []).sort((a, b) => a - b);
+  return { total: results.length, passed: results.filter(r => r.pass).length, failed: results.filter(r => !r.pass), ms: { calls: all.length, p50: pct(all, .5), p95: pct(all, .95), loginP50: pct(login, .5) } };
+}

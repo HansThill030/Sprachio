@@ -1,0 +1,101 @@
+// Same-origin API for the Cloudflare build. Static files are served by Workers Assets, not by this code.
+import { createHandler, boundedJson, ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
+import { authRoute, loadActor, fail } from './auth.mjs';
+import { dataRoute } from './data.mjs';
+import * as school from './school.mjs';
+import { generate } from './mock.mjs';
+
+const MAX_BODY = 256 * 1024;
+
+function aiHandler(c, actor) {
+  const db = c.db, staffOnly = f => (...args) => { school.requireMfa(actor); return f(...args); };
+  return createHandler({
+    origins: [c.url.origin],
+    authenticate: async () => ({ id: actor.id, is_anonymous: false, role: 'authenticated' }),
+    authorizeClass: staffOnly(async (id, klass) => actor.staff && !!await db.prepare('SELECT 1 x FROM turmas WHERE id=?1 AND professor_id=?2').bind(klass, id).first()),
+    schoolAttempt: staffOnly((id, delivery, request, action, feedback) => school.schoolAttempt(db, actor, delivery, request, action, feedback)),
+    schoolReview: staffOnly((id, delivery, request, action, version, feedback, reason) => school.schoolReview(db, actor, delivery, request, action, version, feedback, reason)),
+    privacyPreferences: (...args) => school.privacyPreferences(db, ...args),
+    privacyGate: (id, operation, scope) => { if (operation !== 'practice') school.requireMfa(actor); return school.privacyGate(db, actor, operation, scope); },
+    reserve: (...args) => school.reserveQuota(db, ...args),
+    recordUsage: (...args) => school.recordUsage(db, ...args),
+    generate: async input => generate(input)
+  });
+}
+async function aiRoute(c, actor, practice) {
+  if (c.request.method !== 'POST') fail(405, 'method_not_allowed');
+  const headers = { 'Content-Type': 'application/json', Origin: c.url.origin, Authorization: 'Bearer cookie-session' };
+  let body = c.request.body;
+  if (practice) {
+    // The practice pages send {prompt,max_tokens,images} with no request id and never retry.
+    const input = await boundedJson(c.request, 6 * 1024 * 1024);
+    body = JSON.stringify({ request_id: crypto.randomUUID(), operation: 'practice', prompt: input?.prompt, max_tokens: input?.max_tokens, ...(input?.images ? { images: input.images } : {}) });
+  }
+  return aiHandler(c, actor)(new Request(c.url, { method: 'POST', headers, body, duplex: 'half' }));
+}
+const RPC = {
+  sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
+  sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
+  sprach_change_role: (c, a, b) => school.changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new)
+};
+
+async function route(c) {
+  const { request, url } = c, parts = url.pathname.split('/').slice(1);
+  if (url.pathname === '/api/health' && request.method === 'GET') {
+    await c.db.prepare('SELECT 1').first();
+    return { ok: true };
+  }
+  if (parts[0] !== 'api' || parts[1] !== 'v1' || !parts[2] || parts.length > 4) fail(404, 'not_found');
+  const write = !['GET', 'HEAD'].includes(request.method);
+  // CSRF: SameSite=Lax cookie plus an exact Origin match on every write.
+  if (write && request.headers.get('origin') !== url.origin) fail(403, 'origin_denied');
+  if (write && request.method !== 'DELETE' && !(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) fail(415, 'json_required');
+  const [, , area, name] = parts;
+  const read = async () => write && request.method !== 'DELETE' ? boundedJson(request, MAX_BODY) : null;
+  if (area === 'auth' && name) return authRoute(c, name, write ? await read() || {} : null);
+
+  const actor = await loadActor(c);
+  if (!actor) fail(401, 'authentication_required');
+  if (area === 'ai' && !name) return aiRoute(c, actor, false);
+  if (area === 'practice' && !name) return aiRoute(c, actor, true);
+  if (area === 'rpc') {
+    if (request.method !== 'POST' || !Object.hasOwn(RPC, name || '')) fail(404, 'not_found');
+    return RPC[name](c, actor, await read());
+  }
+  if (name) fail(404, 'not_found');
+  return dataRoute(c, area, actor, await read());
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
+    const c = {
+      request, url, env, id, db: env.DB, status: 200,
+      ip: request.headers.get('cf-connecting-ip') || 'local',
+      setCookie: v => cookies.push(v), waitUntil: p => ctx.waitUntil(p)
+    };
+    let response, code;
+    try {
+      const out = await route(c);
+      response = out instanceof Response ? new Response(out.body, out)
+        : c.status === 204 ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify(out), { status: c.status });
+    } catch (error) {
+      const known = error instanceof ApiError;
+      code = known ? error.code : 'service_unavailable';
+      response = new Response(JSON.stringify({ error: code }), { status: known ? error.status : 503 });
+      if (!known) console.error(JSON.stringify({ event: 'unhandled', id, type: error?.name, message: String(error?.message).slice(0, 200) }));
+    }
+    const h = response.headers;
+    h.set('Content-Type', 'application/json');
+    h.set('Cache-Control', 'no-store');
+    h.set('X-Content-Type-Options', 'nosniff');
+    h.set('X-Robots-Tag', 'noindex, nofollow');
+    h.set('Strict-Transport-Security', 'max-age=31536000');
+    h.set('X-Request-Id', id);
+    for (const v of cookies) h.append('Set-Cookie', v);
+    // Path only: query strings and bodies can hold personal data.
+    console.log(JSON.stringify({ id, method: request.method, path: url.pathname, status: response.status, code, ms: Date.now() - started }));
+    return response;
+  }
+};
