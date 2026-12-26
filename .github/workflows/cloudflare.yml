@@ -97,3 +97,18 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with: { name: journey-result, path: "cloudflare/.local/*.*", include-hidden-files: true, retention-days: 7 }
+
+  # Runs only when the commit message contains [human]. Needs Turnstile switched on.
+  human:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[human]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: cloudflare } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npx playwright install --with-deps chromium >/dev/null
+      - run: node test/human.mjs
+        env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev' }
