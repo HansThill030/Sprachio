@@ -1,6 +1,6 @@
-// Browser test on Chromium against the local server:  NODE_PATH=$(npm root -g) node cloudflare/test/e2e.mjs
+// Browser test on Chromium against the local server:  npm run test:browser (in cloudflare/)
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import app from '../src/worker.mjs';
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
 import { localD1, serve, AUTH_SECRET } from './local.mjs';
@@ -11,7 +11,7 @@ mkdirSync(shots, { recursive: true });
 const write = process.stdout.write.bind(process.stdout);
 console.log = () => {};
 const DB = localD1(), mails = [];
-const { origin, close } = await serve(app, { DB, AUTH_SECRET, MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
+const { origin, close } = await serve(app, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
 const link = to => mails.filter(m => m.to === to).pop().text.match(/http\S+/)[0];
 const PASS = 'Teste-local-123', problems = [], results = [];
 const browser = await chromium.launch();
@@ -40,6 +40,15 @@ async function register(page, email, name) {
   await page.waitForURL('**/trainer-hub');
 }
 
+async function factor(page) {
+  await page.goto(origin + '/professor');
+  await page.waitForURL('**/email-verification');
+  await page.waitForSelector('#enroll:not([hidden])');
+  await page.fill('#code', await totpCode(unbase32(await page.textContent('#secret')), Math.floor(Date.now() / 30000)));
+  await page.click('#verify');
+  await page.waitForURL('**/professor');
+}
+
 try {
   const S = await device({ viewport: { width: 390, height: 844 } }), T = await device();
   await S.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
@@ -50,13 +59,7 @@ try {
   await register(T, 'prof@example.test', 'Prof Teste');
   await DB.prepare("UPDATE perfis SET role='teacher' WHERE nome='Prof Teste'").run();
 
-  await T.goto(origin + '/professor');
-  await T.waitForURL('**/email-verification');
-  await T.waitForSelector('#enroll:not([hidden])');
-  const secret = unbase32(await T.textContent('#secret'));
-  await T.fill('#code', await totpCode(secret, Math.floor(Date.now() / 30000)));
-  await T.click('#verify');
-  await T.waitForURL('**/professor');
+  await factor(T);
   check('teacher passes the second factor and reaches the teacher area', true);
   await T.waitForSelector('#navCreate');
   await T.click('#navCreate'); await T.fill('#inputNomeTurma', 'Turma <img src=x onerror=alert("XSS")>'); await T.click('#btnCriarTurma');
@@ -79,6 +82,13 @@ try {
   await S.click('a[href^="/aufgabe-turma"]');
   await S.waitForSelector('#page-schreiben.active');
   await S.fill('#textInput', 'Mein Text <img src=x onerror=alert("XSS")>');
+  await S.context().route('**/api/v1/entregas_turma', x => x.abort());
+  await S.click('#btnSenden');
+  await S.waitForTimeout(1200);
+  check('lost connection keeps the text and claims nothing', !(await S.locator('#entregaEnviada').isVisible()) && (await S.inputValue('#textInput')).startsWith('Mein Text'));
+  await S.context().unroute('**/api/v1/entregas_turma');
+  if (!await S.locator('#btnSenden').isEnabled()) await S.reload();
+  if (!(await S.inputValue('#textInput')).startsWith('Mein Text')) await S.fill('#textInput', 'Mein Text <img src=x onerror=alert("XSS")>');
   await S.click('#btnSenden');
   await S.waitForSelector('#entregaEnviada', { state: 'visible' });
   check('student delivers the class task', true);
@@ -116,11 +126,22 @@ try {
     await S.waitForFunction(() => /salvo no histórico/.test(document.querySelector('#practiceSaveStatus').textContent));
     check('practice ' + label + ': generate, write, mock correction, saved', true);
   }
+  for (const photo of [false, true]) {
+    await S.goto(origin + '/freie-korrektur'); await S.waitForSelector('#aufgabenstellung');
+    await S.fill('#aufgabenstellung', 'Schreibe eine E-Mail.');
+    await S.click('.mode-tab[data-mode=' + (photo ? 'foto' : 'text') + ']');
+    if (photo) await S.setInputFiles('#fileInput', { name: 'blatt.png', mimeType: 'image/png', buffer: readFileSync(new URL('../../assets/icon-192.png', import.meta.url)) });
+    else await S.fill('#textoDigitado', 'Das ist mein freier Text.');
+    await S.waitForSelector('#btnKorrigieren:not([disabled])'); await S.click('#btnKorrigieren');
+    await S.waitForSelector('#feedback', { state: 'visible' });
+    await S.waitForFunction(() => /salvo no histórico/.test(document.body.textContent));
+    check('free correction by ' + (photo ? 'photo' : 'text') + ' is answered and saved', true);
+  }
   await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');
-  check('history lists the three exercises', await S.locator('.hist-card').count() === 3);
+  check('history lists the five exercises', await S.locator('.hist-card').count() === 5);
   await DB.prepare("UPDATE vocabulario SET proxima_revisao='2026-01-01'").run();
-  await S.goto(origin + '/vokabeln'); await S.click('#cardReview'); await S.click('[data-r=leicht]');
-  await S.waitForFunction(() => document.querySelector('#statFaellig').textContent === '2');
+  await S.goto(origin + '/vokabeln'); await S.waitForSelector('#cardReview'); await S.evaluate(() => { window.dueBefore = document.querySelector('#statFaellig').textContent; }); await S.click('#cardReview'); await S.click('[data-r=leicht]');
+  await S.waitForFunction(() => /^\d+$/.test(document.querySelector('#statFaellig').textContent) && document.querySelector('#statFaellig').textContent !== window.dueBefore);
   check('vocabulary review is saved', true);
   await S.goto(origin + '/minhas-turmas'); await S.waitForSelector('.turma-card');
   await S.goto(origin + '/freie-korrektur'); await S.waitForSelector('#turmaAufgabenList .turma-aufgabe-item');
@@ -130,6 +151,58 @@ try {
   await S.waitForTimeout(500);
   const cached = await S.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname)))).flat());
   check('service worker caches no API answer', cached.length > 0 && !cached.some(p => p.startsWith('/api/')));
+
+  const M = await device();
+  await M.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
+  await register(M, 'admin@example.test', 'Admin Teste');
+  await DB.prepare("UPDATE perfis SET role='admin' WHERE nome='Admin Teste'").run();
+  await factor(M);
+  await M.goto(origin + '/admin-access'); await M.waitForSelector('#findUser');
+  await M.fill('#findUser', 'aluna@'); await M.getByRole('button', { name: 'Buscar' }).click();
+  await M.getByText('1 conta(s)').waitFor();
+  check('admin finds an account', true);
+  await M.fill('#inviteName', 'Convidado'); await M.fill('#inviteEmail', 'convidado@example.test');
+  await M.getByRole('button', { name: 'Criar convite' }).click();
+  await M.getByText('Convite enviado por e-mail.').waitFor();
+  const G = await device();
+  await G.goto(link('convidado@example.test')); await G.waitForSelector('#formWrap', { state: 'visible' });
+  await G.fill('#inputNovaSenha', PASS); await G.click('#btnSalvar'); await G.waitForURL('**/login');
+  await G.click('#btnChooseLogin'); await G.fill('#inputEmail', 'convidado@example.test'); await G.fill('#inputPassword', PASS); await G.click('#btnSubmit');
+  await G.waitForURL('**/trainer-hub');
+  check('invited person sets a password and enters', true);
+  const [file] = await Promise.all([G.waitForEvent('download'), G.getByRole('button', { name: 'Baixar meus dados' }).click()]);
+  check('person downloads own data', JSON.parse(readFileSync(await file.path(), 'utf8')).conta.email === 'convidado@example.test');
+  await G.getByRole('button', { name: 'Solicitar exclusão' }).click();
+  await G.getByText(/Exclusão · Pendente/).waitFor({ state: 'attached' });
+  await M.getByRole('button', { name: 'Atualizar lista' }).first().click();
+  await M.getByRole('button', { name: 'Apagar conta' }).click(); await M.getByText('Conta apagada.').waitFor();
+  await G.goto(origin + '/trainer-hub'); await G.waitForURL('**/login**');
+  check('admin erases the account on request and its session ends', true);
+  await M.getByRole('button', { name: 'Atualizar lista' }).last().click();
+  await M.getByRole('button', { name: 'Liberar' }).click(); await M.getByRole('button', { name: 'Bloquear' }).waitFor();
+  check('admin allows AI for a class', true);
+
+  for (const [who, paths] of [[S, ['/trainer-hub', '/trainer', '/historico', '/vokabeln', '/freie-korrektur', '/minhas-turmas']], [T, ['/professor']], [M, ['/admin-access']], [G, ['/', '/login', '/datenschutz']]]) {
+    await who.setViewportSize({ width: 360, height: 780 });
+    for (const path of paths) {
+      await who.goto(origin + path); await who.waitForTimeout(700);
+      const found = await who.evaluate(async () => {
+        const wide = document.documentElement.scrollWidth > innerWidth + 1;
+        const shown = e => e.offsetParent !== null;
+        const bare = [...document.querySelectorAll('input,select,textarea')].filter(shown).filter(e => !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.title).map(e => e.id || e.type);
+        const mute = [...document.querySelectorAll('button,a[href]')].filter(shown).filter(e => !e.textContent.trim() && !e.getAttribute('aria-label') && !e.title && !e.querySelector('img[alt]:not([alt=""])')).map(e => e.id || e.outerHTML.slice(0, 60));
+        const pics = [...document.images].filter(i => !i.hasAttribute('alt')).length;
+        document.documentElement.dataset.theme = 'dark';
+        await new Promise(r => setTimeout(r, 400));
+        const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+        const back = e => { for (; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; const c = s.backgroundColor; if (/^rgb\(/.test(c)) return c; if (!/, 0\)$/.test(c)) return null; } return 'rgb(255,255,255)'; };
+        const dim = [...document.querySelectorAll('button,a,label,h1,h2,h3,p')].filter(shown).filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && !e.disabled).filter(e => { const s = getComputedStyle(e), b = back(e); if (!b || s.opacity < 1 || !/^rgb\(/.test(s.color)) return false; const x = lum(s.color), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) < 4.5; }).map(e => e.textContent.trim().slice(0, 30));
+        return { wide, bare, mute, pics, dim: [...new Set(dim)].slice(0, 5) };
+      });
+      const bad = Object.entries(found).filter(([, v]) => Array.isArray(v) ? v.length : v);
+      check('360 px, labels and dark contrast on ' + path + (bad.length ? ' ' + JSON.stringify(Object.fromEntries(bad)) : ''), !bad.length);
+    }
+  }
 
   const second = await S.context().newPage();
   await second.goto(origin + '/historico'); await second.waitForSelector('.hist-card');

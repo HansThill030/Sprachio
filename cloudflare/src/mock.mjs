@@ -22,7 +22,8 @@ const FIXTURES = [
   ['"quelltext"', { thema: 'Testthema', aufgabe: 'Simulierte Aufgabe: Schreibe einen Text zum Testthema.', quelltext: '' }]
 ];
 
-export function generate({ prompt, operation }) {
+export function generate({ prompt, operation, images = [] }) {
+  if (images.length && !prompt.includes('"')) return 'SIMULATION: abgeschriebener Testtext.';
   if (operation === 'school_correction') return mockGenerate({ operation });
   if (operation === 'assignment_generation') return 'Simulierte Aufgabe: Schreibe einen Beitrag zum Testthema.';
   const hit = FIXTURES.find(([marker]) => prompt.includes(marker));

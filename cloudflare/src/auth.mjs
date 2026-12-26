@@ -1,9 +1,13 @@
-// Cookie sessions on D1. Table layout follows Better Auth; see DECISIONS.md for why it is not used yet.
+// Sessions, cookies, password sign-in and Google come from Better Auth. This file keeps the routes the pages
+// call and adds what the library does not give us: accounts created only after the mailbox confirms,
+// single-use hashed links shared with operator invites, and a staff factor bound to the session (aal 2).
+import { betterAuth } from 'better-auth';
+import { createAuthEndpoint } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
 import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
 
 const enc = new TextEncoder();
 const DAY = 86400000;
-const SESSION_MS = 7 * DAY;
 const PBKDF2_ROUNDS = 100000; // Workers runtime maximum
 const SLOT_MS = 15 * 60000;
 export const fail = (status, code) => { throw new ApiError(status, code); };
@@ -17,7 +21,7 @@ async function pbkdf2(password, salt) {
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ROUNDS }, key, 256));
 }
-async function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = random(16);
   return 'pbkdf2$' + hex(salt) + '$' + hex(await pbkdf2(password, salt));
 }
@@ -29,6 +33,57 @@ async function checkPassword(password, stored) {
   for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i];
   return diff === 0 && !!stored;
 }
+
+/* ---------- Better Auth ---------- */
+// Server-only endpoint: the worker never routes it, so aal and userId cannot come from a browser.
+const sprachSession = {
+  id: 'sprach-session',
+  endpoints: {
+    openSession: createAuthEndpoint('/sprach/open-session', { method: 'POST' }, async ctx => {
+      const { user, aal } = ctx.body;
+      const session = await ctx.context.internalAdapter.createSession(user.id, false, { aal }, true);
+      await setSessionCookie(ctx, { session, user });
+      return ctx.json({ ok: true });
+    })
+  }
+};
+const instances = new WeakMap(); // per D1 binding; holds configuration only, never request data
+function library(c) {
+  const { env, url } = c, google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
+  if (typeof env.AUTH_SECRET !== 'string' || env.AUTH_SECRET.length < 32) fail(503, 'auth_not_configured');
+  const key = url.origin + '|' + (google ? env.GOOGLE_CLIENT_ID : '');
+  if (!instances.has(env.DB)) instances.set(env.DB, new Map());
+  const cache = instances.get(env.DB);
+  if (!cache.has(key)) {
+    const secure = url.protocol === 'https:';
+    cache.set(key, betterAuth({
+      baseURL: url.origin, basePath: '/api/auth', secret: env.AUTH_SECRET, database: env.DB,
+      trustedOrigins: [url.origin], logger: { disabled: true }, telemetry: { enabled: false },
+      rateLimit: { enabled: false }, // limits live in limit(), on D1, for the only routes that are exposed
+      emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, maxPasswordLength: 128, password: { hash: hashPassword, verify: ({ hash, password }) => checkPassword(password, hash) } },
+      session: { expiresIn: 7 * DAY / 1000, updateAge: DAY / 1000, additionalFields: { aal: { type: 'number', defaultValue: 1, input: false } } },
+      account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: true } },
+      ...(google ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account' } } } : {}),
+      advanced: {
+        useSecureCookies: false, // the library would add __Secure-; __Host- is stricter and set here
+        defaultCookieAttributes: { secure, httpOnly: true, sameSite: 'lax', path: '/' },
+        cookies: { session_token: { name: secure ? '__Host-sprach' : 'sprach' } },
+        database: { generateId: () => crypto.randomUUID() },
+        ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }
+      },
+      plugins: [sprachSession]
+    }));
+  }
+  return cache.get(key);
+}
+const forward = (c, headers) => { for (const v of headers.getSetCookie()) c.setCookie(v); };
+async function openSession(c, user, aal) {
+  const res = await library(c).api.openSession({ body: { user, aal }, headers: c.request.headers, asResponse: true });
+  if (!res.ok) fail(503, 'session_unavailable');
+  forward(c, res.headers);
+}
+// Google returns here. No other library route is reachable from outside.
+export const googleCallback = c => library(c).handler(c.request);
 
 /* ---------- TOTP (RFC 6238, SHA-1, 30 s, 6 digits) ---------- */
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -70,10 +125,6 @@ async function limit(db, name, max) {
     .bind(await sha256(name), slot).first();
   if (row.hits > max) fail(429, 'too_many_attempts');
 }
-const cookieName = url => url.protocol === 'https:' ? '__Host-sprach' : 'sprach';
-function cookie(url, value, seconds) {
-  return cookieName(url) + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + seconds + (url.protocol === 'https:' ? '; Secure' : '');
-}
 const newToken = () => hex(random(32));
 const cleanEmail = v => {
   const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
@@ -87,41 +138,60 @@ const cleanPassword = v => {
 const cleanToken = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : fail(400, 'invalid_token');
 export const publicUser = a => ({ id: a.id, email: a.email, name: a.name, role: a.role });
 
-async function startSession(c, userId) {
-  const token = newToken(), now = iso();
-  await c.db.prepare('INSERT INTO session(id,userId,token,expiresAt,aal,createdAt,updatedAt) VALUES(?1,?2,?3,?4,1,?5,?5)')
-    .bind(crypto.randomUUID(), userId, await sha256(token), iso(Date.now() + SESSION_MS), now).run();
-  c.setCookie(cookie(c.url, token, SESSION_MS / 1000));
-}
-const readCookie = c => {
-  const part = (c.request.headers.get('cookie') || '').split(/;\s*/).find(p => p.startsWith(cookieName(c.url) + '='));
-  const token = part ? part.slice(part.indexOf('=') + 1) : '';
-  return /^[0-9a-f]{64}$/.test(token) ? token : null;
-};
-
 // The role is read from D1 on every request; nothing about identity comes from the client.
 export async function loadActor(c) {
-  const token = readCookie(c);
-  if (!token) return null;
-  const hash = await sha256(token);
-  const row = await c.db.prepare('SELECT s.expiresAt,s.aal,u.id,u.email,u.name,p.role FROM session s JOIN "user" u ON u.id=s.userId JOIN perfis p ON p.user_id=u.id WHERE s.token=?1 AND s.expiresAt>?2')
-    .bind(hash, iso()).first();
-  if (!row) return null;
-  if (Date.parse(row.expiresAt) - Date.now() < SESSION_MS - DAY) {
-    await c.db.prepare('UPDATE session SET expiresAt=?2,updatedAt=?3 WHERE token=?1').bind(hash, iso(Date.now() + SESSION_MS), iso()).run();
-    c.setCookie(cookie(c.url, token, SESSION_MS / 1000));
+  const { headers, response } = await library(c).api.getSession({ headers: c.request.headers, returnHeaders: true });
+  if (!response) return null;
+  forward(c, headers);
+  const { user, session } = response, find = () => c.db.prepare('SELECT role FROM perfis WHERE user_id=?1').bind(user.id).first();
+  let row = await find();
+  if (!row) { // first visit through Google
+    await c.db.prepare("INSERT INTO perfis(user_id,nome,role,updated_at) VALUES(?1,?2,'student',?3) ON CONFLICT DO NOTHING").bind(user.id, String(user.name || '').slice(0, 80), iso()).run();
+    row = await find();
   }
   const staff = row.role === 'teacher' || row.role === 'admin';
-  return { id: row.id, email: row.email, name: row.name, role: row.role, aal: row.aal, staff, sessionHash: hash };
+  return { id: user.id, email: user.email, name: user.name, role: row.role, aal: session.aal, staff, sessionId: session.id };
 }
 
-/* ---------- E-mail (send_email binding; absent means sign-up and reset are closed) ---------- */
-const requireMail = env => { if (!env.EMAIL || !env.MAIL_FROM) fail(503, 'email_unavailable'); };
-function sendMail(c, to, subject, text) {
-  c.waitUntil(c.env.EMAIL.send({ from: c.env.MAIL_FROM, to, subject, text })
-    .catch(() => console.log(JSON.stringify({ event: 'mail_failed', id: c.id }))));
+/* ---------- E-mail and human check ---------- */
+// Brevo over HTTPS, or a send_email binding / test double named EMAIL. Neither: sign-up and reset stay closed.
+export function mailer(env) {
+  if (!env.MAIL_FROM) return null;
+  if (env.EMAIL) return env.EMAIL;
+  if (!env.BREVO_API_KEY) return null;
+  return {
+    async send({ from, to, subject, text }) {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sender: { email: from, name: 'Sprachio' }, to: [{ email: to }], subject, textContent: text })
+      });
+      if (!res.ok) throw new Error('mail ' + res.status);
+    }
+  };
 }
-const putToken = async (db, identifier, value, ttl) => {
+const requireMail = env => { if (!mailer(env)) fail(503, 'email_unavailable'); };
+export function sendMail(c, to, subject, text) {
+  const service = mailer(c.env);
+  if (!service) return false;
+  c.waitUntil(service.send({ from: c.env.MAIL_FROM, to, subject, text })
+    .catch(e => console.log(JSON.stringify({ event: 'mail_failed', id: c.id, reason: String(e?.message).slice(0, 60) }))));
+  return true;
+}
+// With a secret configured a missing, invalid or unverifiable token always stops the request.
+async function requireHuman(c, token) {
+  if (!c.env.TURNSTILE_SECRET) return;
+  if (typeof token !== 'string' || !token || token.length > 2048) fail(403, 'human_check_failed');
+  let result;
+  try {
+    const res = await (c.env.TURNSTILE_FETCH || fetch)('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: c.env.TURNSTILE_SECRET, response: token, remoteip: c.ip })
+    });
+    result = await res.json();
+  } catch { fail(503, 'human_check_unavailable'); }
+  if (result.success !== true || result.hostname !== c.url.hostname) fail(403, 'human_check_failed');
+}
+export const putToken = async (db, identifier, value, ttl) => {
   const token = newToken();
   await db.prepare('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?5)')
     .bind(await sha256(token), identifier, value, iso(Date.now() + ttl), iso()).run();
@@ -137,6 +207,7 @@ const routes = {
     if (!name || name.length > 80) fail(400, 'invalid_name');
     await limit(c.db, 'signup-ip:' + c.ip, 60);
     await limit(c.db, 'signup:' + email, 5);
+    await requireHuman(c, b.human);
     // Nothing is created until the mailbox owner confirms, so an address cannot be pre-claimed.
     const hash = await hashPassword(password);
     const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first();
@@ -159,7 +230,7 @@ const routes = {
       c.db.prepare("INSERT INTO perfis(user_id,nome,role,updated_at) VALUES(?1,?2,'student',?3)").bind(id, name, now),
       c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('signup:' + email)
     ]);
-    await startSession(c, id);
+    await openSession(c, { id, email, name, emailVerified: true }, 1);
     return { user: { id, email, name, role: 'student' }, aal: 1 };
   },
   async login(c, b) {
@@ -167,20 +238,31 @@ const routes = {
     if (typeof b.password !== 'string' || !b.password || b.password.length > 128) fail(400, 'invalid_password');
     await limit(c.db, 'login-ip:' + c.ip, 200); // a whole school can share one address
     await limit(c.db, 'login:' + email, 10);
-    const row = await c.db.prepare("SELECT u.id,u.email,u.name,p.role,a.password FROM \"user\" u JOIN perfis p ON p.user_id=u.id JOIN account a ON a.userId=u.id AND a.providerId='credential' WHERE u.email=?1 AND u.emailVerified=1").bind(email).first();
-    if (!await checkPassword(b.password, row?.password)) fail(401, 'invalid_credentials');
-    await startSession(c, row.id);
+    await requireHuman(c, b.human);
+    const res = await library(c).api.signInEmail({ body: { email, password: b.password }, headers: c.request.headers, asResponse: true });
+    if (!res.ok) fail(res.status >= 500 ? 503 : 401, res.status >= 500 ? 'service_unavailable' : 'invalid_credentials');
+    forward(c, res.headers);
+    const { user } = await res.json();
+    const row = await c.db.prepare('SELECT role FROM perfis WHERE user_id=?1').bind(user.id).first();
     c.waitUntil(c.db.batch([
       c.db.prepare('DELETE FROM session WHERE expiresAt<?1').bind(iso()),
       c.db.prepare('DELETE FROM verification WHERE expiresAt<?1').bind(iso()),
       c.db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1)
     ]).catch(() => {}));
-    return { user: publicUser(row), aal: 1 };
+    return { user: publicUser({ ...user, role: row?.role || 'student' }), aal: 1 };
+  },
+  async google(c) {
+    if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) fail(503, 'google_unavailable');
+    await limit(c.db, 'google-ip:' + c.ip, 200);
+    const res = await library(c).api.signInSocial({ body: { provider: 'google', callbackURL: c.url.origin + '/auth-callback', errorCallbackURL: c.url.origin + '/login', disableRedirect: true }, headers: c.request.headers, asResponse: true });
+    if (!res.ok) fail(503, 'google_unavailable');
+    forward(c, res.headers);
+    return { url: (await res.json()).url };
   },
   async logout(c) {
-    const token = readCookie(c);
-    if (token) await c.db.prepare('DELETE FROM session WHERE token=?1').bind(await sha256(token)).run();
-    c.setCookie(cookie(c.url, '', 0));
+    const res = await library(c).api.signOut({ headers: c.request.headers, asResponse: true });
+    if (!res.ok) fail(503, 'service_unavailable');
+    forward(c, res.headers);
     return { ok: true };
   },
   async forgot(c, b) {
@@ -188,6 +270,7 @@ const routes = {
     const email = cleanEmail(b.email);
     await limit(c.db, 'forgot-ip:' + c.ip, 60);
     await limit(c.db, 'forgot:' + email, 5);
+    await requireHuman(c, b.human);
     const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email).first();
     if (row) {
       const token = await putToken(c.db, 'reset:' + row.id, '', 3600000);
@@ -210,6 +293,8 @@ const routes = {
       c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)
     ]);
     if (changed.meta.changes !== 1) fail(400, 'invalid_token');
+    const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
+    sendMail(c, owner.email, 'Sprachio: sua senha foi alterada', 'A senha da sua conta foi alterada e todas as sessões foram encerradas. Se não foi você, redefina a senha em ' + c.url.origin + '/login');
     return { ok: true };
   },
   async 'totp-enroll'(c) {
@@ -237,14 +322,16 @@ const routes = {
     if (step === null) fail(401, 'invalid_code');
     const used = await c.db.prepare('UPDATE auth_totp SET lastStep=?2,confirmed=1 WHERE userId=?1 AND lastStep<?2 AND secret=?3').bind(a.id, step, row.secret).run();
     if (used.meta.changes !== 1) fail(401, 'invalid_code'); // replayed code
-    const token = newToken();
-    await c.db.prepare('UPDATE session SET aal=2,token=?2,updatedAt=?3 WHERE token=?1').bind(a.sessionHash, await sha256(token), iso()).run();
-    c.setCookie(cookie(c.url, token, SESSION_MS / 1000));
+    await openSession(c, { id: a.id, email: a.email, name: a.name, emailVerified: true }, 2);
+    await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();
     return { user: publicUser(a), aal: 2 };
   }
 };
 
 export async function authRoute(c, name, body) {
+  if (c.request.method === 'GET' && name === 'config') {
+    return { google: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET), mail: !!mailer(c.env), turnstile: c.env.TURNSTILE_SECRET && c.env.TURNSTILE_SITE_KEY || null };
+  }
   if (c.request.method === 'GET' && name === 'session') {
     const a = await loadActor(c);
     if (!a) return { user: null, aal: 0 };

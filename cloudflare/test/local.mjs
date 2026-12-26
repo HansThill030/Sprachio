@@ -18,11 +18,12 @@ export function localD1() {
       const before = db.prepare('SELECT total_changes() n').get().n;
       const results = s.all(...args).map(r => ({ ...r }));
       const wrote = db.prepare('SELECT total_changes() n').get().n - before;
-      return { success: true, results, meta: { changes: wrote ? db.prepare('SELECT changes() n').get().n : 0 } };
+      return { success: true, results, meta: { changes: wrote ? db.prepare('SELECT changes() n').get().n : 0, last_row_id: 0 } };
     };
     return { bind: (...a) => make(sql, a), exec, all: async () => exec(), run: async () => exec(), first: async () => exec().results[0] ?? null };
   };
   return {
+    exec: async sql => db.exec(sql), // Better Auth recognises D1 by this method
     prepare: sql => make(sql),
     batch: async list => {
       db.exec('BEGIN IMMEDIATE');

@@ -56,28 +56,28 @@
     <div class="divider">ou</div>
 
     <div class="form-group" id="nameGroup" style="display:none">
-      <label>Name</label>
+      <label for="inputName">Nome</label>
       <input type="text" id="inputName" placeholder="Seu nome" autocomplete="name">
     </div>
     <div class="form-group">
-      <label>E-Mail</label>
-      <input type="email" id="inputEmail" placeholder="name@example.com" autocomplete="email">
+      <label for="inputEmail">E-mail</label>
+      <input type="email" id="inputEmail" placeholder="nome@exemplo.com" autocomplete="email">
     </div>
     <div class="form-group">
-      <label>Passwort</label>
+      <label for="inputPassword">Senha</label>
       <input type="password" id="inputPassword" placeholder="Mínimo de 8 caracteres" autocomplete="current-password">
     </div>
 
     <button class="auth-btn" id="btnSubmit">Entrar</button>
-    <div class="auth-msg" id="authMsg"></div>
+    <div class="auth-msg" id="authMsg" role="status" aria-live="polite"></div>
 
     <div class="auth-toggle" id="forgotWrap">
-      <a id="forgotLink">Esqueceu a senha?</a>
+      <a id="forgotLink" href="#" role="button">Esqueceu a senha?</a>
     </div>
 
     <div class="auth-toggle">
       <span id="toggleText">Ainda não tem uma conta?</span>
-      <a id="toggleLink">Criar conta</a>
+      <a id="toggleLink" href="#" role="button">Criar conta</a>
     </div>
 
     <button id="backToChoice" type="button" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:18px;background:none;border:0;color:inherit;opacity:.72;cursor:pointer;font:inherit;">
@@ -166,13 +166,15 @@ function setLoading(v){
   $('btnSubmit').textContent = v ? 'Aguarde…' : (modoEsqueci ? 'Enviar link' : (modoRegistrar ? 'Criar conta' : 'Entrar'));
 }
 
-$('toggleLink').addEventListener('click', () => {
+$('toggleLink').addEventListener('click', e => {
+  e.preventDefault();
   modoRegistrar = !modoRegistrar;
   modoEsqueci = false;
   atualizarUI();
 });
 
-$('forgotLink').addEventListener('click', () => {
+$('forgotLink').addEventListener('click', e => {
+  e.preventDefault();
   modoEsqueci = !modoEsqueci;
   atualizarUI();
 });
@@ -190,7 +192,7 @@ function atualizarUI(){
   $('forgotWrap').style.display = modoRegistrar ? 'none' : 'flex';
   document.querySelector('.divider').style.display = modoEsqueci ? 'none' : 'flex';
   $('btnGoogle').style.display = modoEsqueci ? 'none' : 'flex';
-  $('forgotLink').textContent = modoEsqueci ? '← Voltar zum Login' : 'Esqueceu a senha?';
+  $('forgotLink').textContent = modoEsqueci ? '← Voltar ao login' : 'Esqueceu a senha?';
 }
 
 $('btnSubmit').addEventListener('click', async () => {

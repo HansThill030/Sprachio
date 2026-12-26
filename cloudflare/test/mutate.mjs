@@ -1,0 +1,51 @@
+// Breaks one rule at a time and expects the contract to fail. A surviving mutant means a rule nobody tests.
+// Edits the files in place and always restores them.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+
+const src = f => new URL('../src/' + f, import.meta.url).pathname, run = new URL('./run.mjs', import.meta.url).pathname;
+const MUTANTS = [
+  ['worker.mjs', "request.headers.get('origin') !== url.origin", 'false', 'CSRF origin check'],
+  ['worker.mjs', "if (!actor) fail(401, 'authentication_required');", 'if (!actor) return [];', 'login required'],
+  ['worker.mjs', 'images = validateInput(body).images;', 'images = body.images;', 'photo validation'],
+  ['data.mjs', "+ ')' : 't.aluno_id=?1',", "+ ')' : anyone,", 'student sees only own deliveries'],
+  ['data.mjs', "const own = () => 't.user_id=?1';", 'const own = () => anyone;', 'personal data scope'],
+  ['data.mjs', 'if (table.mfa && actor.staff && actor.aal < 2)', 'if (false)', 'second factor for class data'],
+  ['data.mjs', ' AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)', '', 'keep answered tasks'],
+  ['data.mjs', 'if (!cols.every(c => table.cols.includes(c)))', 'if (false)', 'column allowlist'],
+  ['auth.mjs', 'AND lastStep<?2 ', '', 'TOTP replay'],
+  ['auth.mjs', "if (row.hits > max) fail(429, 'too_many_attempts');", '', 'login rate limit'],
+  ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],
+  ['auth.mjs', "c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)", "c.db.prepare('SELECT ?1').bind(user.id)", 'reset ends sessions'],
+  ['auth.mjs', "await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();", '', 'old session ends on elevation'],
+  ['auth.mjs', 'result.success !== true || result.hostname !== c.url.hostname', 'result.success !== true', 'human check hostname'],
+  ['auth.mjs', "catch { fail(503, 'human_check_unavailable'); }", 'catch { return; }', 'human check fails closed'],
+  ['auth.mjs', 'WHERE confirmed=0', 'WHERE 1', 'confirmed factor is fixed'],
+  ['school.mjs', 'AND calls<40 AND', 'AND', 'user AI quota'],
+  ['school.mjs', "publish: ['approved']", "publish: ['approved', 'draft', 'ai']", 'publish needs approval'],
+  ['school.mjs', "AND t.professor_id=?2').bind(id, actor.id)", "AND ?2=?2').bind(id, actor.id)", 'review only own classes'],
+  ['school.mjs', "if (actor.role !== 'admin' || actor.aal < 2 ||", 'if (', 'role change is admin only'],
+  ['school.mjs', 'WHERE attempts<20 ', '', 'join attempt limit'],
+  ['school.mjs', "if (!d || !await allows(d.aluno_id, 'school_enabled')) return 'denied';", "if (!d) return 'denied';", 'student consent for school AI'],
+  ['ai.mjs', ' AND neurons+?2<=?3', ' AND ?3=?3', 'free budget ceiling'],
+  ['ai.mjs', "choice?.finish_reason !== 'stop' || ", '', 'cut-off answers'],
+  ['ai.mjs', "{ role: 'system', content: RULES }, ", '', 'system rules'],
+  ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
+  ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
+  ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites']
+];
+let survived = 0;
+for (const [file, from, to, name] of MUTANTS) {
+  const path = src(file), original = readFileSync(path, 'utf8');
+  if (original.split(from).length !== 2) { console.log('STALE    ' + name); survived++; continue; }
+  try {
+    writeFileSync(path, original.replace(from, () => to));
+    const r = spawnSync(process.execPath, [run], { encoding: 'utf8', timeout: 120000 });
+    if (r.status === 0) survived++;
+    let first = '';
+    try { first = JSON.parse(r.stdout).failed[0]?.name || ''; } catch { first = 'did not run'; }
+    console.log((r.status === 0 ? 'SURVIVED ' : 'caught   ') + name + (r.status ? '  <- ' + first : ''));
+  } finally { writeFileSync(path, original); }
+}
+console.log(MUTANTS.length - survived + '/' + MUTANTS.length + ' caught');
+process.exit(survived ? 1 : 0);

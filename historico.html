@@ -60,7 +60,7 @@
   </div>
 
   <div class="filter-row" id="filterRow">
-    <button class="filter-btn active" data-filter="all">Alle</button>
+    <button class="filter-btn active" data-filter="all">Todos</button>
     <button class="filter-btn" data-filter="A2">IVA 2</button>
     <button class="filter-btn" data-filter="B1">DSD I</button>
     <button class="filter-btn" data-filter="C1">DSD II</button>
@@ -129,7 +129,7 @@ async function carregar(){
     renderStats();
     renderLista();
     analisarErros();
-    renderChart();
+    if (window.Chart) renderChart(); // the list must not depend on the chart CDN
   } catch(e){
     el.innerHTML='<div class="hist-empty">Não foi possível carregar. Recarregue a página.</div>';
   }
@@ -290,7 +290,7 @@ function exportarPDF(r){
       <h1>Sprachio — ${escapeHtml(r.thema)}</h1>
       <div class="meta">${escapeHtml(niveauLabelHist(r.niveau))} · ${escapeHtml(r.textsorte)} · ${data} · <span class="badge">${escapeHtml(r.nivel_atingido||'—')}</span></div>
 
-      <h2>Dein Text</h2>
+      <h2>Seu texto</h2>
       <div class="texto">${escapeHtml(r.texto_aluno || '')}</div>
 
       <h2>Aufgabenerfüllung</h2>

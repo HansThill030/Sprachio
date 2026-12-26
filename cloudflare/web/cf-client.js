@@ -15,10 +15,42 @@ const MESSAGES = {
   invalid_name: 'Digite um nome de até 80 caracteres.',
   invalid_token: 'Link inválido ou expirado. Solicite um novo.',
   too_many_attempts: 'Muitas tentativas. Aguarde 15 minutos.',
+  human_check_failed: 'Confirme que você não é um robô e tente de novo.',
+  human_check_unavailable: 'A verificação de segurança está fora do ar. Tente em alguns minutos.',
+  google_unavailable: 'O login com Google não está disponível neste ambiente.',
   email_unavailable: 'Cadastro e recuperação de senha ainda não estão disponíveis neste ambiente de testes.'
 };
 const wrap = async run => { try { return { data: await run(), error: null }; } catch (error) { return { data: {}, error }; } };
 const asSession = s => s.user ? { access_token: 'cookie', user: s.user, aal: s.aal } : null;
+
+// Turnstile, only on the login page and only when the server has it configured.
+let human = async () => undefined;
+if (location.pathname === '/login') {
+  const ready = api('config').then(config => {
+    if (config.google) document.documentElement.classList.add('has-google');
+    if (!config.turnstile) return null;
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.onload = () => resolve(config.turnstile);
+      script.onerror = () => reject(new Error(MESSAGES.human_check_unavailable));
+      document.head.append(script);
+    });
+  });
+  ready.catch(() => {});
+  let box;
+  human = async () => {
+    const sitekey = await ready;
+    if (!sitekey) return undefined;
+    if (box) box.remove(); // tokens are single use, so every attempt gets a new widget
+    box = document.createElement('div');
+    document.getElementById('authMsg').after(box);
+    return new Promise((resolve, reject) => window.turnstile.render(box, {
+      sitekey, appearance: 'interaction-only', callback: resolve,
+      'error-callback': () => { reject(new Error(MESSAGES.human_check_failed)); return true; }
+    }));
+  };
+}
 
 // Links carry their token in the fragment, which browsers never send to the server.
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -65,7 +97,7 @@ window.fetch = async (input, init) => {
     if (code === 'mfa_required') location.replace('/email-verification');
     if (code === 'privacy_permission_required' && url.pathname === '/api/v1/practice' && !noticed) {
       noticed = true;
-      alert('Para usar a IA de teste, ative "Permitir IA na prática individual" em Início, seção Privacidade e IA.');
+      alert('Para usar a IA, ative "Permitir IA na prática individual" em Início, seção Privacidade e IA.');
     }
   }
   return res;
@@ -87,15 +119,15 @@ export function createClient() {
       }).catch(() => {});
       return { data: { subscription: { unsubscribe: () => listeners.delete(callback) } } };
     },
-    signUp: ({ email, password, options }) => wrap(async () => { await api('signup', { email, password, name: options?.data?.name }); return { session: null }; }),
+    signUp: ({ email, password, options }) => wrap(async () => { await api('signup', { email, password, name: options?.data?.name, human: await human() }); return { session: null }; }),
     signInWithPassword: ({ email, password }) => wrap(async () => {
-      const session = asSession(await api('login', { email, password }));
+      const session = asSession(await api('login', { email, password, human: await human() }));
       known = session.user.id;
       changed();
       return { session, user: session.user };
     }),
-    signInWithOAuth: () => wrap(async () => { throw new Error('unavailable'); }),
-    resetPasswordForEmail: email => wrap(() => api('forgot', { email })),
+    signInWithOAuth: () => wrap(async () => { location.assign((await api('google', {})).url); return {}; }),
+    resetPasswordForEmail: email => wrap(async () => api('forgot', { email, human: await human() })),
     updateUser: ({ password }) => wrap(() => api('reset', { token: resetToken, password })),
     signOut: () => wrap(async () => { recovery = null; await api('logout', {}); changed(); announce(null); return {}; }),
     mfa: { getAuthenticatorAssuranceLevel: () => wrap(async () => ({ currentLevel: 'aal' + (await api('session')).aal })) }

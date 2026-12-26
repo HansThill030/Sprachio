@@ -1,0 +1,85 @@
+// Personal data export, and the admin operations that used to need direct database access.
+import { fail, iso, putToken, sendMail } from './auth.mjs';
+import { UUID } from './data.mjs';
+
+const OWN = { perfis: 'user_id', turma_membros: 'user_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
+
+export async function exportData(c, actor) {
+  const names = Object.keys(OWN);
+  const rows = await c.db.batch([
+    c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
+    ...names.map(t => c.db.prepare('SELECT * FROM ' + t + ' WHERE ' + OWN[t] + '=?1').bind(actor.id)),
+    c.db.prepare('SELECT id,nome,created_at FROM turmas WHERE professor_id=?1').bind(actor.id)
+  ]);
+  // closed_by names a member of staff, not the person asking.
+  return { gerado_em: iso(), conta: rows[0].results[0], ...Object.fromEntries(names.map((t, i) => [t, rows[i + 1].results.map(({ closed_by, ...r }) => r)])), turmas_criadas: rows.at(-1).results };
+}
+
+const log = (db, actor, action, target, metadata) => db.prepare('INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) VALUES(?1,?2,?3,?4,?5,?6)')
+  .bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso());
+
+const operations = {
+  async users(c, a, b) {
+    const text = typeof b.query === 'string' ? b.query.trim().toLowerCase().slice(0, 100) : '';
+    const { results } = await c.db.prepare('SELECT u.id,u.name,u.email,p.role FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE instr(lower(u.name)||char(10)||u.email,?1)>0 OR ?1=\'\' ORDER BY u.createdAt DESC LIMIT 50').bind(text).all();
+    return results;
+  },
+  async invite(c, a, b) {
+    const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '', name = typeof b.name === 'string' ? b.name.trim() : '';
+    if (email.length > 254 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) || !name || name.length > 80 || !['student', 'teacher'].includes(b.role)) fail(400, 'invalid_field');
+    if (await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first()) fail(409, 'conflict');
+    const id = crypto.randomUUID(), now = iso();
+    // Verified because only the invited mailbox receives the link, or the admin hands it over in person.
+    await c.db.batch([
+      c.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?1,?2,?3,1,?4,?4)').bind(id, name, email, now),
+      c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,createdAt,updatedAt) VALUES(?1,?2,'credential',?2,?3,?3)").bind(crypto.randomUUID(), id, now),
+      c.db.prepare('INSERT INTO perfis(user_id,nome,role,updated_at) VALUES(?1,?2,?3,?4)').bind(id, name, b.role, now),
+      log(c.db, a.id, 'ACCOUNT_INVITE', id, { role: b.role })
+    ]);
+    const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + id, '', 72 * 3600000);
+    const mailed = sendMail(c, email, 'Sprachio: convite', 'Você recebeu um convite para o Sprachio. Crie sua senha em até 72 horas: ' + link);
+    return mailed ? { state: 'mailed' } : { state: 'link', link };
+  },
+  async requests(c) {
+    const { results } = await c.db.prepare("SELECT r.request_id,r.kind,r.created_at,u.name,u.email,p.role FROM privacy_requests r JOIN \"user\" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id WHERE r.state='pending' ORDER BY r.created_at LIMIT 100").all();
+    return results;
+  },
+  async 'close-request'(c, a, b) {
+    if (!UUID.test(b.id || '') || !['complete', 'deny'].includes(b.action)) fail(400, 'invalid_field');
+    const r = await c.db.prepare("SELECT r.user_id,r.kind,p.role FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id WHERE r.request_id=?1 AND r.state='pending'").bind(b.id).first();
+    if (!r) return { state: 'unavailable' };
+    const erase = b.action === 'complete' && r.kind === 'delete';
+    // Staff accounts carry classes and student work; they are demoted and emptied first, on purpose.
+    if (erase && r.role !== 'student') return { state: 'blocked' };
+    const works = '(SELECT id FROM entregas_turma WHERE aluno_id=?1)';
+    const done = await c.db.batch([
+      c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === 'complete' ? 'completed' : 'denied', a.id, iso()),
+      log(c.db, a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, { request: b.id, kind: r.kind, action: b.action }),
+      ...(erase ? [
+        'DELETE FROM ai_school_attempts WHERE delivery_id IN ' + works, 'DELETE FROM ai_school_review_versions WHERE delivery_id IN ' + works,
+        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'privacy_requests', 'historico'].map(t => 'DELETE FROM ' + t + ' WHERE user_id=?1'),
+        'DELETE FROM "user" WHERE id=?1' // the rest cascades
+      ].map(q => c.db.prepare(q).bind(r.user_id)) : [])
+    ]);
+    return { state: done[0].meta.changes === 1 ? (erase ? 'erased' : 'closed') : 'unavailable' };
+  },
+  async classes(c) {
+    const { results } = await c.db.prepare('SELECT t.id,t.nome,u.name professor,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id ORDER BY t.created_at DESC LIMIT 200').all();
+    return results.map(r => ({ ...r, active: !!r.expires_at && r.expires_at > iso() }));
+  },
+  async 'class-ai'(c, a, b) {
+    if (!UUID.test(b.id || '') || typeof b.enabled !== 'boolean') fail(400, 'invalid_field');
+    const [r] = await c.db.batch([
+      b.enabled ? c.db.prepare('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 ON CONFLICT(class_id) DO UPDATE SET reviewed_by=excluded.reviewed_by,expires_at=excluded.expires_at').bind(b.id, a.id, iso(Date.now() + 180 * 86400000))
+        : c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1').bind(b.id),
+      log(c.db, a.id, b.enabled ? 'CLASS_AI_ON' : 'CLASS_AI_OFF', null, { turma_id: b.id })
+    ]);
+    return { state: r.meta.changes ? 'saved' : 'unavailable' };
+  }
+};
+export async function adminRoute(c, actor, name, body) {
+  if (actor.role !== 'admin') fail(403, 'denied');
+  if (actor.aal < 2) fail(403, 'mfa_required');
+  if (c.request.method !== 'POST' || !Object.hasOwn(operations, name)) fail(404, 'not_found');
+  return operations[name](c, actor, body || {});
+}

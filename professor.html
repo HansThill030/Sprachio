@@ -341,7 +341,7 @@ async function abrirTurma(turmaId){
   });
 
   $('app').innerHTML = `
-    <button class="ghost" id="btnVoltar" style="margin-bottom:18px;">← Alle Turman</button>
+    <button class="ghost" id="btnVoltar" style="margin-bottom:18px;">← Todas as turmas</button>
     <h2 class="screen-title" style="margin-bottom:14px;">${escapeHtml(turmaAtual.nome)}</h2>
 
     <div class="codigo-box" id="codigoBox">${escapeHtml(turmaAtual.codigo)}<small>Beitrittscode — antippen zum Kopieren</small></div>
@@ -381,7 +381,7 @@ async function abrirTurma(turmaId){
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
             <button class="btn-sair" data-verlauf="${a.user_id}" style="font-family:inherit;font-size:0.74rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;">Entregas da turma</button>
-            <button class="btn-sair" data-remover="${a.user_id}" style="font-family:inherit;font-size:0.74rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;">Entfernen</button>
+            <button class="btn-sair" data-remover="${a.user_id}" style="font-family:inherit;font-size:0.74rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;">Remover</button>
           </div>
         </div>
         <div id="verlauf-${a.user_id}" style="display:none;margin:-4px 0 10px 4px;"></div>

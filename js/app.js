@@ -30,12 +30,12 @@ function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 /* Traduz erros técnicos em mensagens compreensíveis pro usuário */
 function mensagemErroAmigavel(e){
   const msg = (e?.message || String(e) || '').toLowerCase();
-  if (msg.includes('tageslimit')) return '⏳ Tageslimit erreicht. Bitte versuche es morgen erneut.';
+  if (msg.includes('tageslimit')) return '⏳ Limite diário atingido. Tente novamente amanhã.';
   if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
-  if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ Die Anfrage hat zu lange gedauert (evtl. Foto zu groß oder Server überlastet). Bitte versuche es erneut oder mit einem kleineren Foto.';
-  if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Die KI-Antwort konnte nicht verarbeitet werden. Bitte versuche es nochmal.';
-  if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 Der KI-Dienst ist gerade überlastet. Bitte in ein paar Minuten erneut versuchen.';
-  return '❌ Fehler bei der Korrektur. Bitte nochmal versuchen.';
+  if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ A resposta demorou demais. A foto pode ser grande ou o serviço está ocupado. Tente de novo.';
+  if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Não foi possível ler a resposta da IA. Tente de novo.';
+  if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 O serviço de IA está ocupado. Tente de novo em alguns minutos.';
+  return '❌ Não foi possível corrigir. Tente de novo.';
 }
 
 /* Referência de vocabulário oficial (Goethe-Institut Wortliste / GER) por nível —
@@ -338,7 +338,7 @@ async function gerarComIA(){
     $('btnToSchreiben').disabled = false;
   } catch(e) {
     console.error(e);
-    $('aufgabeText').textContent = 'Fehler beim Erstellen der Aufgabe. Bitte nochmal versuchen.';
+    $('aufgabeText').textContent = 'Não foi possível criar a atividade. Tente de novo.';
     $('btnToSchreiben').disabled = true;
   }
   $('loadingIA').style.display = 'none';
@@ -1472,7 +1472,7 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Niveau s
     const texto = await callGemini(prompt, 1500);
     $('musterloesungResult').innerHTML = `<div class="fokus-result" style="margin-top:12px;">${escapeHtml(texto)}</div>`;
   } catch(e) {
-    $('musterloesungResult').innerHTML = `<div class="fokus-result" style="margin-top:12px;">Fehler beim Erstellen. Bitte nochmal versuchen.</div>`;
+    $('musterloesungResult').innerHTML = `<div class="fokus-result" style="margin-top:12px;">Não foi possível gerar. Tente de novo.</div>`;
   }
   btn.disabled = false;
   btn.textContent = '📄 Musterlösung anzeigen';
@@ -1685,7 +1685,7 @@ async function carregarHistorico(){
       </div>`;
     }).join('');
   } catch(e) {
-    el.innerHTML = '<div class="hist-empty">Fehler beim Laden des Verlaufs.</div>';
+    el.innerHTML = '<div class="hist-empty">Não foi possível carregar o histórico.</div>';
   }
 }
 

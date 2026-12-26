@@ -1,12 +1,18 @@
 // Isolated staging only. Never point this file at sprach-staging, a custom domain or production.
-// Secret, set once and never committed:  wrangler secret put AUTH_SECRET   (32+ random characters)
-// Optional mail: add a send_email binding named EMAIL and a MAIL_FROM var. Without both, sign-up and reset stay closed.
+// Secrets, set once and never committed (wrangler secret put NAME):
+//   AUTH_SECRET                            required, 32+ random characters
+//   TURNSTILE_SITE_KEY, TURNSTILE_SECRET   human check on sign-up, login and reset
+//   BREVO_API_KEY, MAIL_FROM               without both, sign-up and reset stay closed
+//   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET without both, the Google button stays hidden
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sprach-cloudflare-staging",
   "account_id": "29452a9d0f5724d2f2419a93c584b01f",
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "ai": { "binding": "AI" },
+  "vars": { "AI_PROVIDER": "workers-ai" },
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },

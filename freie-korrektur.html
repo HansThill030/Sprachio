@@ -185,12 +185,12 @@ const NIVEAU_LABELS = { A2:'IVA 2', B1:'DSD I', C1:'DSD II' };
 function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 function mensagemErroAmigavel(e){
   const msg = (e?.message || String(e) || '').toLowerCase();
-  if (msg.includes('tageslimit')) return '⏳ Tageslimit erreicht. Bitte versuche es morgen erneut.';
+  if (msg.includes('tageslimit')) return '⏳ Limite diário atingido. Tente novamente amanhã.';
   if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
-  if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ Die Anfrage hat zu lange gedauert (evtl. Foto zu groß). Bitte versuche es erneut oder mit einem kleineren Foto.';
-  if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Die KI-Antwort konnte nicht verarbeitet werden. Bitte versuche es nochmal.';
-  if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 Der KI-Dienst ist gerade überlastet. Bitte in ein paar Minuten erneut versuchen.';
-  return '❌ Não foi possível corrigir o texto. Tente novamente.';
+  if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ A resposta demorou demais. A foto pode ser grande ou o serviço está ocupado. Tente de novo.';
+  if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Não foi possível ler a resposta da IA. Tente de novo.';
+  if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 O serviço de IA está ocupado. Tente de novo em alguns minutos.';
+  return '❌ Não foi possível corrigir. Tente de novo.';
 }
 function wortlisteHinweis(niveau){
   const map = {

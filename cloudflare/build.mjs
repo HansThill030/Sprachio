@@ -24,10 +24,15 @@ function transform(path, text) {
     .replace(/\/functions\/v1\/gemini-proxy/g, '/api/v1/practice')
     .replace(PRACTICE_BLOCK, '') // practice AI is a fixed mock here, so nothing reaches a provider
     .replace(/<script src="js\/consent\.js"><\/script>\s*/g, ''); // no analytics in this environment
-  if (path === 'login.html') t = once(t, '</head>', '<style>#btnGoogle,.divider{display:none!important}</style></head>', path);
-  // The hub calls escapeHtml without defining it, so class tasks and feedback never appeared there.
-  if (path === 'trainer-hub.html') t = once(t, 'let sessaoAtual = null;', "function escapeHtml(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}\nlet sessaoAtual = null;", path);
+  if (path === 'login.html') t = once(t, '</head>', '<style>html:not(.has-google) #btnGoogle,html:not(.has-google) .divider{display:none!important}</style></head>', path);
   if (path === 'historico.html') t = once(t, 'guardados no Supabase', 'guardados na Cloudflare', path);
+  if (path === 'admin-access.html') t = once(t, '</section></main>', '</section><div id="adminTools"></div></main><script type="module" src="/js/admin-tools.js"></script>', path);
+  if (path === 'js/privacy-settings.js') {
+    t = once(t, "Ambiente de testes: use apenas dados fictícios. A escolha abaixo controla recursos de IA neste ambiente; não substitui autorizações legais ou escolares. Você pode revogá-la a qualquer momento.",
+      'Ambiente de testes: use apenas dados fictícios. Com a permissão ligada, seu texto ou foto é enviado ao Workers AI, da Cloudflare, para gerar a resposta. E-mails, links e telefones são retirados do texto antes; fotos vão inteiras, então não fotografe nomes. A Cloudflare declara não guardar nem treinar modelos com esse conteúdo. A IA pode errar. Isto não substitui autorizações legais ou escolares, e você pode desligar quando quiser.', path);
+    t = once(t, "button('Solicitar cópia dos dados',()=>{if(confirm('Registrar pedido de acesso aos seus dados? A entrega depende de verificação pelo responsável.'))execute('export');});",
+      "button('Baixar meus dados',async()=>{const r=await fetch('/api/v1/export',{cache:'no-store'});if(!r.ok){status.textContent='Não foi possível baixar os dados. Tente novamente.';return;}const a=el('a');a.href=URL.createObjectURL(await r.blob());a.download='meus-dados-sprachio.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);});", path);
+  }
   if (path === 'professor.html') {
     // The shared page reads a data attribute that does not exist, so its delete button never worked.
     t = once(t, "await sbFetch(\x60aufgabas_turma?id=eq.$" + "{btn.dataset.delAtividade}\x60, { method:'DELETE' });",
@@ -41,7 +46,7 @@ function transform(path, text) {
   return t;
 }
 
-async function csp(html) {
+async function csp(html, turnstile) {
   const hashes = new Set();
   const add = async code => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
@@ -50,8 +55,8 @@ async function csp(html) {
   for (const m of html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)) await add(m[1]);
   let handlers = false;
   for (const m of html.matchAll(/\son[a-z]+="([^"]*)"/g)) { handlers = true; await add(m[1]); }
-  return "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com" + (handlers ? " 'unsafe-hashes'" : '') + [...hashes].map(h => ' ' + h).join('') +
-    "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+  return "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com" + (turnstile ? ' https://challenges.cloudflare.com' : '') + (handlers ? " 'unsafe-hashes'" : '') + [...hashes].map(h => ' ' + h).join('') +
+    "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-src " + (turnstile ? 'https://challenges.cloudflare.com' : "'none'") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 }
 
 // read(path) returns bytes. Result: Map of served path -> bytes, plus the _headers text.
@@ -60,7 +65,7 @@ export async function buildSite(read) {
   const out = new Map(), policies = [];
   const page = async (name, html) => {
     out.set(name + '.html', encode(html));
-    policies.push('/' + (name === 'index' ? '' : name) + '\n  Content-Security-Policy: ' + await csp(html));
+    policies.push('/' + (name === 'index' ? '' : name) + '\n  Content-Security-Policy: ' + await csp(html, name === 'login'));
   };
   for (const path of SOURCES) {
     const bytes = await read(path);
@@ -71,6 +76,7 @@ export async function buildSite(read) {
   }
   out.set('js/config.js', encode(CONFIG));
   out.set('js/cf-client.js', await read('cloudflare/web/cf-client.js'));
+  out.set('js/admin-tools.js', await read('cloudflare/web/admin-tools.js'));
   const factor = decode(await read('cloudflare/web/second-factor.html'));
   await page('email-verification', factor); // auth-flow.js sends staff here after login
   await page('mfa', factor);

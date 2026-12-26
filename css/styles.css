@@ -661,3 +661,13 @@ button,a,.niveau-btn,.teil-btn,.modus-tab,.ms-card{touch-action:manipulation;}
 button.primary,button.ghost,.auth-btn,.niveau-btn,.teil-btn,.modus-tab,.filter-btn,.pdf-export-btn,.fokus-btn{min-height:42px;}
 button.primary:active,button.ghost:active,.auth-btn:active,.niveau-btn:active,.teil-btn:active,.modus-tab:active,.filter-btn:active{transform:translateY(1px);}
 button.primary:focus-visible,.auth-btn:focus-visible,.niveau-btn:focus-visible,.teil-btn:focus-visible,.modus-tab:focus-visible,.filter-btn:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--indigo) 24%,transparent);}
+
+/* Revisão docente: um campo por linha, com a mesma aparência dos outros formulários */
+[id^="feedback-entrega-"] label{display:block;margin:14px 0 4px;line-height:1.5;}
+[id^="feedback-entrega-"] label select,
+[id^="feedback-entrega-"] label input:not([type=checkbox]),
+[id^="feedback-entrega-"] label textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);color:var(--ink);font:inherit;}
+[id^="feedback-entrega-"] label textarea{min-height:96px;}
+[id^="feedback-entrega-"] fieldset{margin:18px 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);}
+[id^="feedback-entrega-"] legend{padding:0 6px;font-weight:600;}
+select:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;}

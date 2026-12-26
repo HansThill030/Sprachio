@@ -8,10 +8,26 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
+      - working-directory: cloudflare
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - run: node cloudflare/build.mjs
-      - run: node cloudflare/test/run.mjs
-      - run: for t in tests/*; do node "$t" || exit 1; done
+      - name: Shared page tests
+        run: for t in tests/*; do node "$t" || exit 1; done
+      - name: API contract
+        run: node cloudflare/test/run.mjs
+      - name: Browser
+        if: ${{ !cancelled() }}
+        working-directory: cloudflare
+        run: npx playwright install --with-deps chromium >/dev/null && node test/e2e.mjs
+      - name: Mutation
+        if: ${{ !cancelled() }}
+        run: node cloudflare/test/mutate.mjs
+      - name: Bundle check
+        if: ${{ !cancelled() }}
+        working-directory: cloudflare
+        run: npx wrangler deploy --dry-run && npm audit --omit=dev

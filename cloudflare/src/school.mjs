@@ -70,9 +70,9 @@ export async function reserveQuota(db, user, request, operation, tokens) {
   return await db.prepare('SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2').bind(user, request).first() ? 'duplicate' : 'limit';
 }
 
-export async function recordUsage(db, user, request, action, redactions) {
+export async function recordUsage(db, provider, user, request, action, redactions) {
   const r = action === 'dispatch'
-    ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider='mock',redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NULL").bind(user, request, iso(), redactions).run()
+    ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NULL").bind(user, request, iso(), redactions, provider).run()
     : await db.prepare('UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL').bind(user, request, iso(), action).run();
   return r.meta.changes === 1 ? 'recorded' : 'unconfirmed';
 }

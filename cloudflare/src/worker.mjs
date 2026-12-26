@@ -1,13 +1,14 @@
 // Same-origin API for the Cloudflare build. Static files are served by Workers Assets, not by this code.
-import { createHandler, boundedJson, ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
-import { authRoute, loadActor, fail } from './auth.mjs';
+import { createHandler, boundedJson, validateInput, ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
+import { authRoute, googleCallback, loadActor, fail } from './auth.mjs';
 import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
-import { generate } from './mock.mjs';
+import { generate, provider } from './ai.mjs';
+import { adminRoute, exportData } from './admin.mjs';
 
 const MAX_BODY = 256 * 1024;
 
-function aiHandler(c, actor) {
+function aiHandler(c, actor, requestId, images) {
   const db = c.db, staffOnly = f => (...args) => { school.requireMfa(actor); return f(...args); };
   return createHandler({
     origins: [c.url.origin],
@@ -18,20 +19,23 @@ function aiHandler(c, actor) {
     privacyPreferences: (...args) => school.privacyPreferences(db, ...args),
     privacyGate: (id, operation, scope) => { if (operation !== 'practice') school.requireMfa(actor); return school.privacyGate(db, actor, operation, scope); },
     reserve: (...args) => school.reserveQuota(db, ...args),
-    recordUsage: (...args) => school.recordUsage(db, ...args),
-    generate: async input => generate(input)
+    recordUsage: (...args) => school.recordUsage(db, provider(c.env), ...args),
+    generate: input => generate(c, actor, { ...input, images, requestId })
   });
 }
 async function aiRoute(c, actor, practice) {
   if (c.request.method !== 'POST') fail(405, 'method_not_allowed');
   const headers = { 'Content-Type': 'application/json', Origin: c.url.origin, Authorization: 'Bearer cookie-session' };
-  let body = c.request.body;
-  if (practice) {
-    // The practice pages send {prompt,max_tokens,images} with no request id and never retry.
-    const input = await boundedJson(c.request, 6 * 1024 * 1024);
-    body = JSON.stringify({ request_id: crypto.randomUUID(), operation: 'practice', prompt: input?.prompt, max_tokens: input?.max_tokens, ...(input?.images ? { images: input.images } : {}) });
+  let body = await boundedJson(c.request, 6 * 1024 * 1024), images = [];
+  // The practice pages send {prompt,max_tokens,images} with no request id and never retry.
+  if (practice) body = { request_id: crypto.randomUUID(), operation: 'practice', prompt: body?.prompt, max_tokens: body?.max_tokens, ...(body?.images ? { images: body.images } : {}) };
+  if (body?.operation === 'practice' && body.images) {
+    // The shared handler refuses photos. Check them with its own validator, then pass them beside it.
+    images = validateInput(body).images;
+    const { images: _, ...rest } = body;
+    body = rest;
   }
-  return aiHandler(c, actor)(new Request(c.url, { method: 'POST', headers, body, duplex: 'half' }));
+  return aiHandler(c, actor, body?.request_id, images)(new Request(c.url, { method: 'POST', headers, body: JSON.stringify(body) }));
 }
 const RPC = {
   sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
@@ -45,6 +49,7 @@ async function route(c) {
     await c.db.prepare('SELECT 1').first();
     return { ok: true };
   }
+  if (url.pathname === '/api/auth/callback/google' && request.method === 'GET') return googleCallback(c);
   if (parts[0] !== 'api' || parts[1] !== 'v1' || !parts[2] || parts.length > 4) fail(404, 'not_found');
   const write = !['GET', 'HEAD'].includes(request.method);
   // CSRF: SameSite=Lax cookie plus an exact Origin match on every write.
@@ -58,6 +63,8 @@ async function route(c) {
   if (!actor) fail(401, 'authentication_required');
   if (area === 'ai' && !name) return aiRoute(c, actor, false);
   if (area === 'practice' && !name) return aiRoute(c, actor, true);
+  if (area === 'export' && !name && request.method === 'GET') return exportData(c, actor);
+  if (area === 'admin' && name) return adminRoute(c, actor, name, await read());
   if (area === 'rpc') {
     if (request.method !== 'POST' || !Object.hasOwn(RPC, name || '')) fail(404, 'not_found');
     return RPC[name](c, actor, await read());
@@ -87,7 +94,7 @@ export default {
       if (!known) console.error(JSON.stringify({ event: 'unhandled', id, type: error?.name, message: String(error?.message).slice(0, 200) }));
     }
     const h = response.headers;
-    h.set('Content-Type', 'application/json');
+    if (response.status < 300 || response.status >= 400) h.set('Content-Type', 'application/json');
     h.set('Cache-Control', 'no-store');
     h.set('X-Content-Type-Options', 'nosniff');
     h.set('X-Robots-Tag', 'noindex, nofollow');
