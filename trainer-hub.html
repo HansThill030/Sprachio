@@ -296,6 +296,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { getInitialSession, watchSession, readRole } from '/js/auth-flow.js';
 const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
 const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
+function escapeHtml(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
 let sessaoAtual = null;
 if (SUPABASE_URL) {
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
