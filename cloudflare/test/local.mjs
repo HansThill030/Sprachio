@@ -12,6 +12,7 @@ export function localD1() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   for (const f of readdirSync(join(root, 'migrations')).sort()) db.exec(readFileSync(join(root, 'migrations', f), 'utf8'));
+  let calls = 0; // what D1 would count as subrequests
   const make = (sql, args = []) => {
     const exec = () => {
       const s = db.prepare(sql);
@@ -20,12 +21,14 @@ export function localD1() {
       const wrote = db.prepare('SELECT total_changes() n').get().n - before;
       return { success: true, results, meta: { changes: wrote ? db.prepare('SELECT changes() n').get().n : 0, last_row_id: 0 } };
     };
-    return { bind: (...a) => make(sql, a), exec, all: async () => exec(), run: async () => exec(), first: async () => exec().results[0] ?? null };
+    return { bind: (...a) => make(sql, a), exec, all: async () => (calls++, exec()), run: async () => (calls++, exec()), first: async () => (calls++, exec().results[0] ?? null) };
   };
   return {
+    get calls() { return calls; },
     exec: async sql => db.exec(sql), // Better Auth recognises D1 by this method
     prepare: sql => make(sql),
     batch: async list => {
+      calls++;
       db.exec('BEGIN IMMEDIATE');
       try { const out = list.map(s => s.exec()); db.exec('COMMIT'); return out; }
       catch (e) { db.exec('ROLLBACK'); throw e; }

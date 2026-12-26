@@ -4,7 +4,8 @@ import { totpCode, unbase32, iso } from '../src/auth.mjs';
 
 const uid = () => crypto.randomUUID();
 
-export async function runContract(app, env, origin) {
+// part 1 or 2 runs half of the checks: one Worker request on the free plan may call D1 at most 1000 times.
+export async function runContract(app, env, origin, part) {
   const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), PASS = 'Teste-' + uid(), times = {};
   const jobs = [];
   const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, BREVO_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
@@ -45,15 +46,26 @@ export async function runContract(app, env, origin) {
     return call(p, 'POST', 'auth/totp-verify', { code: await totpCode(p.secret, p.step) });
   };
 
+  const hist = { niveau: 'B1', textsorte: 'Beitrag', schwierigkeit: 4, thema: 'Test', texto_aluno: 'x', nivel_atingido: 'B1', status: 'erreicht', erfuellung: null, aufbau: null, sprache: null, tipp: null, korrekturen: JSON.stringify([{ original: 'a', korrektur: 'b', erklaerung: 'Kasus' }]) };
+  const draft = { niveau: 'B1', tipo_key: 'beitrag', schwierigkeit: 4, aufgaba_obj: { aufgabe: 'x' }, texto: 'eins', segundos_restantes: 10, atualizado_em: iso() };
+  const klass = { id: uid(), nome: 'Turma <b>A</b>', codigo: run.toUpperCase().slice(0, 6) }, klassU = { id: uid(), nome: 'Turma U', codigo: run.toUpperCase().slice(2, 8) };
+  const rep = { Prefer: 'return=representation' }, early = 'early-' + run + '@example.test', PASS2 = PASS + '-2', text = '<img src=x onerror=alert(1)> Mein Text.';
+  const task = { id: uid(), turma_id: klass.id, niveau: 'B1', aufgabenstellung: 'Schreibe einen Text.' }, give = { tarefa_id: task.id, turma_id: klass.id, texto: text, status: 'enviada' };
+  const join = (p, code) => call(p, 'POST', 'rpc/sprach_join_class', { p_code: code });
+  const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
+  const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
+  const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
+  const own = (a, t, u) => { hist.user_id = draft.user_id = give.aluno_id = a.id; give.aluno_email = a.email; klass.professor_id = t.id; klassU.professor_id = u.id; };
+  let first = {}, r, A, B, T, U, M;
+
   try {
+    if (part !== 2) {
     /* ---------- accounts and sessions ---------- */
-    const early = 'early-' + run + '@example.test';
-    let r = await call(null, 'POST', 'auth/signup', { email: early, password: PASS, name: 'Early', role: 'admin' });
+    r = await call(null, 'POST', 'auth/signup', { email: early, password: PASS, name: 'Early', role: 'admin' });
     ok('sign-up accepted', r.status === 200, r);
     ok('no account before the mailbox confirms', !await sql('SELECT 1 x FROM "user" WHERE email=?1', early).first());
     ok('login refused before confirmation', (await call(null, 'POST', 'auth/login', { email: early, password: PASS })).status === 401);
     const earlyToken = await mail(early, '#verify=');
-    const first = {};
     r = await call(first, 'POST', 'auth/verify-email', { token: earlyToken });
     ok('confirmation signs in as student, client role ignored', r.status === 200 && r.data.user.role === 'student', r);
     ok('session cookie is HttpOnly, SameSite, host-only', /HttpOnly/.test(r.set) && /SameSite=Lax/.test(r.set) && !/Domain/i.test(r.set) && (!origin.startsWith('https') || (/Secure/.test(r.set) && r.set.startsWith('__Host-'))), r.set);
@@ -62,7 +74,8 @@ export async function runContract(app, env, origin) {
     ok('a session row copied from the database is not a login', (await call({ cookie: first.cookie.split('=')[0] + '=' + r.token }, 'GET', 'historico')).status === 401 && (await call(first, 'GET', 'historico')).status === 200);
     ok('a cookie with a changed signature is refused', (await call({ cookie: first.cookie.slice(0, -6) + 'AAAA%3D' }, 'GET', 'historico')).status === 401);
 
-    const A = await person('aluna-a'), B = await person('aluno-b'), T = await person('prof-t', 'teacher'), U = await person('prof-u', 'teacher'), M = await person('admin-m', 'admin');
+    A = await person('aluna-a'); B = await person('aluno-b'); T = await person('prof-t', 'teacher'); U = await person('prof-u', 'teacher'); M = await person('admin-m', 'admin');
+    own(A, T, U);
     const known = await call(null, 'POST', 'auth/signup', { email: A.email, password: PASS, name: 'x' });
     const fresh = await call(null, 'POST', 'auth/signup', { email: 'novo-' + run + '@example.test', password: PASS, name: 'x' });
     ok('sign-up does not reveal existing accounts', known.status === fresh.status && JSON.stringify(known.data) === JSON.stringify(fresh.data));
@@ -70,7 +83,7 @@ export async function runContract(app, env, origin) {
     ok('recovery does not reveal existing accounts', f1.status === 200 && f2.status === 200 && JSON.stringify(f1.data) === JSON.stringify(f2.data));
     ok('wrong password and unknown account look the same', (await call(null, 'POST', 'auth/login', { email: A.email, password: 'errada-123' })).data.error === (await call(null, 'POST', 'auth/login', { email: 'ninguem-' + run + '@example.test', password: 'errada-123' })).data.error);
 
-    const other = {}, reset = await mail(A.email, '#token='), PASS2 = PASS + '-2';
+    const other = {}, reset = await mail(A.email, '#token=');
     ok('second device signs in', (await call(other, 'POST', 'auth/login', { email: A.email, password: PASS })).status === 200);
     ok('reset token is recognised', (await call(null, 'POST', 'auth/reset-check', { token: reset })).data.user?.id === A.id);
     ok('short password refused', (await call(null, 'POST', 'auth/reset', { token: reset, password: '123' })).status === 400);
@@ -132,8 +145,6 @@ export async function runContract(app, env, origin) {
     await elevate(U); await elevate(M);
 
     /* ---------- classes ---------- */
-    const klass = { id: uid(), professor_id: T.id, nome: 'Turma <b>A</b>', codigo: run.toUpperCase().slice(0, 6) }, klassU = { id: uid(), professor_id: U.id, nome: 'Turma U', codigo: run.toUpperCase().slice(2, 8) };
-    const rep = { Prefer: 'return=representation' };
     r = await call(T, 'POST', 'turmas', klass, rep);
     ok('teacher creates a class', r.status === 201 && r.data[0].codigo === klass.codigo && r.data[0].aberta === true, r);
     ok('same class id is not created twice', (await call(T, 'POST', 'turmas', klass, rep)).status === 409);
@@ -142,7 +153,6 @@ export async function runContract(app, env, origin) {
     ok('student cannot create a class', (await call(A, 'POST', 'turmas', { ...klass, id: uid(), professor_id: A.id })).status === 403);
     ok('student cannot look a class up by code', (await call(A, 'GET', 'turmas?codigo=eq.' + klass.codigo)).data.length === 0);
     ok('membership cannot be written directly', (await call(A, 'POST', 'turma_membros', { turma_id: klass.id, user_id: A.id })).status === 405);
-    const join = (p, code) => call(p, 'POST', 'rpc/sprach_join_class', { p_code: code });
     ok('unknown code looks unavailable', (await join(A, 'ZZZZZZ')).data === 'unavailable');
     const joins = await Promise.all([1, 2, 3].map(() => join(A, klass.codigo)));
     ok('concurrent joins add one membership', joins.filter(x => x.data === 'joined').length === 1 && joins.every(x => ['joined', 'already_member'].includes(x.data)), joins.map(x => x.data));
@@ -155,13 +165,12 @@ export async function runContract(app, env, origin) {
     ok('student sees own class with its name', r.data.length === 1 && r.data[0].turmas.nome === klass.nome, r);
 
     /* ---------- tasks and deliveries ---------- */
-    const task = { id: uid(), turma_id: klass.id, niveau: 'B1', aufgabenstellung: 'Schreibe einen Text.' }, spare = { ...task, id: uid() };
+    const spare = { ...task, id: uid() };
     ok('teacher posts a task', (await call(T, 'POST', 'aufgabas_turma', task, rep)).status === 201);
     await call(T, 'POST', 'aufgabas_turma', spare);
     ok('teacher cannot post to another class', (await call(U, 'POST', 'aufgabas_turma', { ...task, id: uid() })).status === 403);
     ok('invalid level refused', (await call(T, 'POST', 'aufgabas_turma', { ...task, id: uid(), niveau: 'Z9' })).status === 400);
     ok('member reads the task, outsider does not', (await call(A, 'GET', 'aufgabas_turma?id=eq.' + task.id)).data.length === 1 && (await call(B, 'GET', 'aufgabas_turma?id=eq.' + task.id)).data.length === 0);
-    const text = '<img src=x onerror=alert(1)> Mein Text.', give = { tarefa_id: task.id, turma_id: klass.id, aluno_id: A.id, aluno_email: A.email, texto: text, status: 'enviada' };
     ok('delivery for another student refused', (await call(A, 'POST', 'entregas_turma', { ...give, aluno_id: B.id })).status === 403);
     ok('outsider cannot deliver', (await call(B, 'POST', 'entregas_turma', { ...give, aluno_id: B.id, aluno_email: B.email })).status === 403);
     ok('task and class must match', (await call(A, 'POST', 'entregas_turma', { ...give, turma_id: klassU.id })).status === 403);
@@ -179,7 +188,6 @@ export async function runContract(app, env, origin) {
     ok('teacher sees names of own students only', (await call(T, 'GET', 'perfis?user_id=in.("' + A.id + '","' + B.id + '")&select=user_id,nome')).data.length === 1);
 
     /* ---------- personal practice data ---------- */
-    const hist = { user_id: A.id, niveau: 'B1', textsorte: 'Beitrag', schwierigkeit: 4, thema: 'Test', texto_aluno: 'x', nivel_atingido: 'B1', status: 'erreicht', erfuellung: null, aufbau: null, sprache: null, tipp: null, korrekturen: JSON.stringify([{ original: 'a', korrektur: 'b', erklaerung: 'Kasus' }]) };
     ok('practice result is saved', (await call(A, 'POST', 'historico', hist)).status === 201);
     ok('saved corrections feed the learning errors', (await call(A, 'GET', 'erros_aprendizagem')).data[0]?.categoria === 'Kasus');
     ok('history cannot be written for someone else', (await call(A, 'POST', 'historico', { ...hist, user_id: B.id })).status === 403);
@@ -190,17 +198,13 @@ export async function runContract(app, env, origin) {
     ok('spaced repetition update returns the row', (r = await rate()).data[0]?.intervalo_dias === 3, r);
     ok('stale review does not overwrite', (await rate()).data.length === 0);
     ok('another student cannot change the card', (await call(B, 'PATCH', 'vocabulario?id=eq.' + word.id, { intervalo_dias: 9 })).data.length === 0);
-    const draft = { user_id: A.id, niveau: 'B1', tipo_key: 'beitrag', schwierigkeit: 4, aufgaba_obj: { aufgabe: 'x' }, texto: 'eins', segundos_restantes: 10, atualizado_em: iso() };
     await call(A, 'POST', 'rascunhos', draft); await call(A, 'POST', 'rascunhos', { ...draft, texto: 'zwei' });
     r = await call(A, 'GET', 'rascunhos?user_id=eq.' + A.id + '&select=*&limit=1');
     ok('draft is replaced, not duplicated', r.data.length === 1 && r.data[0].texto === 'zwei' && r.data[0].aufgaba_obj.aufgabe === 'x', r);
     ok('draft delete honours its timestamp', (await call(A, 'DELETE', 'rascunhos?user_id=eq.' + A.id + '&atualizado_em=eq.2020-01-01')).status === 204 && (await call(A, 'GET', 'rascunhos')).data.length === 1);
 
     /* ---------- privacy and practice AI ---------- */
-    const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
-    const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
     ok('practice AI needs consent first', (await practice(A)).data.error === 'privacy_permission_required');
-    const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
     ok('consent is stored', (r = await consent(A)).data.practice_enabled === true, r);
     r = await practice(A);
     ok('practice AI answers with the labelled mock', r.status === 200 && JSON.parse(r.data.text).status === 'noch nicht erreicht', r);
@@ -259,6 +263,18 @@ export async function runContract(app, env, origin) {
     ok('recovery frees the delivery', (await call(T, 'POST', 'ai', { request_id: lost, operation: 'school_recovery', delivery_id: row3.id, confirm: true })).data.state === 'recovered' && (await start(row3.id)).data.state === 'committed');
     ok('manual review works without AI', (await ai(T, { operation: 'school_status', delivery_id: row3.id })).data.state === 'manual_review');
 
+    } else {
+    first = await person('early');
+    A = await person('aluna-a'); B = await person('aluno-b'); T = await person('prof-t', 'teacher'); U = await person('prof-u', 'teacher'); M = await person('admin-m', 'admin');
+    own(A, T, U);
+    await elevate(T); await elevate(U); await elevate(M);
+    await call(T, 'POST', 'turmas', klass); await call(U, 'POST', 'turmas', klassU);
+    await join(A, klass.codigo); await join(B, klassU.codigo);
+    await call(T, 'POST', 'aufgabas_turma', task); await call(A, 'POST', 'entregas_turma', give);
+    await consent(A); await consent(T);
+    await sql('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) VALUES(?1,?2,?3)', klass.id, M.id, iso(Date.now() + 3600000)).run();
+    }
+    if (part !== 1) {
     /* ---------- real provider, with a stand-in for the model ---------- */
     const seen = [], reply = { text: '{}', finish: 'stop', neurons: 20 };
     changes = { AI_PROVIDER: 'workers-ai', AI: { run: async (model, input) => { seen.push({ model, input }); if (reply.fail) throw new Error('down'); return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } }; } } };
@@ -346,6 +362,7 @@ export async function runContract(app, env, origin) {
     ok('sign-up closed when no mail service is set', (await app.fetch(new Request(origin + '/api/v1/auth/signup', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'x@example.test', password: PASS, name: 'x' }) }), { ...testEnv, EMAIL: undefined }, ctx)).status === 503);
     ok('foreign keys are consistent', (await db.prepare('PRAGMA foreign_key_check').all()).results.length === 0);
     ok('quick_check is ok', Object.values((await db.prepare('PRAGMA quick_check').first()))[0] === 'ok');
+    }
   } catch (e) {
     ok('suite finished', false, String(e?.stack || e));
   } finally {
