@@ -533,7 +533,7 @@ async function abrirTurma(turmaId){
           <div style="white-space:pre-wrap;line-height:1.65;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;font-size:0.92rem;">${escapeHtml(e.texto)}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
             ${(e.status === 'enviada' || (schoolServerEnabled && e.status==='em_correcao_ia') || teacherCorrection.hasPending(e,session?.user?.id)) ? `<button class="primary" data-ia-entrega="${e.id}">${schoolServerEnabled && (e.status==='em_correcao_ia'||teacherCorrection.hasPending(e,session?.user?.id)) ? 'Verificar correção' : teacherCorrection.hasPending(e,session?.user?.id) ? 'Salvar feedback novamente' : 'Gerar feedback com IA'}</button>` : ''}
-            <button class="ghost" data-toggle-feedback="${e.id}">${schoolServerEnabled&&['enviada','corrigida_ia','corrigida_professora'].includes(e.status) ? 'Corrigir / revisar' : e.feedback ? 'Feedback anzeigen' : 'Nur ansehen'}</button>
+            <button class="ghost" data-toggle-feedback="${e.id}">${schoolServerEnabled&&['enviada','corrigida_ia','corrigida_professora'].includes(e.status) ? 'Corrigir / revisar' : e.feedback ? 'Ver feedback' : 'Ver entrega'}</button>
           </div>
           <p data-correction-status role="status" style="font-size:0.84rem;color:var(--ink-soft);"></p>
           <div id="feedback-entrega-${e.id}" style="display:none;margin-top:12px;"></div>
