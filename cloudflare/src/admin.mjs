@@ -57,7 +57,7 @@ const operations = {
       log(c.db, a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, { request: b.id, kind: r.kind, action: b.action }),
       ...(erase ? [
         'DELETE FROM ai_school_attempts WHERE delivery_id IN ' + works, 'DELETE FROM ai_school_review_versions WHERE delivery_id IN ' + works,
-        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'privacy_requests', 'historico'].map(t => 'DELETE FROM ' + t + ' WHERE user_id=?1'),
+        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'privacy_requests', 'turma_membros', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => 'DELETE FROM ' + t + ' WHERE user_id=?1'),
         'DELETE FROM "user" WHERE id=?1' // the rest cascades
       ].map(q => c.db.prepare(q).bind(r.user_id)) : [])
     ]);

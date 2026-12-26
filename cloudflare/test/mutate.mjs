@@ -34,6 +34,7 @@ const MUTANTS = [
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
   ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites']
 ];
+if (spawnSync(process.execPath, [run]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
 let survived = 0;
 for (const [file, from, to, name] of MUTANTS) {
   const path = src(file), original = readFileSync(path, 'utf8');

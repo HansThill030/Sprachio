@@ -165,6 +165,7 @@ try {
   await M.getByRole('button', { name: 'Criar convite' }).click();
   await M.getByText('Convite enviado por e-mail.').waitFor();
   const G = await device();
+  await G.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   await G.goto(link('convidado@example.test')); await G.waitForSelector('#formWrap', { state: 'visible' });
   await G.fill('#inputNovaSenha', PASS); await G.click('#btnSalvar'); await G.waitForURL('**/login');
   await G.click('#btnChooseLogin'); await G.fill('#inputEmail', 'convidado@example.test'); await G.fill('#inputPassword', PASS); await G.click('#btnSubmit');

@@ -310,6 +310,9 @@ export async function runContract(app, env, origin) {
     guest.id = (await admin(M, 'users', { query: guest.email })).data[0].id;
     await join(guest, klass.codigo);
     await call(guest, 'POST', 'entregas_turma', { ...give, aluno_id: guest.id, aluno_email: guest.email });
+    await call(guest, 'POST', 'historico', { ...hist, user_id: guest.id });
+    await call(guest, 'POST', 'vocabulario', [{ user_id: guest.id, wort: 'Baum', bedeutung: 'árvore', beispiel: null, niveau: 'B1', proxima_revisao: '2026-01-01' }]);
+    await call(guest, 'POST', 'rascunhos', { ...draft, user_id: guest.id });
     r = await ai(guest, { operation: 'privacy', action: 'delete', confirm: true });
     const ticket = r.data.request_id;
     await ai(T, { operation: 'privacy', action: 'delete', confirm: true });
