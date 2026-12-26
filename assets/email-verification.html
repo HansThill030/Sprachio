@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<script src="js/theme.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificação em duas etapas — Sprachio</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="css/styles.css">
+<style>.factor{max-width:480px;margin:8vh auto;padding:28px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}.factor img{display:block;margin:0 auto 14px}.factor h1{font-size:1.3rem;text-align:center}.factor p{line-height:1.55}.factor label{display:block;margin:16px 0 6px}.factor input{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:1.1rem;letter-spacing:.2em}.factor code{display:block;padding:12px;border:1px solid var(--line);border-radius:8px;word-break:break-all;margin:10px 0}.factor .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}[hidden]{display:none!important}</style>
+</head>
+<body>
+<main class="wrap"><section class="factor">
+<img src="assets/mark.png" alt="Sprachio" width="53" height="60">
+<h1>Verificação em duas etapas</h1>
+<p>Contas de professor e administrador precisam de um código do aplicativo autenticador.</p>
+<div id="enroll" hidden>
+<p>Primeiro acesso: adicione esta chave ao seu aplicativo autenticador. Ela aparece só agora.</p>
+<code id="secret"></code>
+<p><a id="uri" href="#">Abrir no aplicativo autenticador</a></p>
+</div>
+<form id="form" hidden>
+<label for="code">Código de 6 dígitos</label>
+<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+<div class="row"><button class="primary" id="verify" type="submit">Verificar</button></div>
+</form>
+<p id="msg" role="status">Verificando a sessão…</p>
+<div class="row"><button class="ghost" id="logout" type="button">Sair</button></div>
+</section></main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const call = async (name, body) => {
+  const res = await fetch('/api/v1/auth/' + name, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'unavailable');
+  return data;
+};
+async function init() {
+  const s = await call('session');
+  if (!s.user) { location.replace('/login'); return; }
+  if (!['teacher', 'admin'].includes(s.user.role)) { location.replace('/trainer-hub'); return; }
+  if (s.aal === 2) { location.replace('/professor'); return; }
+  if (!s.enrolled) {
+    const e = await call('totp-enroll', {});
+    $('secret').textContent = e.secret;
+    $('uri').href = e.uri;
+    $('enroll').hidden = false;
+  }
+  $('msg').textContent = '';
+  $('form').hidden = false;
+  $('code').focus();
+}
+$('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if ($('verify').disabled) return;
+  $('verify').disabled = true;
+  $('msg').textContent = 'Verificando…';
+  try {
+    await call('totp-verify', { code: $('code').value.trim() });
+    location.replace('/professor');
+  } catch (e) {
+    $('msg').textContent = e.message === 'too_many_attempts' ? 'Muitas tentativas. Aguarde 15 minutos.' : 'Código inválido ou já usado. Aguarde o próximo código e tente de novo.';
+    $('code').value = '';
+    $('code').focus();
+  } finally { $('verify').disabled = false; }
+});
+$('logout').addEventListener('click', async () => {
+  try { await call('logout', { all: false }); location.replace('/login'); }
+  catch { $('msg').textContent = 'Não foi possível sair. Tente novamente.'; }
+});
+init().catch(() => { $('msg').textContent = 'Não foi possível iniciar a verificação. Recarregue a página.'; });
+</script>
+</body>
+</html>

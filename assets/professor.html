@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<script src="js/theme.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Área do professor — Sprachio</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1b4b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"></noscript>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+.teacher-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:26px;align-items:start;margin-top:24px}.teacher-nav{position:sticky;top:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:9px}.teacher-nav-title{padding:10px 12px 12px;font:700 .95rem 'Space Grotesk',sans-serif}.teacher-nav button{width:100%;text-align:left;border:0;background:transparent;color:var(--ink-soft);padding:10px 12px;border-radius:var(--r-sm);font:600 .82rem Inter,sans-serif;cursor:pointer}.teacher-nav button:hover,.teacher-nav button.active{background:var(--surface-soft);color:var(--ink)}.teacher-nav .sep{height:1px;background:var(--line);margin:8px 0}.teacher-content{min-width:0}.teacher-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:20px}.teacher-head h2{margin:0 0 5px}.teacher-head p{margin:0;color:var(--ink-soft);font-size:.86rem}.teacher-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:18px}.teacher-kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px}.teacher-kpi .v{font:700 1.4rem 'Space Grotesk',sans-serif}.teacher-kpi .l{font-size:.7rem;color:var(--ink-faint);margin-top:3px}.teacher-section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:17px;margin-bottom:16px}.teacher-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}.teacher-section-head h3{margin:0;font:700 .98rem 'Space Grotesk',sans-serif}.teacher-section-head span{font-size:.7rem;color:var(--ink-faint)}.class-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:9px}.class-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px;cursor:pointer;transition:.15s}.class-card:hover{background:var(--surface-soft);transform:translateY(-1px)}.class-name{font:700 1rem 'Space Grotesk',sans-serif}.class-code{font:600 .7rem 'Space Grotesk',sans-serif;color:var(--accent);margin-top:4px;letter-spacing:.06em}.class-meta{display:flex;gap:14px;margin-top:12px;font-size:.73rem;color:var(--ink-faint)}.class-open{margin-top:13px;color:var(--accent);font-size:.75rem;font-weight:700}.create-row{display:flex;gap:8px}.create-row input{flex:1;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);color:var(--ink);font:inherit;outline:none}.analytics-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.analytics-card{background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px}.analytics-card .v{font:700 1.15rem 'Space Grotesk',sans-serif}.analytics-card .l{font-size:.66rem;color:var(--ink-faint)}.empty-state{padding:25px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line);border-radius:var(--r-sm)}@media(max-width:800px){.teacher-shell{grid-template-columns:1fr}.teacher-nav{position:static;display:flex;overflow:auto;padding:5px}.teacher-nav-title,.teacher-nav .sep{display:none}.teacher-nav button{width:auto;white-space:nowrap}.teacher-kpis{grid-template-columns:1fr 1fr}.analytics-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.teacher-head{flex-direction:column}.analytics-grid{grid-template-columns:1fr 1fr}.create-row{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap" role="main">
+
+  <div class="masthead">
+    <a class="brand" href="/">
+      <img src="assets/mark.png" alt="Sprachio" width="53" height="60">
+      <span><span class="name">SPRACHIO</span></span>
+    </a>
+    <div class="header-actions">
+      <span id="userEmail" style="font-size:0.8rem;color:var(--ink-faint);"></span>
+      <a class="home-link" href="/trainer-hub">← Início</a>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="hist-loading">Carregando&hellip;</div>
+  </div>
+
+  <div class="disclaimer">Área do professor — acompanhe o progresso das suas turmas e envie atividades.</div>
+</div>
+
+<script src="js/config.js"></script>
+<script type="module">
+import { createClient } from '/js/cf-client.js';
+import { getInitialSession, watchSession, stopProtectedPage, loginUrl, readRole } from '/js/auth-flow.js';
+import { createTeacherCorrection } from '/js/teacher-correction.js';
+import { createServerTeacherCorrection } from '/js/teacher-correction-v2.js';
+import { createSchoolReview, renderSchoolReview } from '/js/school-review.js';
+import { invitationCode, accessV2Enabled, removeMember } from '/js/access-control.js';
+
+const SUPABASE_URL = window.SCHREIBTRAINER_CONFIG?.SUPABASE_URL || "";
+const SUPABASE_KEY = window.SCHREIBTRAINER_CONFIG?.SUPABASE_ANON_KEY || "";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let session;
+let clearTeacherCorrection=()=>{};
+try { session=await getInitialSession(supabase); }
+catch(e) { stopProtectedPage('Não foi possível verificar a sessão.'); }
+if (!session) stopProtectedPage('Sessão encerrada.',loginUrl());
+watchSession(supabase,session,next=>{session=next;},()=>{
+  session=null;
+  clearTeacherCorrection();
+  document.body.hidden=true;
+  location.replace(loginUrl());
+});
+
+const $ = id => document.getElementById(id);
+function escapeHtml(str){ const d=document.createElement('div'); d.textContent = str || ''; return d.innerHTML; }
+const NIVEAU_LABELS = { A2:'IVA 2', B1:'DSD I', C1:'DSD II' };
+function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
+
+const userEl = $('userEmail');
+if (userEl && session) userEl.textContent = session.user.email;
+
+function sbFetch(path, options={}){
+  if (!session?.access_token) return Promise.reject(new Error('Sessão encerrada.'));
+  const headers=Object.assign({
+    'apikey': SUPABASE_KEY,
+    'Authorization': 'Bearer ' + session.access_token,
+    'Content-Type':'application/json'
+  }, options.headers||{});
+  return fetch(`${SUPABASE_URL}/api/v1/${path}`, Object.assign({}, options, { headers }));
+}
+
+function niveauParaNum(n){
+  const m={'A2':1,'A2+':1.5,'B1-':1.8,'B1':2,'B1+':2.5,'B2-':2.8,'B2':3,'B2+':3.5,'C1-':3.8,'C1':4,'C1+':4.5};
+  return m[n]||0;
+}
+
+function gerarCodigo(){ return invitationCode(); }
+
+let ehProfessor = false;
+let confirmedRole = null;
+let turmas = [];
+let turmaAtual = null;
+const schoolServerEnabled=accessV2Enabled(window.SCHREIBTRAINER_CONFIG);
+const invokeSchool=async(body,owner)=>{
+    if(session?.user?.id!==owner)throw Error('session changed');
+    const response=await fetch(`${SUPABASE_URL}/api/v1/ai`,{
+      method:'POST',signal:AbortSignal.timeout(115000),
+      headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+session.access_token},
+      body:JSON.stringify(body)
+    });
+    const data=await response.json();
+    if(data?.error==='privacy_permission_required'&&!data.state)return {state:'permission'};
+    if(!data || typeof data.state!=='string')throw Error('operation not confirmed');
+    return data;
+  };
+const schoolReview=createSchoolReview({invoke:invokeSchool,currentOwner:()=>session?.user?.id});
+const teacherCorrection = schoolServerEnabled ? createServerTeacherCorrection({
+  currentOwner:()=>session?.user?.id,request:sbFetch,invoke:invokeSchool
+}) : createTeacherCorrection({
+  currentOwner:()=>session?.user?.id,
+  request:sbFetch,
+  authorize:async(owner,id)=>{
+    if (!ehProfessor || session?.user?.id!==owner || !turmas.some(t=>t.id===id && t.professor_id===owner)) return false;
+    const role=await readRole(supabase,session);
+    return session?.user?.id===owner && ['teacher','admin'].includes(role);
+  },
+  generate:async(prompt,owner)=>{
+    if (session?.user?.id!==owner) throw Error('session changed');
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),90000);
+    try {
+      const response=await fetch(`${SUPABASE_URL}/api/v1/practice`,{
+        method:'POST',signal:controller.signal,
+        headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+session.access_token},
+        body:JSON.stringify({prompt,max_tokens:5000})
+      });
+      if (!response.ok) throw Error('AI unavailable');
+      const data=await response.json();
+      if (data.error || typeof data.text!=='string') throw Error('AI unavailable');
+      return data.text;
+    } finally {clearTimeout(timeout);}
+  }
+});
+
+clearTeacherCorrection=()=>teacherCorrection.clear();
+
+// A etapa de OTP do login não é uma garantia de AAL2. A autorização
+// efetiva pertence às RLS/funções; não inventar um marcador de verificação local.
+async function init(){
+  let role;
+  const owner=session?.user?.id;
+  try { role=await readRole(supabase,session); }
+  catch(e) {
+    if (session?.user?.id === owner) $('app').innerHTML='<div class="no-access" role="alert">Não foi possível confirmar seu perfil. <button id="retryProfile" class="ghost">Tentar novamente</button></div>';
+    $('retryProfile')?.addEventListener('click',init);
+    return;
+  }
+  if (!owner || session?.user?.id!==owner) return;
+  confirmedRole=role;
+  ehProfessor=['teacher','admin'].includes(role);
+  if (!ehProfessor) {
+    $('app').innerHTML='<div class="no-access">Esta página é exclusiva para professores. <a href="/trainer-hub">Voltar ao início</a></div>';
+    return;
+  }
+  try {
+    await carregarTurmas();
+    if(session?.user?.id===owner) renderHome();
+  } catch(e) {
+    if(session?.user?.id===owner){
+      $('app').innerHTML='<div class="no-access" role="alert">Não foi possível carregar as turmas. <button id="retryClasses" class="ghost">Tentar novamente</button></div>';
+      $('retryClasses')?.addEventListener('click',init);
+    }
+  }
+}
+
+async function carregarTurmas(){
+  const res = await sbFetch(`turmas?professor_id=eq.${session.user.id}&select=*&order=created_at.desc`);
+  if (!res.ok) throw new Error('Turmas indisponíveis.');
+  turmas = await res.json();
+  if (!Array.isArray(turmas)) throw new Error('Resposta inválida.');
+  // Conta membros por turma
+  for (const t of turmas) {
+    try {
+      const r = await sbFetch(`turma_membros?turma_id=eq.${t.id}&select=user_id`);
+      const membros = await r.json();
+      t._count = Array.isArray(membros) ? membros.length : 0;
+      try {
+        const a = await sbFetch(`aufgabas_turma?turma_id=eq.${t.id}&select=id`);
+        const tarefas = await a.json();
+        t._aufgaben = Array.isArray(tarefas) ? tarefas.length : 0;
+        const e = await sbFetch(`entregas_turma?turma_id=eq.${t.id}&select=id`);
+        const entregas = await e.json();
+        t._entregas = Array.isArray(entregas) ? entregas.length : 0;
+      } catch(e) { t._aufgaben = 0; }
+    } catch(e) { t._count = 0; }
+  }
+}
+
+
+async function carregarAnalyticaProfessor(){
+  const grid=$('teacherAnalyticsGrid'), focus=$('teacherAnalyticsFocus');
+  if(!grid||!focus) return;
+  try {
+    if(!turmas.length){grid.textContent='Nenhuma turma disponível.';return;}
+    const ids=turmas.map(t=>t.id).join(',');
+    const res=await sbFetch('entregas_turma?turma_id=in.('+ids+')&select=aluno_id,status,enviado_em');
+    if(!res.ok)throw Error('analytics unavailable');
+    const rows=await res.json();if(!Array.isArray(rows))throw Error('invalid analytics');
+    if(!grid.isConnected)return;
+    const active30=new Set(rows.filter(x=>Date.now()-new Date(x.enviado_em).getTime()<=30*86400000).map(x=>x.aluno_id)).size;
+    grid.innerHTML=[[rows.length,'Entregas'],[active30,'Alunos ativos nos últimos 30 dias'],[rows.filter(x=>x.status==='corrigida_professora').length,'Correções docentes'],[rows.filter(x=>x.status==='corrigida_ia').length,'Feedback preliminar por IA']].map(x=>'<div class="teacher-analytics-card"><div class="v">'+escapeHtml(String(x[0]))+'</div><div class="l">'+escapeHtml(x[1])+'</div></div>').join('');
+    focus.textContent='Somente atividades das suas turmas. Práticas pessoais não são compartilhadas neste painel.';
+  }catch{if(grid.isConnected)grid.textContent='Não foi possível carregar a análise.';}
+}
+
+function renderHome(){
+  turmaAtual=null;
+  $('app').innerHTML='<div class="teacher-shell"><aside class="teacher-nav"><div class="teacher-nav-title">Área do professor</div><button class="active" data-nav="overview">Visão geral</button><button data-nav="classes">Minhas turmas</button><button data-nav="analytics">Análise</button><div class="sep"></div><button id="navCreate">+ Criar turma</button></aside><main class="teacher-content"><div class="teacher-head"><div><h2 class="screen-title">Visão geral</h2><p>Gerencie suas turmas e acompanhe o aprendizado dos alunos.</p></div><button class="primary" id="btnPrimaryAction">Criar atividade</button></div><div class="teacher-kpis"><div class="teacher-kpi"><div class="v">'+turmas.length+'</div><div class="l">Turmas</div></div><div class="teacher-kpi"><div class="v">'+turmas.reduce((n,t)=>n+(t._count||0),0)+'</div><div class="l">Alunos</div></div><div class="teacher-kpi"><div class="v">'+turmas.reduce((n,t)=>n+(t._aufgaben||0),0)+'</div><div class="l">Atividades</div></div><div class="teacher-kpi"><div class="v">'+turmas.reduce((n,t)=>n+(t._entregas||0),0)+'</div><div class="l">Entregas</div></div></div><section class="teacher-section" id="analyticsSection"><div class="teacher-section-head"><h3>Análise rápida</h3><span>Suas turmas</span></div><div class="analytics-grid" id="teacherAnalyticsGrid"><div style="color:var(--ink-faint);font-size:.8rem">Calculando…</div></div><div id="teacherAnalyticsFocus" style="margin-top:11px;font-size:.8rem;color:var(--ink-soft)"></div></section><section class="teacher-section" id="classesSection"><div class="teacher-section-head"><h3>Minhas turmas</h3><span>'+turmas.length+' turma(s)</span></div><div class="class-grid" id="turmaGrid"></div></section><section class="teacher-section" id="createSection" style="display:none"><div class="teacher-section-head"><h3>Criar nova turma</h3><span>Os alunos entrarão usando o código gerado.</span></div><div class="create-row"><input id="inputNomeTurma" placeholder="Nome da turma (ex.: 9A Alemão)"><button class="primary" id="btnCriarTurma">Criar turma</button></div></section></main></div>';
+  if(confirmedRole==='admin'&&accessV2Enabled(window.SCHREIBTRAINER_CONFIG)){const link=document.createElement('a');link.href='/admin-access';link.textContent='Gerenciar papéis';link.className='ghost';document.querySelector('.teacher-nav')?.append(link);}
+  const grid=$('turmaGrid');
+  grid.innerHTML=turmas.length?turmas.map(t=>'<div class="class-card" data-id="'+t.id+'"><div class="class-name">'+escapeHtml(t.nome)+'</div><div class="class-code">Código '+escapeHtml(t.codigo)+'</div><div class="class-meta"><span>'+(t._count||0)+' alunos</span><span>'+(t._aufgaben||0)+' atividades</span></div><div class="class-open">Abrir turma →</div></div>').join(''):'<div class="empty-state">Nenhuma turma criada ainda.</div>';
+  grid.querySelectorAll('.class-card').forEach(c=>c.addEventListener('click',()=>abrirTurma(c.dataset.id)));
+  carregarAnalyticaProfessor();
+  document.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(b.dataset.nav==='classes')$('classesSection').scrollIntoView({behavior:'smooth'});if(b.dataset.nav==='analytics')$('analyticsSection').scrollIntoView({behavior:'smooth'});}));
+  $('navCreate').addEventListener('click',()=>{const el=$('createSection');el.style.display=el.style.display==='none'?'block':'none';if(el.style.display==='block')el.scrollIntoView({behavior:'smooth'});});
+  $('btnPrimaryAction').addEventListener('click',()=>turmas.length?abrirTurma(turmas[0].id):$('navCreate').click());
+  $('btnCriarTurma').addEventListener('click',criarTurma);
+  $('inputNomeTurma').addEventListener('keydown',e=>{if(e.key==='Enter')criarTurma();});
+}
+const pendingCreates = new Map();
+const createsInFlight = new Set();
+
+async function fetchCreate(path, options = {}){
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),15000);
+  try { return await sbFetch(path,{...options,signal:controller.signal}); }
+  finally { clearTimeout(timeout); }
+}
+
+async function createKey(table, scope, fields){
+  // Chave por usuário, ação e conteúdo; sem persistir o enunciado em claro.
+  const bytes = new TextEncoder().encode(JSON.stringify(fields));
+  const digest = await crypto.subtle.digest('SHA-256',bytes);
+  const hash = Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('');
+  return 'sprachio:create:' + session.user.id + ':' + table + ':' + scope + ':' + hash;
+}
+async function createConfirmed(table, scope, fields, extra = ()=>({})){
+  const key = await createKey(table,scope,fields);
+  let op = pendingCreates.get(key);
+  if (!op) {
+    try { op = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch(e) { /* fallback em memória */ }
+    if (!op || typeof op.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(op.id) || (table==='turmas' && !/^[A-Z0-9]{6}$/.test(op.codigo||''))) {
+      op = { id: crypto.randomUUID(), ...extra() };
+      try { sessionStorage.setItem(key,JSON.stringify(op)); } catch(e) { /* fallback em memória */ }
+    }
+    pendingCreates.set(key,op);
+  }
+  const payload = {...fields,id:op.id,...(table==='turmas'?{codigo:op.codigo}:{})};
+  const matches = row => row && Object.entries(payload).every(([k,v])=>row[k]===v);
+  const consultar = async () => {
+    const res = await fetchCreate(table+'?id=eq.'+encodeURIComponent(op.id)+'&select=*');
+    if (!res.ok) throw new Error('Não foi possível verificar o registro.');
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length > 1) throw new Error('Resposta de verificação inválida.');
+    return rows[0] || null;
+  };
+  let row = await consultar();
+  if (row && !matches(row)) throw new Error('O registro encontrado não corresponde a esta operação.');
+  if (!row) {
+    // Mesma PK por tentativa; nunca criar um segundo ID para um retry idêntico.
+    try {
+      const res = await fetchCreate(table, {
+        method:'POST', headers:{Prefer:'return=representation'}, body:JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length === 1 && matches(rows[0])) row=rows[0];
+      }
+    } catch(e) { /* timeout ambíguo: consultar pelo mesmo ID */ }
+    if (!row) row=await consultar();
+  }
+  if (!matches(row)) throw new Error('Registro não confirmado. Seus dados foram mantidos. Repita a verificação com os mesmos dados.');
+  pendingCreates.delete(key);
+  try { sessionStorage.removeItem(key); } catch(e) { /* não afeta confirmação */ }
+  return row;
+}
+
+async function criarTurma(){
+  const input = $('inputNomeTurma'), btn = $('btnCriarTurma');
+  const nome = input.value.trim();
+  const lock='turma:' + session.user.id;
+  if (!nome || createsInFlight.has(lock)) return;
+  createsInFlight.add(lock);
+  btn.disabled=true; input.readOnly=true;
+  let confirmado=false;
+  try {
+    await createConfirmed('turmas','nova',{professor_id:session.user.id,nome},()=>({codigo:gerarCodigo()}));
+    confirmado=true;
+    if ($('inputNomeTurma') !== input) return;
+    input.value='';
+    await carregarTurmas();
+    if ($('inputNomeTurma') === input) renderHome();
+  } catch(e) {
+    alert(confirmado ? 'Turma criada. Não foi possível atualizar a lista; recarregue a página.' :
+      'Criação não confirmada. O nome foi mantido. Repita a verificação com os mesmos dados.');
+  } finally {
+    createsInFlight.delete(lock);
+    btn.disabled=false; input.readOnly=false;
+  }
+}
+
+async function abrirTurma(turmaId){
+  turmaAtual = turmas.find(t => t.id === turmaId);
+  if (!turmaAtual) return;
+
+  $('app').innerHTML = `<div class="hist-loading">Carregando&hellip;</div>`;
+
+  // Membros
+  const resM = await sbFetch(`turma_membros?turma_id=eq.${turmaId}&select=user_id,joined_at`);
+  const membros = await resM.json();
+
+  // Nomes dos alunos (vem do perfil público mínimo, não do auth.users)
+  let perfis = [];
+  if (membros.length) {
+    const ids = membros.map(m => `\"${m.user_id}\"`).join(',');
+    const resP = await sbFetch(`perfis?user_id=in.(${ids})&select=user_id,nome`);
+    perfis = await resP.json();
+    if (!Array.isArray(perfis)) perfis = [];
+  }
+
+  // Atividades da turma
+  const resA = await sbFetch(`aufgabas_turma?turma_id=eq.${turmaId}&select=*&order=created_at.desc`);
+  const aufgabenTurma = await resA.json();
+
+  const resE = await sbFetch(`entregas_turma?turma_id=eq.${turmaId}&select=*&order=enviado_em.desc`);
+  const entregasTurma = resE.ok ? await resE.json() : null;
+
+  const alunosStats = membros.map(m => {
+    const perfil = perfis.find(p => p.user_id === m.user_id);
+    const entregasAluno = Array.isArray(entregasTurma) ? entregasTurma.filter(e => e.aluno_id === m.user_id) : [];
+    const entregues = new Set(entregasAluno.map(e => e.tarefa_id).filter(Boolean)).size;
+    const pendentes = Math.max(aufgabenTurma.length - entregues, 0);
+    const ultimaEntrega = entregasAluno[0]?.enviado_em ? new Date(entregasAluno[0].enviado_em) : null;
+    const ultimaData = ultimaEntrega;
+    return { user_id: m.user_id, nome: perfil?.nome || 'alunos', count: entregasAluno.length, entregues, pendentes, totalAufgaben: aufgabenTurma.length, ultima: ultimaData ? ultimaData.toLocaleDateString('de-DE') : '—' };
+  });
+
+  $('app').innerHTML = `
+    <button class="ghost" id="btnVoltar" style="margin-bottom:18px;">← Todas as turmas</button>
+    <h2 class="screen-title" style="margin-bottom:14px;">${escapeHtml(turmaAtual.nome)}</h2>
+
+    <div class="codigo-box" id="codigoBox">${escapeHtml(turmaAtual.codigo)}<small>Beitrittscode — antippen zum Kopieren</small></div>
+
+    <div class="section-label">Alunos (${alunosStats.length})</div>
+    <div id="alunosList" style="margin-bottom:32px;"></div>
+
+    <div class="section-label">Atividade para a turma</div>
+    <div class="niveau-row" id="niveauRowTurma"></div>
+    <textarea class="big" id="aufgabeTurmaInput" placeholder="z.B. 'Schreibe einen Beitrag zum Thema Freundschaft…'" style="width:100%;min-height:100px;border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;font-family:inherit;font-size:0.94rem;margin:10px 0;"></textarea>
+    <button class="primary" id="btnPostarAtividade">Enviar atividade</button>
+
+    <div class="section-label" style="margin-top:28px;">Atividades enviadas</div>
+    <div id="aufgabenList"></div>
+
+    <div class="section-label" style="margin-top:28px;">entregas dos alunos</div>
+    <div id="entregasList"></div>
+  `;
+
+  $('btnVoltar').addEventListener('click', renderHome);
+  $('codigoBox').addEventListener('click', () => {
+    navigator.clipboard?.writeText(turmaAtual.codigo);
+    $('codigoBox').style.opacity = '0.6';
+    setTimeout(() => $('codigoBox').style.opacity = '1', 200);
+  });
+
+  const alunosEl = $('alunosList');
+  if (!alunosStats.length) {
+    alunosEl.innerHTML = `<div class="ms-empty">Ainda não há alunos. Compartilhe o código acima para que eles possam entrar.</div>`;
+  } else {
+    alunosEl.innerHTML = alunosStats.map(a => `
+      <div>
+        <div class="aluno-row">
+          <div>
+            <div class="email">${escapeHtml(a.nome)}</div>
+            <div class="stats">Aufgaben: ${a.entregues}/${a.totalAufgaben} entregues${a.pendentes ? ` · ${a.pendentes} pendentes` : ''} · última: ${a.ultima}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn-sair" data-verlauf="${a.user_id}" style="font-family:inherit;font-size:0.74rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;">Entregas da turma</button>
+            <button class="btn-sair" data-remover="${a.user_id}" style="font-family:inherit;font-size:0.74rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;">Remover</button>
+          </div>
+        </div>
+        <div id="verlauf-${a.user_id}" style="display:none;margin:-4px 0 10px 4px;"></div>
+      </div>`).join('');
+
+    alunosEl.querySelectorAll('[data-verlauf]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.dataset.verlauf;
+        const wrap = $('verlauf-' + uid);
+        const abrindo = wrap.style.display === 'none';
+        wrap.style.display = abrindo ? 'block' : 'none';
+        if (abrindo && !wrap.dataset.loaded) {
+          let entregasAluno = Array.isArray(entregasTurma) ? entregasTurma.filter(e => e.aluno_id === uid) : [];
+          // Recarrega as entregas diretamente do banco ao abrir o Histórico.
+          // Assim, uma entrega feita depois do carregamento da turma aparece imediatamente.
+          try {
+            const resAlunoEntregas = await sbFetch(
+              `entregas_turma?turma_id=eq.${encodeURIComponent(turmaId)}&aluno_id=eq.${encodeURIComponent(uid)}&select=*&order=enviado_em.desc`
+            );
+            if (resAlunoEntregas.ok) {
+              const dadosAlunoEntregas = await resAlunoEntregas.json();
+              if (Array.isArray(dadosAlunoEntregas)) entregasAluno = dadosAlunoEntregas;
+            } else {
+              console.error('Erro beim Erro ao carregar as entregas dos alunos:', resAlunoEntregas.status, await resAlunoEntregas.text());
+            }
+          } catch (err) {
+            console.error('Erro beim Erro ao carregar as entregas dos alunos:', err);
+          }
+
+          const aufgabenMap = new Map((Array.isArray(aufgabenTurma) ? aufgabenTurma : []).map(a => [a.id, a]));
+          wrap.dataset.loaded = '1';
+          const entregasHtml = entregasAluno.map(e => {
+            const aufgabe = aufgabenMap.get(e.tarefa_id);
+            const statusLabel = { enviada:'Entregue · aguardando correção', em_correcao_ia:'Correção por IA em andamento', corrigida_ia:'Feedback preliminar por IA', corrigida_professora:'Corrigida pelo professor', recusada:'Não corrigida' }[e.status] || e.status;
+            return `<div class="hist-card" style="margin-bottom:8px;">
+              <div class="hist-top"><span class="hist-thema">${escapeHtml(aufgabe?.aufgabenstellung || 'Atividade')}</span><span class="hist-badge">${escapeHtml(statusLabel)}</span></div>
+              <div class="hist-meta">${aufgabe?.niveau ? niveauLabel(aufgabe.niveau) + ' · ' : ''}${e.enviado_em ? new Date(e.enviado_em).toLocaleDateString('de-DE') : ''}</div>
+              <div class="quelltext" style="margin-top:8px;white-space:pre-wrap;">${escapeHtml(e.texto || '')}</div>
+            </div>`;
+          }).join('');
+          wrap.innerHTML = `<div style="font-size:0.76rem;font-weight:700;color:var(--ink-faint);margin:8px 0;">Entregas da turma</div>${entregasHtml || '<div class="ms-empty">Nenhuma entrega nesta turma.</div>'}`;
+        }
+      });
+    });
+
+    alunosEl.querySelectorAll('[data-remover]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Deseja realmente remover este aluno da turma?')) return;
+        const owner=session?.user?.id;
+        if(!owner||turmaAtual?.id!==turmaId)return;
+        btn.disabled=true;
+        try{
+          if(accessV2Enabled(window.SCHREIBTRAINER_CONFIG)){
+            const result=await removeMember(sbFetch,turmaId,btn.dataset.remover,owner,()=>session?.user?.id);
+            if(result!=='removed')throw Error('not confirmed');
+          }else{
+            const r=await sbFetch(`turma_membros?turma_id=eq.${encodeURIComponent(turmaId)}&user_id=eq.${encodeURIComponent(btn.dataset.remover)}`,{method:'DELETE',headers:{Prefer:'return=representation'}});
+            const rows=r.ok?await r.json():null;
+            if(!Array.isArray(rows)||rows.length!==1||rows[0].turma_id!==turmaId||rows[0].user_id!==btn.dataset.remover)throw Error('not confirmed');
+          }
+          if(session?.user?.id===owner&&turmaAtual?.id===turmaId)abrirTurma(turmaId);
+        }catch{if(session?.user?.id===owner&&turmaAtual?.id===turmaId){alert('Remoção não confirmada. Confira a turma e, se necessário, a autenticação reforçada.');btn.disabled=false;}}
+      });
+    });
+  }
+
+  const NIVEAUS = ['A2','B1','C1'];
+  let niveauSelecionado = 'B1';
+  const row = $('niveauRowTurma');
+  row.innerHTML = NIVEAUS.map(n => `<button class="niveau-btn${n==='B1'?' active':''}" data-n="${n}">${niveauLabel(n)}</button>`).join('');
+  row.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      niveauSelecionado = btn.dataset.n;
+      row.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  $('btnPostarAtividade').addEventListener('click', async () => {
+    const input=$('aufgabeTurmaInput'), btn=$('btnPostarAtividade');
+    const texto=input.value.trim(), nivel=niveauSelecionado;
+    const lock='atividade:' + session.user.id + ':' + turmaId;
+    if (!texto || createsInFlight.has(lock)) return;
+    createsInFlight.add(lock);
+    btn.disabled=true; input.readOnly=true;
+    const botoes=Array.from(row.querySelectorAll('button'));
+    botoes.forEach(b=>b.disabled=true);
+    let confirmado=false;
+    try {
+      await createConfirmed('aufgabas_turma',turmaId,{turma_id:turmaId,niveau:nivel,aufgabenstellung:texto});
+      confirmado=true;
+      if ($('aufgabeTurmaInput') !== input || turmaAtual?.id !== turmaId) return;
+      input.value='';
+      await abrirTurma(turmaId);
+    } catch(e) {
+      alert(confirmado ? 'Atividade publicada. Não foi possível atualizar a lista; recarregue a página.' :
+        'Publicação não confirmada. O enunciado foi mantido. Repita a verificação com os mesmos dados.');
+    } finally {
+      createsInFlight.delete(lock);
+      btn.disabled=false; input.readOnly=false;
+      botoes.forEach(b=>b.disabled=false);
+    }
+  });
+
+  const aufgabenEl = $('aufgabenList');
+  if (!Array.isArray(aufgabenTurma) || !aufgabenTurma.length) {
+    aufgabenEl.innerHTML = `<div class="ms-empty">Ainda não há atividades enviadas.</div>`;
+  } else {
+    aufgabenEl.innerHTML = aufgabenTurma.map(a => `
+      <div class="aufgaben-list-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div>
+          <div class="meta">${niveauLabel(a.niveau)} · ${new Date(a.created_at).toLocaleDateString('de-DE')}</div>
+          ${escapeHtml(a.aufgabenstellung)}
+        </div>
+        <button data-del-aufgabe="${a.id}" style="flex-shrink:0;font-family:inherit;font-size:0.72rem;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--ink-faint);cursor:pointer;">Excluir</button>
+      </div>`).join('');
+
+    aufgabenEl.querySelectorAll('[data-del-aufgabe]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Deseja realmente excluir esta atividade?')) return;
+        const r=await sbFetch('aufgabas_turma?id=eq.'+encodeURIComponent(btn.dataset.delAufgabe),{method:'DELETE'});if(!r.ok){alert('Atividade não excluída. Atividades com entregas são mantidas.');return;}
+        abrirTurma(turmaId);
+      });
+    });
+  }
+
+  const nomePorId = new Map(perfis.map(p => [p.user_id, p.nome || 'alunos']));
+
+  const entregasEl = $('entregasList');
+  if (!Array.isArray(entregasTurma)) {
+    entregasEl.innerHTML = '<div class="ms-empty" role="alert">Não foi possível carregar as entregas. Reabra a turma para tentar novamente.</div>';
+  } else if (!entregasTurma.length) {
+    entregasEl.innerHTML = '<div class="ms-empty">Ainda não há entregas dos alunos.</div>';
+  } else {
+    entregasEl.innerHTML = entregasTurma.map(e => {
+      const aufgabe = Array.isArray(aufgabenTurma) ? aufgabenTurma.find(a => a.id === e.tarefa_id) : null;
+      const statusLabel = {
+        enviada: 'Aguardando correção',
+        em_correcao_ia: 'Correção por IA em andamento',
+        corrigida_ia: 'Feedback preliminar por IA',
+        corrigida_professora: 'Corrigida pelo professor',
+        recusada: 'Não corrigida'
+      }[e.status] || e.status;
+      const feedback = e.feedback || {};
+      return `
+        <div class="aufgaben-list-item" data-entrega-card="${e.id}">
+          <div class="meta">${escapeHtml(nomePorId.get(e.aluno_id) || e.aluno_email || 'alunos')} · ${e.enviado_em ? new Date(e.enviado_em).toLocaleString('de-DE') : ''} · <span data-correction-state>${escapeHtml(statusLabel)}</span></div>
+          <div style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:8px;">Atividade: ${escapeHtml(aufgabe?.aufgabenstellung || e.tarefa_id)}</div>
+          <div style="white-space:pre-wrap;line-height:1.65;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;font-size:0.92rem;">${escapeHtml(e.texto)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            ${(e.status === 'enviada' || (schoolServerEnabled && e.status==='em_correcao_ia') || teacherCorrection.hasPending(e,session?.user?.id)) ? `<button class="primary" data-ia-entrega="${e.id}">${schoolServerEnabled && (e.status==='em_correcao_ia'||teacherCorrection.hasPending(e,session?.user?.id)) ? 'Verificar correção' : teacherCorrection.hasPending(e,session?.user?.id) ? 'Salvar feedback novamente' : 'Gerar feedback com IA'}</button>` : ''}
+            <button class="ghost" data-toggle-feedback="${e.id}">${schoolServerEnabled&&['enviada','corrigida_ia','corrigida_professora'].includes(e.status) ? 'Corrigir / revisar' : e.feedback ? 'Feedback anzeigen' : 'Nur ansehen'}</button>
+          </div>
+          <p data-correction-status role="status" style="font-size:0.84rem;color:var(--ink-soft);"></p>
+          <div id="feedback-entrega-${e.id}" style="display:none;margin-top:12px;"></div>
+        </div>`;
+    }).join('');
+
+    entregasEl.querySelectorAll('[data-toggle-feedback]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.toggleFeedback;
+        const entrega = entregasTurma.find(e => e.id === id);
+        const wrap = document.getElementById('feedback-entrega-' + id);
+        if (!wrap) return;
+        wrap.style.display = wrap.style.display === 'none' ? 'block' : 'none';
+        if (wrap.style.display === 'block') {
+          if(schoolServerEnabled&&['enviada','corrigida_ia','corrigida_professora'].includes(entrega?.status)){
+            const owner=session?.user?.id;
+            const visible=()=>session?.user?.id===owner&&turmaAtual?.id===turmaId&&wrap.isConnected&&wrap.style.display==='block';
+            renderSchoolReview({root:wrap,row:entrega,owner,controller:schoolReview,visible,onReview:()=>{
+              const card=btn.closest('[data-entrega-card]');
+              const ia=card.querySelector('[data-ia-entrega]');if(ia)ia.hidden=true;
+              if(entrega.status!=='corrigida_professora')card.querySelector('[data-correction-state]').textContent='Revisão manual privada';
+            },onPublished:()=>{
+              entrega.status='corrigida_professora';
+              btn.closest('[data-entrega-card]').querySelector('[data-correction-state]').textContent='Corrigida pelo professor · publicado';
+              btn.textContent='Ver revisão publicada';
+            }});
+            return;
+          }
+          if (!entrega?.feedback) {
+            wrap.innerHTML = '<div style="font-size:0.84rem;color:var(--ink-soft);">Ainda não há correção por IA. A decisão é sua.</div>';
+          } else {
+            const fb = entrega.feedback;
+            wrap.innerHTML = `
+              <div class="hist-card">
+                <p>${entrega.status==='corrigida_ia' ? 'Feedback gerado por IA · preliminar, sem revisão docente confirmada.' : 'Feedback registrado.'}</p>
+                <strong>${escapeHtml(fb.niveau_einschaetzung || fb.status || 'Correção')}</strong>
+                <p>${escapeHtml(fb.erfuellung || '')}</p>
+                <p>${escapeHtml(fb.aufbau || '')}</p>
+                <p>${escapeHtml(fb.sprache || '')}</p>
+                <div class="tip-box">→ ${escapeHtml(fb.tipp || '')}</div>
+                ${Array.isArray(fb.korrekturen) ? fb.korrekturen.slice(0,6).map(k=>`<p><strong>${escapeHtml(k?.original || '')}</strong> → ${escapeHtml(k?.korrektur || '')} — ${escapeHtml(k?.erklaerung || '')}</p>`).join('') : ''}
+              </div>`;
+          }
+        }
+      });
+    });
+
+    entregasEl.querySelectorAll('[data-ia-entrega]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const owner=session?.user?.id;
+        const entrega=entregasTurma.find(e=>e.id===btn.dataset.iaEntrega);
+        if (!owner || !entrega || turmaAtual?.id!==turmaId || teacherCorrection.isRunning(entrega,owner)) return;
+        const task=Array.isArray(aufgabenTurma) ? aufgabenTurma.find(a=>a.id===entrega.tarefa_id) : null;
+        const retry=teacherCorrection.hasPending(entrega,owner)||(schoolServerEnabled&&entrega.status==='em_correcao_ia');
+        if(schoolServerEnabled&&teacherCorrection.recoveryRequired(entrega,owner)&&!confirm('Recuperar a tentativa expirada? Nenhuma nova correção será gerada agora.'))return;
+        if (!retry && !confirm('Gerar feedback preliminar por IA para esta entrega? A avaliação pedagógica continua sendo responsabilidade do professor.')) return;
+        const card=btn.closest('[data-entrega-card]');
+        const status=card.querySelector('[data-correction-status]');
+        const visible=()=>session?.user?.id===owner && turmaAtual?.id===turmaId && card.isConnected;
+        btn.disabled=true;
+        status.textContent=retry ? 'Confirmando gravação…' : 'Gerando feedback…';
+        let outcome;
+        try {outcome=await teacherCorrection.run(entrega,task,owner);}
+        catch {outcome='blocked';}
+        if (!visible()) return;
+        if (outcome?.state==='saved') {
+          Object.assign(entrega,outcome.row);
+          card.querySelector('[data-correction-state]').textContent=entrega.status==='corrigida_professora'?'Corrigida pelo professor · publicado':'Feedback preliminar por IA';
+          const toggle=card.querySelector('[data-toggle-feedback]');
+          toggle.textContent=schoolServerEnabled?'Revisar feedback':'Ver feedback';
+          const wrap=card.querySelector('[id^="feedback-entrega-"]');
+          wrap.style.display='none';
+          status.textContent=schoolServerEnabled?'Rascunho registrado. Revise e publique para liberar ao aluno.':'Feedback gravado. Ainda não é uma avaliação docente.';
+          btn.hidden=true;
+          return;
+        }
+        if (outcome==='manual') {
+          status.textContent='Já existe revisão manual. Abra Corrigir / revisar para continuar.';btn.hidden=true;
+        } else if (outcome==='permission') {
+          status.textContent='IA não autorizada para esta entrega. Abra Corrigir / revisar para realizar avaliação manual, sem IA.';
+          btn.disabled=false;
+        } else if (outcome==='recovery') {
+          status.textContent='A tentativa expirou. Confirme a recuperação antes de iniciar uma nova correção.';
+          btn.textContent='Recuperar tentativa expirada';btn.disabled=false;
+        } else if (outcome==='pending') {
+          status.textContent=schoolServerEnabled?'Resultado ainda não confirmado. Verifique a tentativa sem gerar outra correção.':'A gravação ainda não foi confirmada. Salve novamente sem gerar outro feedback. Não feche a página até confirmar.';
+          btn.textContent=schoolServerEnabled?'Verificar correção':'Salvar feedback novamente';
+          btn.disabled=false;
+        } else if (outcome==='retryable') {
+          if(schoolServerEnabled){entrega.status='enviada';card.querySelector('[data-correction-state]').textContent='Aguardando correção';}
+          status.textContent=schoolServerEnabled?'A entrega está disponível. Confirme para iniciar uma nova correção.':'A IA não retornou feedback válido. A entrega voltou ao estado anterior; você pode tentar novamente.';
+          btn.textContent='Gerar feedback com IA';
+          btn.disabled=false;
+        } else {
+          status.textContent='Operação não confirmada ou indisponível. Reabra a turma e confira o estado antes de qualquer nova tentativa.';
+          btn.disabled=true;
+        }
+      });
+    });
+  }
+}
+
+init();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
