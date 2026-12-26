@@ -122,11 +122,12 @@ async function open(env, sealed) {
 }
 
 /* ---------- Helpers ---------- */
-async function limit(db, name, max) {
-  const slot = Math.floor(Date.now() / SLOT_MS);
-  const row = await db.prepare('INSERT INTO auth_rate(key,slot,hits) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN slot=excluded.slot THEN hits+1 ELSE 1 END,slot=excluded.slot RETURNING hits')
-    .bind(await sha256(name), slot).first();
-  if (row.hits > max) fail(429, 'too_many_attempts');
+// limit(db, name, max, name, max, ...): all counters in one trip to the database.
+async function limit(db, ...pairs) {
+  const slot = Math.floor(Date.now() / SLOT_MS), names = pairs.filter((_, i) => i % 2 === 0), max = pairs.filter((_, i) => i % 2);
+  const rows = await db.batch(await Promise.all(names.map(async name =>
+    db.prepare('INSERT INTO auth_rate(key,slot,hits) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN slot=excluded.slot THEN hits+1 ELSE 1 END,slot=excluded.slot RETURNING hits').bind(await sha256(name), slot))));
+  if (rows.some((r, i) => r.results[0].hits > max[i])) fail(429, 'too_many_attempts');
 }
 const newToken = () => hex(random(32));
 const cleanEmail = v => {
@@ -227,8 +228,7 @@ const routes = {
     const name = typeof b.name === 'string' ? b.name.trim() : '';
     if (!name || name.length > 80) fail(400, 'invalid_name');
     await requireHuman(c, b.human);
-    await limit(c.db, 'signup-ip:' + network(c.ip), 600);
-    await limit(c.db, 'signup:' + email, 10);
+    await limit(c.db, 'signup-ip:' + network(c.ip), 600, 'signup:' + email, 10);
     const hash = await hashPassword(password);
     // After the answer, so its timing does not tell whether the address has an account.
     c.waitUntil((async () => {
@@ -267,9 +267,8 @@ const routes = {
     if (typeof b.password !== 'string' || !b.password || b.password.length > 128) fail(400, 'invalid_password');
     await requireHuman(c, b.human); // before the counters, so junk requests cannot lock anybody out
     const place = network(c.ip), counters = ['login-ip:' + place, 'login:' + email + '|' + place, 'login:' + email];
-    await limit(c.db, counters[0], 300);
-    await limit(c.db, counters[1], 10);
-    await limit(c.db, counters[2], 100);
+    await limit(c.db, counters[0], 300, counters[1], 10);
+    await limit(c.db, counters[2], 100); // second, so one network alone cannot lock an account everywhere
     const res = await library(c).api.signInEmail({ body: { email, password: b.password }, headers: c.request.headers, asResponse: true });
     if (!res.ok) fail(res.status >= 500 ? 503 : 401, res.status >= 500 ? 'service_unavailable' : 'invalid_credentials');
     const { user } = await res.json();
@@ -300,8 +299,7 @@ const routes = {
     requireMail(c.env);
     const email = cleanEmail(b.email);
     await requireHuman(c, b.human);
-    await limit(c.db, 'forgot-ip:' + network(c.ip), 200);
-    await limit(c.db, 'forgot:' + email, 5);
+    await limit(c.db, 'forgot-ip:' + network(c.ip), 200, 'forgot:' + email, 5);
     c.waitUntil((async () => {
     const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email).first();
     if (row) {

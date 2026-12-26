@@ -21,7 +21,7 @@
   "kv_namespaces": [{ "binding": "CACHE", "id": "6de24bd95b594901a5c6cddcf870e51e" }],
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprach-staging-storage" }],
   "triggers": { "crons": ["17 3 * * *"] }, // removes expired sessions, links and counters
-  "placement": { "mode": "smart" },
+  "placement": { "region": "aws:us-east-1" }, // next to the database (ENAM); change both together
   // Invocation logs and traces would store each visitor's IP address, city and browser. The Worker logs path and status itself.
   "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } }
 }

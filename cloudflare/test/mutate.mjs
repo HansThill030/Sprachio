@@ -53,8 +53,7 @@ for (const [file, from, to, name] of MUTANTS) {
     writeFileSync(path, original.replace(from, () => to));
     const r = spawnSync(process.execPath, [run], { encoding: 'utf8', timeout: 120000 });
     if (r.status === 0) survived++;
-    let first = '';
-    try { first = JSON.parse(r.stdout).failed[0]?.name || ''; } catch { first = 'did not run'; }
+    const first = r.stdout.match(/"failed": \[\s*\{\s*"name": "([^"]+)/)?.[1] || 'crashed: ' + r.stderr.split('\n').find(l => /Error/.test(l));
     console.log((r.status === 0 ? 'SURVIVED ' : 'caught   ') + name + (r.status ? '  <- ' + first : ''));
   } finally { writeFileSync(path, original); }
 }

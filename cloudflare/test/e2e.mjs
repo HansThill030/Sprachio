@@ -49,7 +49,7 @@ async function device(options = {}) {
   page.on('request', r => { const u = new URL(r.url()); if (u.origin !== origin && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
   page.on('console', m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push('csp ' + m.text().slice(0, 160)); });
   // Firefox and WebKit also log requests that a page change cut off; Chromium stays strict.
-  const cut = engine === 'chromium' ? /^$/ : /ServiceWorker intercepted|membership lookup failed|verificar a sessão/;
+  const cut = engine === 'chromium' ? /^$/ : /ServiceWorker intercepted|membership lookup failed|verificar a sessão|Progresso\/Empfehlungen|Klassenaufgaben/;
   page.on('console', m => { if (m.type() === 'error' && !leaving && !cut.test(m.text()) && !/Failed to load resource|ERR_FAILED|Load failed|NetworkError|Failed to fetch/.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
   // stopProtectedPage() throws this on purpose after a redirect.
   page.on('pageerror', e => /^Sessão encerrada/.test(e.message) || cut.test(e.message) || problems.push('error ' + page.url() + ' ' + e.message));

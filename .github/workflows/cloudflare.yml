@@ -137,9 +137,9 @@ jobs:
           git add -A && git commit -qm "Build of $GITHUB_SHA" && git push -q origin cloudflare-build
           git rev-parse HEAD
 
-  # Runs only when the commit message contains [journey]. Drives the published staging site with invented accounts.
+  # Runs only when the commit message contains [journey] or [load]. Drives the published staging site with invented accounts.
   journey:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[journey]')
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[journey]') || contains(github.event.head_commit.message, '[load]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions: { contents: read, statuses: write }
@@ -151,9 +151,10 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci && npx playwright install --with-deps chromium >/dev/null
       - name: Start
-        env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev' }
+        env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev', MESSAGE: '${{ github.event.head_commit.message }}' }
         run: |
-          nohup sh -c 'node test/e2e.mjs; echo "exit $?"' > /tmp/journey.log 2>&1 &
+          TEST=e2e; case "$MESSAGE" in *'[load]'*) TEST=load;; esac; export TEST
+          nohup sh -c 'node test/$TEST.mjs; echo "exit $?"' > /tmp/journey.log 2>&1 &
           until [ -f .local/journey-links ]; do sleep 1; done
       - name: Show the hashes to the operator
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -164,7 +165,7 @@ jobs:
       - name: Journey
         run: |
           until grep -q '^exit ' /tmp/journey.log; do sleep 5; done
-          cat /tmp/journey.log; echo ANSWERS; cat .local/ai-answers.json; grep -q '^exit 0' /tmp/journey.log
+          cat /tmp/journey.log; echo ANSWERS; cat .local/ai-answers.json || true; grep -q '^exit 0' /tmp/journey.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: journey-result, path: "cloudflare/.local/*.*", include-hidden-files: true, retention-days: 7 }
