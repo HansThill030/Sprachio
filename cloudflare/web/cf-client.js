@@ -63,8 +63,8 @@ if (resetToken || verifyToken) history.replaceState(null, '', location.pathname)
 let recovery = null;
 if (verifyToken) (function open() { // the page enables its buttons once they work
   const button = document.getElementById('btnChooseLogin');
-  if (button.disabled) return setTimeout(open, 50);
-  button.click();
+  if (!button.disabled) button.click();
+  if (document.getElementById('authForm').style.display !== 'block') return setTimeout(open, 50);
   document.getElementById('authSub').textContent = 'Falta um passo: entre com o e-mail e a senha que você escolheu no cadastro.';
 })();
 

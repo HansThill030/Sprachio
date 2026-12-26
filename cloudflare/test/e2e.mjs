@@ -15,8 +15,9 @@ const shots = new URL('../.local/', import.meta.url).pathname;
 mkdirSync(shots, { recursive: true });
 const write = process.stdout.write.bind(process.stdout);
 console.log = () => {};
+let dropped = null, forged = null; // a lost connection and a hostile model answer, made by the server because service workers bypass page routes in WebKit
 const staging = process.env.STAGING, DB = localD1(), mails = [];
-const { origin, close } = staging ? { origin: staging, close() {} } : await serve(app, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
+const { origin, close } = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
 const link = async to => { for (let i = 0; i < 50; i++) { const m = mails.filter(x => x.to === to).pop(); if (m) return m.text.match(/http\S+/)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail to ' + to); };
 const confirm = async (page, url, email) => { await page.goto(url); await page.waitForFunction(() => /Falta um passo/.test(document.querySelector('#authSub').textContent)); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit'); await page.waitForURL('**/trainer-hub'); };
 const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = staging ? 180000 : 30000, problems = [], results = [], calls = [], answers = [];
@@ -46,7 +47,7 @@ async function device(options = {}) {
   });
   page.on('request', r => { const u = new URL(r.url()); if (u.origin !== origin && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
   page.on('console', m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push('csp ' + m.text().slice(0, 160)); });
-  page.on('console', m => { if (m.type() === 'error' && !leaving && !/Failed to load resource|ERR_FAILED/.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
+  page.on('console', m => { if (m.type() === 'error' && !leaving && !/Failed to load resource|ERR_FAILED|Load failed|NetworkError|Failed to fetch/.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
   // stopProtectedPage() throws this on purpose after a redirect.
   page.on('pageerror', e => /^Sessão encerrada/.test(e.message) || problems.push('error ' + page.url() + ' ' + e.message));
   page.on('dialog', d => { if (d.message() === 'XSS') problems.push('xss'); d.accept(); });
@@ -163,11 +164,13 @@ try {
   await S.click('a[href^="/aufgabe-turma"]');
   await S.waitForSelector('#page-schreiben.active');
   await S.fill('#textInput', 'Mein Text <img src=x onerror=alert("XSS")>');
-  await S.context().route('**/api/v1/entregas_turma', x => x.abort());
+  dropped = '/entregas_turma';
+  if (staging) await S.context().route('**/api/v1/entregas_turma', x => x.abort());
   await S.click('#btnSenden');
   await S.waitForTimeout(staging ? 4000 : 1200);
   check('lost connection keeps the text and claims nothing', !(await S.locator('#entregaEnviada').isVisible()) && (await S.inputValue('#textInput')).startsWith('Mein Text'));
-  await S.context().unroute('**/api/v1/entregas_turma');
+  dropped = null;
+  if (staging) await S.context().unroute('**/api/v1/entregas_turma');
   if (!await S.locator('#btnSenden').isEnabled()) await S.reload();
   if (!(await S.inputValue('#textInput')).startsWith('Mein Text')) await S.fill('#textInput', 'Mein Text <img src=x onerror=alert("XSS")>');
   await S.click('#btnSenden');
@@ -371,7 +374,7 @@ try {
     const X = await device(); await X.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
     await X.goto(origin + '/login'); await X.click('#btnChooseLogin'); await X.fill('#inputEmail', 'aluna@example.test'); await X.fill('#inputPassword', PASS + '-neu'); await X.click('#btnSubmit'); await X.waitForURL('**/trainer-hub');
     const evil = '<iframe srcdoc="<script>parent.alert(1)</script>"></iframe><img src=x onerror=alert("XSS")>';
-    await X.context().route('**/api/v1/practice', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: JSON.stringify({ schritt2_bewertung: Object.fromEntries(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'].map(k => [k, { punkte: evil, begruendung: evil, belege_positiv: [evil], belege_schwach: [evil] }])), schritt3_belegsammlung: { gesamtpunkte: evil, max_punkte: evil, niveaueinschaetzung: evil, niveaubegruendung: evil }, schritt4_sprachanalyse: { grammatikfehler: [{ original: evil, zielstruktur: 'x', kategorie: evil }], orthografiefehler: [], gelungene_strukturen: [{ typ: evil, beleg: evil }], wortschatz: { positiv: [evil], auffaelligkeiten: [evil] } }, schritt5_feedback: { gut_gelungen: [evil], verbessern: [evil], naechstes_lernziel: evil }, vokabelkarten: [] }) }) }));
+    forged = JSON.stringify({ schritt2_bewertung: Object.fromEntries(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'].map(k => [k, { punkte: evil, begruendung: evil, belege_positiv: [evil], belege_schwach: [evil] }])), schritt3_belegsammlung: { gesamtpunkte: evil, max_punkte: evil, niveaueinschaetzung: evil, niveaubegruendung: evil }, schritt4_sprachanalyse: { grammatikfehler: [{ original: evil, zielstruktur: 'x', kategorie: evil }], orthografiefehler: [], gelungene_strukturen: [{ typ: evil, beleg: evil }], wortschatz: { positiv: [evil], auffaelligkeiten: [evil] } }, schritt5_feedback: { gut_gelungen: [evil], verbessern: [evil], naechstes_lernziel: evil }, vokabelkarten: [] });
     await X.goto(origin + '/freie-korrektur'); await X.fill('#aufgabenstellung', 'Schreibe.'); await X.click('.mode-tab[data-mode=text]'); await X.fill('#textoDigitado', 'Mein Text.'); await X.click('#btnKorrigieren');
     await X.waitForSelector('#feedback', { state: 'visible' }); await X.waitForTimeout(500);
     check('hostile AI answer stays text', await X.evaluate(() => !document.querySelector('#feedback iframe, #feedback img[src=x]') && document.querySelector('#feedback').textContent.includes('<iframe')));

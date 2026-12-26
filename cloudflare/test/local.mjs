@@ -53,7 +53,8 @@ export function serve(app, env, port = 0) {
     if (url.pathname.startsWith('/api/')) {
       const chunks = [];
       for await (const x of req) chunks.push(x);
-      const r = await app.fetch(new Request(url, { method: req.method, headers: Object.entries(req.headers), body: chunks.length ? Buffer.concat(chunks) : undefined }), env, { waitUntil: p => p.catch(() => {}) });
+      let r;
+      try { r = await app.fetch(new Request(url, { method: req.method, headers: Object.entries(req.headers), body: chunks.length ? Buffer.concat(chunks) : undefined }), env, { waitUntil: p => p.catch(() => {}) }); } catch { return res.destroy(); } // a dropped connection
       res.writeHead(r.status, [...r.headers].flat());
       return res.end(Buffer.from(await r.arrayBuffer()));
     }

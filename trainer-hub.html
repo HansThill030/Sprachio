@@ -105,7 +105,7 @@
 .class-assignment .ca-meta{font-size:.76rem;color:var(--ink-faint);}
 .class-assignment .ca-status{font-size:.74rem;font-weight:700;padding:5px 10px;border-radius:20px;background:var(--bg);color:var(--ink-soft);}
 .class-assignment .ca-status.done{color:var(--ok);}
-.class-assignment .ca-status.open{color:var(--accent);}.class-assignment.pending{border-color:var(--accent);}.class-assignment.done{opacity:.82}.assignment-banner{background:var(--ink);color:#fff;border-radius:var(--r);padding:18px 20px;margin-bottom:14px}.assignment-banner strong{font-family:'Space Grotesk',sans-serif;font-size:1rem}.assignment-banner span{display:block;color:rgba(255,255,255,.72);font-size:.8rem;margin-top:4px}
+.class-assignment .ca-status.open{color:var(--accent);}.class-assignment.pending{border-color:var(--accent);}.class-assignment.done{background:var(--surface-soft)}.assignment-banner{background:var(--ink);color:var(--bg);border-radius:var(--r);padding:18px 20px;margin-bottom:14px}.assignment-banner strong{font-family:'Space Grotesk',sans-serif;font-size:1rem}.assignment-banner span{display:block;color:rgba(255,255,255,.72);font-size:.8rem;margin-top:4px}
 
 .onboarding-overlay{
   display:none;position:fixed;inset:0;background:rgba(21,19,31,0.55);
@@ -232,7 +232,7 @@
       </div>
       <div class="join-form">
         <input type="text" id="inputCodigoTurma" aria-label="Código da turma" placeholder="AB12CD" maxlength="6">
-        <button class="primary" id="btnEntrarTurma" disabled>Entrar na turma</button>
+        <button class="primary" id="btnEntrarTurma" autocomplete="off" disabled>Entrar na turma</button>
       </div>
     </div>
     <div id="turmaJoinMsg" style="display:none;font-size:0.85rem;margin-top:10px;"></div>
