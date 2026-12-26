@@ -8,6 +8,7 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `GET auth/session` | todos | `auth.getSession`, papel em `perfis` |
 | `POST auth/signup`, `verify-email`, `login`, `logout` | todos | `auth.signUp`, `signInWithPassword`, `signOut` |
 | `POST auth/forgot`, `reset-check`, `reset` | todos | `resetPasswordForEmail`, `updateUser` |
+| `GET auth/config`; `POST auth/google` | todos | `signInWithOAuth` |
 | `POST auth/totp-enroll`, `totp-verify` | professor, admin | código por e-mail |
 | `GET perfis` | o próprio; professor vê seus alunos | REST |
 | `GET turmas` (2F) | membro, dono, admin | REST |
@@ -24,7 +25,9 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST rpc/sprach_remove_member` (2F) | dono, ou o próprio aluno | RPC |
 | `POST rpc/sprach_change_role` (2F) | admin, só aluno e professor | RPC |
 | `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |
-| `POST practice` | com consentimento, IA simulada | `gemini-proxy` |
+| `POST practice` | com consentimento, texto ou foto | `gemini-proxy` |
+| `GET export` | o próprio | pedido manual |
+| `POST admin/{users,invite,requests,close-request,classes,class-ai}` (2F) | admin | SQL manual |
 
 `GET /api/health` responde `{"ok":true}` e nada mais.
 

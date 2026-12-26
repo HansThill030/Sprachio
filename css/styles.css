@@ -282,7 +282,7 @@ h1,h2,h3{
 }
 .teil-btn:hover{border-color:var(--ink-soft);}
 .teil-btn .n{display:block;font-size:0.68rem;font-weight:600;letter-spacing:0.06em;margin-bottom:4px;color:var(--ink-faint);}
-.teil-btn.active{border-color:var(--indigo);color:var(--ink);background:#faf9ff;}
+.teil-btn.active{border-color:var(--indigo);color:var(--ink);background:var(--surface-soft);}
 .teil-btn.active .n{color:var(--indigo);}
 
 .diff-block{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:8px;}
@@ -673,4 +673,4 @@ button.primary:focus-visible,.auth-btn:focus-visible,.niveau-btn:focus-visible,.
 [id^="feedback-entrega-"] fieldset{margin:18px 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);}
 [id^="feedback-entrega-"] legend{padding:0 6px;font-weight:600;}
 select:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;}
-@media(max-width:600px){.header-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0;}#userEmail{overflow-wrap:anywhere;}}
+@media(max-width:600px){.header-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0;}#userEmail{overflow-wrap:anywhere;}.hist-badge{white-space:normal;flex-shrink:1;}}
