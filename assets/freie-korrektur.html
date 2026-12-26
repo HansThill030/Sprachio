@@ -10,10 +10,10 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1e1b4b">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"></noscript>
+
+
+
+
 <link rel="stylesheet" href="css/styles.css">
 <style>
 .mode-tabs{display:flex;gap:6px;margin-bottom:16px;}
@@ -99,8 +99,8 @@ textarea.big.small{min-height:220px;}
     <textarea class="big" id="aufgabenstellung" aria-label="Enunciado da atividade" placeholder="ex.: 'Escreva um texto sobre amizade. Responda: o que amizade significa para você? Dê um exemplo.'" style="margin-bottom:20px;"></textarea>
 
     <div class="mode-tabs">
-      <button class="mode-tab active" data-mode="foto" disabled>📷 Foto</button>
-      <button class="mode-tab" data-mode="text" disabled>⌨️ Digitar texto</button>
+      <button class="mode-tab active" data-mode="foto" autocomplete="off" disabled>📷 Foto</button>
+      <button class="mode-tab" data-mode="text" autocomplete="off" disabled>⌨️ Digitar texto</button>
     </div>
 
     <div id="modoFoto">
@@ -644,9 +644,9 @@ function renderFeedbackIVA2(json){
     if (typeof p === 'number') gesamtPunkte += p;
     const pos = (kat.belege_positiv || []).map(b => `<span class="beleg-pos">✓ ${escapeHtml(b)}</span>`).join('');
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
-    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${p}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
+    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${escapeHtml(String(p))}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 20</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 20</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   $('fbAufbau').innerHTML = `<strong>${escapeHtml(s3.niveaueinschaetzung||'—')}</strong> — ${escapeHtml(s3.niveaubegruendung||'')}`;
@@ -756,9 +756,9 @@ function renderFeedbackDSD1(json){
     if (typeof p === 'number') gesamtPunkte += p;
     const pos = (kat.belege_positiv || []).map(b => `<span class="beleg-pos">✓ ${escapeHtml(b)}</span>`).join('');
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
-    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${p}/3</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
+    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${escapeHtml(String(p))}/3</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 24</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 24</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   $('fbAufbau').innerHTML = `<strong>${escapeHtml(s3.niveaueinschaetzung||'—')}</strong> — ${escapeHtml(s3.niveaubegruendung||'')}`;

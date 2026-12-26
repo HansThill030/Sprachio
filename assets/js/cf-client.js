@@ -13,6 +13,8 @@ const MESSAGES = {
   invalid_email: 'E-mail inválido.',
   invalid_password: 'A senha deve ter entre 8 e 128 caracteres.',
   invalid_name: 'Digite um nome de até 80 caracteres.',
+  signup_password_mismatch: 'Esta não é a senha usada no cadastro deste link. Se você se cadastrou mais de uma vez, abra o e-mail mais recente ou crie a conta de novo.',
+  account_suspended: 'Esta conta está suspensa. Fale com sua escola.',
   invalid_token: 'Link inválido ou expirado. Solicite um novo.',
   too_many_attempts: 'Muitas tentativas. Aguarde 15 minutos.',
   human_check_failed: 'Confirme que você não é um robô e tente de novo.',
@@ -55,9 +57,19 @@ if (location.pathname === '/login') {
 // Links carry their token in the fragment, which browsers never send to the server.
 const fragment = new URLSearchParams(location.hash.slice(1));
 const resetToken = location.pathname === '/reset-password' ? fragment.get('token') : null;
-let verifyToken = location.pathname === '/auth-callback' ? fragment.get('verify') : null;
+let verifyToken = location.pathname === '/login' ? fragment.get('verify') : null;
+window.addEventListener('hashchange', () => { if (/[#&](verify|token)=/.test(location.hash)) location.reload(); }); // link opened in a tab that is already here
 if (resetToken || verifyToken) history.replaceState(null, '', location.pathname);
 let recovery = null;
+if (verifyToken) (function open() { // the page enables its buttons once they work
+  const button = document.getElementById('btnChooseLogin');
+  if (!button.disabled) button.click();
+  if (document.getElementById('authForm').style.display !== 'block') return setTimeout(open, 50);
+  document.getElementById('authSub').textContent = 'Falta um passo: entre com o e-mail e a senha que você escolheu no cadastro.';
+})();
+
+// Shared school computers: no text stays behind. The writing page handles its own open text first.
+const forget = () => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('sprachio_draft') || k === 'sprachio_classroom_assignment') localStorage.removeItem(k); } catch { /* storage blocked */ } };
 
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('sprach-auth') : null;
 const listeners = new Set();
@@ -68,11 +80,6 @@ function announce(session) {
 }
 async function current() {
   if (recovery) return recovery;
-  if (verifyToken) {
-    const token = verifyToken;
-    verifyToken = null;
-    return asSession(await api('verify-email', { token }));
-  }
   return asSession(await api('session'));
 }
 // Another tab, or an expired cookie, may have changed the account since this page loaded.
@@ -121,7 +128,8 @@ export function createClient() {
     },
     signUp: ({ email, password, options }) => wrap(async () => { await api('signup', { email, password, name: options?.data?.name, human: await human() }); return { session: null }; }),
     signInWithPassword: ({ email, password }) => wrap(async () => {
-      const session = asSession(await api('login', { email, password, human: await human() }));
+      const session = asSession(verifyToken ? await api('verify-email', { token: verifyToken, password }) : await api('login', { email, password, human: await human() }));
+      verifyToken = null;
       known = session.user.id;
       changed();
       return { session, user: session.user };
@@ -129,7 +137,7 @@ export function createClient() {
     signInWithOAuth: () => wrap(async () => { location.assign((await api('google', {})).url); return {}; }),
     resetPasswordForEmail: email => wrap(async () => api('forgot', { email, human: await human() })),
     updateUser: ({ password }) => wrap(() => api('reset', { token: resetToken, password })),
-    signOut: () => wrap(async () => { recovery = null; await api('logout', {}); changed(); announce(null); return {}; }),
+    signOut: () => wrap(async () => { recovery = null; await api('logout', {}); if (location.pathname !== '/trainer') forget(); changed(); announce(null); return {}; }),
     mfa: { getAuthenticatorAssuranceLevel: () => wrap(async () => ({ currentLevel: 'aal' + (await api('session')).aal })) }
   };
   // auth-flow.js reads only the caller's own role: from('perfis').select('role').eq('user_id', id).maybeSingle()

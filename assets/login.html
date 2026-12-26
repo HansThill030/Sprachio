@@ -10,10 +10,10 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1e1b4b">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"></noscript>
+
+
+
+
 <link rel="stylesheet" href="css/styles.css">
 <style>html:not(.has-google) #btnGoogle,html:not(.has-google) .divider{display:none!important}</style></head>
 <body>
@@ -41,8 +41,8 @@
 
     <p id="sessionMsg" role="status" aria-live="polite"></p><button class="ghost" id="retrySession" type="button" hidden>Tentar novamente</button>
     <div id="authChoice" style="display:flex;flex-direction:column;gap:14px;margin-top:28px;">
-      <button class="auth-btn" id="btnChooseRegister" style="min-height:58px;font-size:1.05rem;" disabled>CRIAR CONTA</button>
-      <button class="auth-btn" id="btnChooseLogin" style="min-height:58px;font-size:1.05rem;" disabled>ENTRAR</button>
+      <button class="auth-btn" id="btnChooseRegister" autocomplete="off" style="min-height:58px;font-size:1.05rem;" disabled>CRIAR CONTA</button>
+      <button class="auth-btn" id="btnChooseLogin" autocomplete="off" style="min-height:58px;font-size:1.05rem;" disabled>ENTRAR</button>
     </div>
 
     <div id="authForm" style="display:none;">
@@ -239,7 +239,7 @@ $('btnSubmit').addEventListener('click', async () => {
       await redirecionarAposLogin(result.data.session);
     }
   } catch(e) {
-    showMsg(e.message || 'Fehler beim Entrar.');
+    showMsg(e.message || 'Não foi possível entrar.');
   }
   setLoading(false);
 });

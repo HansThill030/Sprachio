@@ -9,15 +9,15 @@
 <link rel="icon" href="assets/mark.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1e1b4b">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"></noscript>
+
+
+
+
 <link rel="stylesheet" href="css/styles.css">
 <style>
 .teacher-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:26px;align-items:start;margin-top:24px}.teacher-nav{position:sticky;top:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:9px}.teacher-nav-title{padding:10px 12px 12px;font:700 .95rem 'Space Grotesk',sans-serif}.teacher-nav button{width:100%;text-align:left;border:0;background:transparent;color:var(--ink-soft);padding:10px 12px;border-radius:var(--r-sm);font:600 .82rem Inter,sans-serif;cursor:pointer}.teacher-nav button:hover,.teacher-nav button.active{background:var(--surface-soft);color:var(--ink)}.teacher-nav .sep{height:1px;background:var(--line);margin:8px 0}.teacher-content{min-width:0}.teacher-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:20px}.teacher-head h2{margin:0 0 5px}.teacher-head p{margin:0;color:var(--ink-soft);font-size:.86rem}.teacher-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:18px}.teacher-kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px}.teacher-kpi .v{font:700 1.4rem 'Space Grotesk',sans-serif}.teacher-kpi .l{font-size:.7rem;color:var(--ink-faint);margin-top:3px}.teacher-section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:17px;margin-bottom:16px}.teacher-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}.teacher-section-head h3{margin:0;font:700 .98rem 'Space Grotesk',sans-serif}.teacher-section-head span{font-size:.7rem;color:var(--ink-faint)}.class-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:9px}.class-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px;cursor:pointer;transition:.15s}.class-card:hover{background:var(--surface-soft);transform:translateY(-1px)}.class-name{font:700 1rem 'Space Grotesk',sans-serif}.class-code{font:600 .7rem 'Space Grotesk',sans-serif;color:var(--accent);margin-top:4px;letter-spacing:.06em}.class-meta{display:flex;gap:14px;margin-top:12px;font-size:.73rem;color:var(--ink-faint)}.class-open{margin-top:13px;color:var(--accent);font-size:.75rem;font-weight:700}.create-row{display:flex;gap:8px}.create-row input{flex:1;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);color:var(--ink);font:inherit;outline:none}.analytics-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.analytics-card{background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px}.analytics-card .v{font:700 1.15rem 'Space Grotesk',sans-serif}.analytics-card .l{font-size:.66rem;color:var(--ink-faint)}.empty-state{padding:25px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line);border-radius:var(--r-sm)}@media(max-width:800px){.teacher-shell{grid-template-columns:1fr}.teacher-nav{position:static;display:flex;overflow:auto;padding:5px}.teacher-nav-title,.teacher-nav .sep{display:none}.teacher-nav button{width:auto;white-space:nowrap}.teacher-kpis{grid-template-columns:1fr 1fr}.analytics-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.teacher-head{flex-direction:column}.analytics-grid{grid-template-columns:1fr 1fr}.create-row{flex-direction:column}}
 </style>
-</head>
+<script src="/js/class-tools.js"></script></head>
 <body>
 <div class="wrap" role="main">
 
@@ -342,7 +342,9 @@ async function abrirTurma(turmaId){
     <button class="ghost" id="btnVoltar" style="margin-bottom:18px;">← Todas as turmas</button>
     <h2 class="screen-title" style="margin-bottom:14px;">${escapeHtml(turmaAtual.nome)}</h2>
 
-    <div class="codigo-box" id="codigoBox">${escapeHtml(turmaAtual.codigo)}<small>Beitrittscode — antippen zum Kopieren</small></div>
+    <div class="codigo-box" id="codigoBox">${escapeHtml(turmaAtual.codigo)}<small>Código da turma — toque para copiar</small></div>
+
+    <div id="classAccess" style="margin-bottom:24px;"></div>
 
     <div class="section-label">Alunos (${alunosStats.length})</div>
     <div id="alunosList" style="margin-bottom:32px;"></div>
@@ -359,6 +361,7 @@ async function abrirTurma(turmaId){
     <div id="entregasList"></div>
   `;
 
+  if (turmaAtual.professor_id === session?.user?.id) classTools(turmaAtual, sbFetch);
   $('btnVoltar').addEventListener('click', renderHome);
   $('codigoBox').addEventListener('click', () => {
     navigator.clipboard?.writeText(turmaAtual.codigo);

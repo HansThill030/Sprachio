@@ -1,3 +1,5 @@
+@font-face{font-family:'Inter';src:url(/assets/fonts/inter.woff2) format('woff2');font-weight:400 700;font-display:swap;}
+@font-face{font-family:'Space Grotesk';src:url(/assets/fonts/space-grotesk.woff2) format('woff2');font-weight:500 700;font-display:swap;}
 /* Fonte carregada via <link rel="preload"> no <head> de cada página (não-bloqueante) */
 
 :root{
@@ -10,8 +12,8 @@
   --indigo:#5e60e4;
   --purple:#a855f7;
   --accent:#6d28d9;
-  --ok:#0f9d6d;
-  --err:#dc3545;
+  --ok:#0b7551;
+  --err:#c22a39;
   --warn:#b45309;
   --surface-soft:#faf9ff;
   --surface-selected:#f2f0ff;
@@ -674,3 +676,6 @@ button.primary:focus-visible,.auth-btn:focus-visible,.niveau-btn:focus-visible,.
 [id^="feedback-entrega-"] legend{padding:0 6px;font-weight:600;}
 select:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;}
 @media(max-width:600px){.header-actions{flex-wrap:wrap;justify-content:flex-end;min-width:0;}#userEmail{overflow-wrap:anywhere;}.hist-badge{white-space:normal;flex-shrink:1;}}
+/* WCAG 2.2: links inside text need more than colour, and the fixed bar must not cover the focused item. */
+.site-footer small a,.disclaimer a,.legal-content p a{text-decoration:underline;}
+@media(max-width:900px){html{scroll-padding-bottom:120px;scroll-padding-top:20px;}}
