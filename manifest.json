@@ -1,7 +1,7 @@
 {
- "commit": "c9626eb4bd2feb0a09802ffc6d2df4db0df13329",
+ "commit": "9d0372e7110b17a9f5ad4b8576215195dba595b6",
  "files": {
-  "assets/_headers": "26d12b4db72433bd098be6cef21c92c5c937f9472733e056e1233278c6e524cf",
+  "assets/_headers": "45b08b7282a9c58d21c659912e5674d5f3df8fddc76ea97d44e29ce4bc1a870a",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
   "assets/aufgabe-turma.html": "d23ee1bead0a82376722cb36ef7bbc2415b2667cf7fc6333a87ae53092620596",
   "assets/auth-callback.html": "37694390ef8b15856237451f39c8d397f0234e5f4c759b4b490a587d0a0d9435",
@@ -10,7 +10,7 @@
   "assets/freie-korrektur.html": "db33dde4bba728b9a4fc831c56660c36763baa6c0b47b487e79e95875de115ec",
   "assets/historico.html": "a71e618b8c936152fb2c539281777a26078291adef2cae423f284a435186dae8",
   "assets/index.html": "7afce87517870e314249835e6b529489d17e61a5e91e7103fd30c944b330f4e0",
-  "assets/login.html": "1e0c042e12b907079a77b939fc2b8770e9b2d73afe46fd52eb672251ef736383",
+  "assets/login.html": "e95794bf4b9e14953b8f0224e669c6f17111cdea7f96a55d15815ad50b8cf8ab",
   "assets/manifest.json": "433d29b06cb1454d7be5a3043ad8e3969a650b2082a11fb544c7e200f4543536",
   "assets/mfa.html": "b0f40bfe1d13b1bedb77c72be4eea8a19efc80b8bf06ce848c32b645dd8b58a4",
   "assets/minhas-turmas.html": "231c6a7fb88f01fbf607dc3713e3ec026ef4b7f2975c30f659d11688795ac2d8",
@@ -19,7 +19,7 @@
   "assets/reset-password.html": "580c0c7597be159b2d750749a51127ebc9b1bd4f659304ad99aa60c31f5cb6c0",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
   "assets/service-worker.js": "db0b62983caaed1dc9ef8759a4ca954eab939e346dd4de67c716b67fe366724e",
-  "assets/trainer-hub.html": "c9860fd3c1ad00de0e587f19126cdeb7324382a8e9dc9ecb223ffe036a92a91e",
+  "assets/trainer-hub.html": "8bc66225b179ec4b06b23c61e7b2488814a4664ffa9b8344ec5bfb18783a2c28",
   "assets/trainer.html": "631f7228b7f9113c2a25575d6dade243c678174df16e423401d4faf16c2aa804",
   "assets/vokabeln.html": "4162f8a1bddc9a492ec3afd4cf9551f99a903bc6f684f0f3fc100afdba4feca1",
   "contract/remote.js": "0bf815ddd976d08644611d5b990013ea6ec2b41db01c23b565f62be662a1c3a4",

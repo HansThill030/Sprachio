@@ -230,7 +230,7 @@
       </div>
       <div class="join-form">
         <input type="text" id="inputCodigoTurma" aria-label="Código da turma" placeholder="AB12CD" maxlength="6">
-        <button class="primary" id="btnEntrarTurma">Entrar na turma</button>
+        <button class="primary" id="btnEntrarTurma" disabled>Entrar na turma</button>
       </div>
     </div>
     <div id="turmaJoinMsg" style="display:none;font-size:0.85rem;margin-top:10px;"></div>
@@ -534,6 +534,7 @@ if (SUPABASE_URL) {
     }
   }
 
+  document.getElementById('btnEntrarTurma')?.removeAttribute('disabled'); // a click before this line would be lost
   document.getElementById('btnEntrarTurma')?.addEventListener('click', async () => {
     const msgEl = document.getElementById('turmaJoinMsg');
     const codigo = document.getElementById('inputCodigoTurma').value.trim().toUpperCase();
