@@ -3,10 +3,9 @@
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
 
 const uid = () => crypto.randomUUID();
-const PASS = 'Teste-' + uid();
 
 export async function runContract(app, env, origin) {
-  const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), times = {};
+  const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), PASS = 'Teste-' + uid(), times = {};
   const jobs = [];
   const testEnv = { ...env, DB: db, AUTH_SECRET: env.AUTH_SECRET, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
   const ctx = { waitUntil: p => jobs.push(p) };

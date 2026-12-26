@@ -1,0 +1,31 @@
+# API `/api/v1`
+
+Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do site. Erro: `{"error":"codigo"}`. Respostas nunca são guardadas em cache.
+"2F" = professor/admin precisa do segundo fator.
+
+| Rota | Quem | Antes (Supabase) |
+|---|---|---|
+| `GET auth/session` | todos | `auth.getSession`, papel em `perfis` |
+| `POST auth/signup`, `verify-email`, `login`, `logout` | todos | `auth.signUp`, `signInWithPassword`, `signOut` |
+| `POST auth/forgot`, `reset-check`, `reset` | todos | `resetPasswordForEmail`, `updateUser` |
+| `POST auth/totp-enroll`, `totp-verify` | professor, admin | código por e-mail |
+| `GET perfis` | o próprio; professor vê seus alunos | REST |
+| `GET turmas` (2F) | membro, dono, admin | REST |
+| `POST turmas` (2F) | professor, para si | REST |
+| `GET turma_membros` (2F) | o próprio, dono, admin | REST |
+| `GET aufgabas_turma` (2F) | membro, dono | REST |
+| `POST`, `DELETE aufgabas_turma` (2F) | dono; exclui só sem entregas | REST |
+| `GET entregas_turma` (2F) | autor, dono da turma. Admin não | REST |
+| `POST entregas_turma` | aluno membro, uma por tarefa | REST |
+| `GET`, `POST historico`; `GET erros_aprendizagem`, `progresso_resumos` | só o próprio | REST |
+| `GET`, `POST`, `DELETE rascunhos`; `GET`, `POST`, `PATCH vocabulario` | só o próprio | REST |
+| `GET modellsaetze` | quem entrou | REST |
+| `POST rpc/sprach_join_class` | aluno, 20 tentativas por dia | RPC |
+| `POST rpc/sprach_remove_member` (2F) | dono, ou o próprio aluno | RPC |
+| `POST rpc/sprach_change_role` (2F) | admin, só aluno e professor | RPC |
+| `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |
+| `POST practice` | com consentimento, IA simulada | `gemini-proxy` |
+
+`GET /api/health` responde `{"ok":true}` e nada mais.
+
+Funções PostgreSQL sem rota: `sprach_ai_usage_summary` e `sprach_privacy_retention_inventory` são relatórios de operador e ainda não foram portadas. `staging_new_profile` virou a criação do perfil na confirmação do e-mail.

@@ -1,0 +1,17 @@
+name: cloudflare
+on:
+  push:
+    branches: [migration/cloudflare-native]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node cloudflare/build.mjs
+      - run: node cloudflare/test/run.mjs
+      - run: for t in tests/*; do node "$t" || exit 1; done
