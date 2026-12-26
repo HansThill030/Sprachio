@@ -646,9 +646,9 @@ function renderFeedbackIVA2(json){
     if (typeof p === 'number') gesamtPunkte += p;
     const pos = (kat.belege_positiv || []).map(b => `<span class="beleg-pos">✓ ${escapeHtml(b)}</span>`).join('');
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
-    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${p}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
+    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${escapeHtml(String(p))}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 20</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 20</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   $('fbAufbau').innerHTML = `<strong>${escapeHtml(s3.niveaueinschaetzung||'—')}</strong> — ${escapeHtml(s3.niveaubegruendung||'')}`;
@@ -758,9 +758,9 @@ function renderFeedbackDSD1(json){
     if (typeof p === 'number') gesamtPunkte += p;
     const pos = (kat.belege_positiv || []).map(b => `<span class="beleg-pos">✓ ${escapeHtml(b)}</span>`).join('');
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
-    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${p}/3</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
+    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${escapeHtml(String(p))}/3</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 24</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 24</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   $('fbAufbau').innerHTML = `<strong>${escapeHtml(s3.niveaueinschaetzung||'—')}</strong> — ${escapeHtml(s3.niveaubegruendung||'')}`;

@@ -241,7 +241,7 @@ $('btnSubmit').addEventListener('click', async () => {
       await redirecionarAposLogin(result.data.session);
     }
   } catch(e) {
-    showMsg(e.message || 'Fehler beim Entrar.');
+    showMsg(e.message || 'Não foi possível entrar.');
   }
   setLoading(false);
 });

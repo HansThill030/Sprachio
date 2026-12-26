@@ -90,10 +90,18 @@ async function initAuth(){
 }
 
 async function signOut(){
-  if(state.page==='schreiben' && $('textInput')?.value.trim()) salvarRascunho();
+  const escrevendo=state.page==='schreiben' && $('textInput')?.value.trim();
+  if(escrevendo) salvarRascunho();
+  const naNuvem=!escrevendo || await salvarRascunhoNuvem();
   const {error}=await _supabase.auth.signOut();
   if(error){alert('Não foi possível sair. Tente novamente.');return;}
+  if(naNuvem) limparDadosLocais(); // aparelho compartilhado: o texto fica só na conta
   location.replace('/login');
+}
+function limparDadosLocais(){
+  try {
+    for(const k of Object.keys(localStorage)) if(k.startsWith(DRAFT_KEY) || k==='sprachio_classroom_assignment') localStorage.removeItem(k);
+  } catch(e) { /* armazenamento indisponível */ }
 }
 
 function getAuthHeader(){
@@ -739,6 +747,7 @@ async function salvarRascunhoNuvem(){
       return;
     }
     mostrarIndicadorSalvo();
+    return true;
   } catch(e) { console.error('[Rascunho-Nuvem] Netzwerkfehler beim Speichern:', e); }
 }
 
@@ -750,7 +759,7 @@ function mostrarIndicadorSalvo(){
     ind.className = 'rascunho-salvo-indicador';
     document.body.appendChild(ind);
   }
-  ind.textContent = '☁️ Gespeichert';
+  ind.textContent = '☁️ Salvo';
   ind.classList.add('show');
   clearTimeout(ind._timeout);
   ind._timeout = setTimeout(() => ind.classList.remove('show'), 1800);
@@ -1165,9 +1174,9 @@ function renderFeedbackIVA2(json){
     if (typeof p === 'number') gesamtPunkte += p;
     const pos = (kat.belege_positiv || []).map(b => `<span class="beleg-pos">✓ ${escapeHtml(b)}</span>`).join('');
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
-    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${p}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
+    bewertungHTML += `<tr><td class="kat-name">${k.label}</td><td class="kat-punkte">${escapeHtml(String(p))}/4</td><td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td></tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 20</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 20</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   $('fbAufbau').innerHTML = `<strong>${escapeHtml(s3.niveaueinschaetzung||'—')}</strong> — ${escapeHtml(s3.niveaubegruendung||'')}`;
@@ -1391,11 +1400,11 @@ function renderFeedbackDSD1(json){
     const neg = (kat.belege_schwach || []).map(b => `<span class="beleg-neg">✗ ${escapeHtml(b)}</span>`).join('');
     bewertungHTML += `<tr>
       <td class="kat-name">${k.label}</td>
-      <td class="kat-punkte">${p}/3</td>
+      <td class="kat-punkte">${escapeHtml(String(p))}/3</td>
       <td>${escapeHtml(kat.begruendung||'')}${pos?'<br>'+pos:''}${neg?'<br>'+neg:''}</td>
     </tr>`;
   });
-  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${s3.gesamtpunkte ?? gesamtPunkte} / 24</strong></td></tr></tbody></table>`;
+  bewertungHTML += `<tr class="gesamt-row"><td colspan="2"><strong>Gesamt</strong></td><td><strong>${escapeHtml(String(s3.gesamtpunkte ?? gesamtPunkte))} / 24</strong></td></tr></tbody></table>`;
   $('fbErfuellung').innerHTML = bewertungHTML;
 
   // Seção 2: Niveaueinschätzung

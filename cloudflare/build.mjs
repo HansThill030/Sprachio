@@ -5,7 +5,7 @@ const PAGES = ['index', 'login', 'auth-callback', 'reset-password', 'admin-acces
 const SCRIPTS = ['access-control', 'app', 'aufgabe-turma', 'auth-flow', 'privacy-settings', 'school-review', 'school-rubric', 'teacher-correction', 'teacher-correction-v2', 'theme'];
 export const SOURCES = [...PAGES.map(p => p + '.html'), ...SCRIPTS.map(s => 'js/' + s + '.js'), 'css/styles.css', 'service-worker.js', 'manifest.json', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/mark.png'];
 
-const FORBIDDEN = /supabase\.co|@supabase\/|\/rest\/v1|\/functions\/v1|sb_publishable|googletagmanager|omgsadypqptedpuokgkh|tgtcqzpmvqdtyacoactx/;
+const FORBIDDEN = /supabase\.co|@supabase\/|\/rest\/v1|\/functions\/v1|sb_publishable|googletagmanager|fonts\.g(?:oogleapis|static)\.com|cdnjs|jsdelivr|omgsadypqptedpuokgkh|tgtcqzpmvqdtyacoactx/;
 const CONFIG = '// Cloudflare build: every call goes to this origin. The key names are the ones the shared pages read.\n' +
   'window.SCHREIBTRAINER_CONFIG = { SUPABASE_URL: location.origin, SUPABASE_ANON_KEY: "same-origin", SPRACH_ACCESS_V2: true };\n';
 
@@ -24,6 +24,8 @@ function transform(path, text) {
     .replace(/\/functions\/v1\/gemini-proxy/g, '/api/v1/practice')
     .replace(PRACTICE_BLOCK, '') // practice AI is a fixed mock here, so nothing reaches a provider
     .replace(/<script src="js\/consent\.js"><\/script>\s*/g, ''); // no analytics in this environment
+  if (path.endsWith('.html')) t = t.replace(/<link[^>]*https:\/\/fonts\.g(?:oogleapis|static)\.com[^>]*>/g, '').replace(/<noscript>\s*<\/noscript>/g, '');
+  if (path === 'css/styles.css') t = FACES + t;
   if (path === 'login.html') t = once(t, '</head>', '<style>html:not(.has-google) #btnGoogle,html:not(.has-google) .divider{display:none!important}</style></head>', path);
   if (path === 'historico.html') t = once(t, 'guardados no Supabase', 'guardados na Cloudflare', path);
   if (path === 'admin-access.html') t = once(t, '</section></main>', '</section><div id="adminTools"></div></main><script type="module" src="/js/admin-tools.js"></script>', path);
@@ -35,13 +37,16 @@ function transform(path, text) {
       "button('Baixar meus dados',async()=>{const r=await fetch('/api/v1/export',{cache:'no-store'});if(!r.ok){status.textContent='Não foi possível baixar os dados. Tente novamente.';return;}const a=el('a');a.href=URL.createObjectURL(await r.blob());a.download='meus-dados-sprachio.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);});", path);
   }
   if (path === 'professor.html') {
+    t = once(t, '<div class="section-label">Alunos (', '<div id="classAccess" style="margin-bottom:24px;"></div>\n\n    <div class="section-label">Alunos (', path);
+    t = once(t, "  $('btnVoltar').addEventListener('click', renderHome);", "  if (turmaAtual.professor_id === session?.user?.id) classTools(turmaAtual, sbFetch);\n  $('btnVoltar').addEventListener('click', renderHome);", path);
+    t = once(t, '</head>', '<script src="/js/class-tools.js"></script></head>', path);
     // The shared page reads a data attribute that does not exist, so its delete button never worked.
     t = once(t, "await sbFetch(\x60aufgabas_turma?id=eq.$" + "{btn.dataset.delAtividade}\x60, { method:'DELETE' });",
       "const r=await sbFetch('aufgabas_turma?id=eq.'+encodeURIComponent(btn.dataset.delAufgabe),{method:'DELETE'});if(!r.ok){alert('Atividade não excluída. Atividades com entregas são mantidas.');return;}", path);
   }
   if (path === 'service-worker.js') {
-    t = once(t, "const CACHE_NAME = 'sprachio-v5';", "const CACHE_NAME = 'sprach-cloudflare-v1';", path);
-    t = once(t, "  '/js/consent.js',\n", '', path);
+    t = once(t, "const CACHE_NAME = 'sprachio-v5';", "const CACHE_NAME = 'sprach-cloudflare-v2';", path);
+    t = once(t, "  '/js/consent.js',\n", "  '/js/cf-client.js',\n  '/js/auth-flow.js',\n  '/assets/fonts/inter.woff2',\n  '/assets/fonts/space-grotesk.woff2',\n", path);
     t = once(t, "if (event.request.method !== 'GET') return;", "if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;", path);
   }
   return t;
@@ -56,11 +61,17 @@ async function csp(html, turnstile) {
   for (const m of html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)) await add(m[1]);
   let handlers = false;
   for (const m of html.matchAll(/\son[a-z]+="([^"]*)"/g)) { handlers = true; await add(m[1]); }
-  return "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com" + (turnstile ? ' https://challenges.cloudflare.com' : '') + (handlers ? " 'unsafe-hashes'" : '') + [...hashes].map(h => ' ' + h).join('') +
-    "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-src " + (turnstile ? 'https://challenges.cloudflare.com' : "'none'") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+  return "default-src 'self'; script-src 'self'" + (turnstile ? ' https://challenges.cloudflare.com' : '') + (handlers ? " 'unsafe-hashes'" : '') + [...hashes].map(h => ' ' + h).join('') +
+    "; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src " + (turnstile ? 'https://challenges.cloudflare.com' : "'none'") + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 }
 
 // read(path) returns bytes. Result: Map of served path -> bytes, plus the _headers text.
+// Both families under the SIL Open Font License; the licence texts ship next to the files.
+const FONTS = ['inter.woff2', 'inter-OFL.txt', 'space-grotesk.woff2', 'space-grotesk-OFL.txt'];
+const FACES = `@font-face{font-family:'Inter';src:url(/assets/fonts/inter.woff2) format('woff2');font-weight:400 700;font-display:swap;}
+@font-face{font-family:'Space Grotesk';src:url(/assets/fonts/space-grotesk.woff2) format('woff2');font-weight:500 700;font-display:swap;}
+`;
+
 export async function buildSite(read) {
   const decode = b => new TextDecoder().decode(b), encode = s => new TextEncoder().encode(s);
   const out = new Map(), policies = [];
@@ -82,13 +93,15 @@ export async function buildSite(read) {
   }
   out.set('js/config.js', encode(CONFIG));
   out.set('js/cf-client.js', await read('cloudflare/web/cf-client.js'));
+  for (const f of FONTS) out.set('assets/fonts/' + f, await read('cloudflare/web/fonts/' + f));
+  out.set('js/class-tools.js', await read('cloudflare/web/class-tools.js'));
   out.set('js/admin-tools.js', await read('cloudflare/web/admin-tools.js'));
   const factor = decode(await read('cloudflare/web/second-factor.html'));
   await page('email-verification', factor); // auth-flow.js sends staff here after login
   await page('mfa', factor);
   out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
   for (const [path, bytes] of out) {
-    if (path.endsWith('.png')) continue;
+    if (/\.(png|woff2|txt)$/.test(path)) continue;
     const hit = decode(bytes).match(FORBIDDEN);
     if (hit) throw new Error('Old backend reference in ' + path + ': ' + hit[0]);
   }

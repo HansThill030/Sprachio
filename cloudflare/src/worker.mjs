@@ -1,6 +1,6 @@
 // Same-origin API for the Cloudflare build. Static files are served by Workers Assets, not by this code.
 import { createHandler, boundedJson, validateInput, ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
-import { authRoute, googleCallback, loadActor, fail } from './auth.mjs';
+import { authRoute, googleCallback, loadActor, cleanup, fail } from './auth.mjs';
 import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
 import { generate, provider } from './ai.mjs';
@@ -40,6 +40,7 @@ async function aiRoute(c, actor, practice) {
 const RPC = {
   sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
   sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
+  sprach_class_access: (c, a, b) => school.classAccess(c.db, a, b?.p_class, b?.p_action),
   sprach_change_role: (c, a, b) => school.changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new)
 };
 
@@ -74,6 +75,7 @@ async function route(c) {
 }
 
 export default {
+  scheduled: (event, env, ctx) => ctx.waitUntil(cleanup(env.DB)),
   async fetch(request, env, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {

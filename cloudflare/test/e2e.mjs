@@ -14,7 +14,8 @@ const write = process.stdout.write.bind(process.stdout);
 console.log = () => {};
 const staging = process.env.STAGING, DB = localD1(), mails = [];
 const { origin, close } = staging ? { origin: staging, close() {} } : await serve(app, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } });
-const link = to => mails.filter(m => m.to === to).pop().text.match(/http\S+/)[0];
+const link = async to => { for (let i = 0; i < 50; i++) { const m = mails.filter(x => x.to === to).pop(); if (m) return m.text.match(/http\S+/)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail to ' + to); };
+const confirm = async (page, url, email) => { await page.goto(url); await page.waitForFunction(() => /Falta um passo/.test(document.querySelector('#authSub').textContent)); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit'); await page.waitForURL('**/trainer-hub'); };
 const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = staging ? 180000 : 30000, problems = [], results = [], calls = [], answers = [];
 let leaving = false; // requests cut by a sign-out are expected to log an error
 const browser = await chromium.launch();
@@ -30,7 +31,6 @@ const check = (name, pass) => { results.push(!!pass); write((pass ? 'PASS ' : 'F
 async function device(options = {}) {
   const context = await browser.newContext({ serviceWorkers: 'allow', ...options });
   await context.route(u => u.origin !== origin, r => r.abort());
-  await context.route('**/chart.umd.min.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.Chart=class{destroy(){}}' }));
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT);
   if (staging) page.on('response', async res => {
@@ -41,7 +41,7 @@ async function device(options = {}) {
     calls.push(entry);
     if (body?.text) answers.push({ ...entry, asked: JSON.parse(res.request().postData()).prompt.slice(0, 160), text: body.text });
   });
-  page.on('request', r => { const u = new URL(r.url()); if (u.origin !== origin && !['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'].includes(u.hostname) && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
+  page.on('request', r => { const u = new URL(r.url()); if (u.origin !== origin && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
   page.on('console', m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push('csp ' + m.text().slice(0, 160)); });
   page.on('console', m => { if (m.type() === 'error' && !leaving && !/Failed to load resource|ERR_FAILED/.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
   // stopProtectedPage() throws this on purpose after a redirect.
@@ -55,14 +55,13 @@ async function register(page, email, name) {
   await page.fill('#inputName', name); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS);
   await page.click('#btnSubmit');
   await page.waitForFunction(() => /Conta solicitada/.test(document.querySelector('#authMsg').textContent));
-  await page.goto(link(email));
-  await page.waitForURL('**/trainer-hub');
+  await confirm(page, await link(email), email);
 }
 
 // Published site: no mail service, so staff accounts exist already and the pupil opens the sign-up link itself.
 async function enter(page, email, name) {
   if (!staging) return register(page, email, name);
-  if (name === 'Aluna Teste') { await page.goto(origin + '/auth-callback#verify=' + seed.signup); return page.waitForURL('**/trainer-hub'); }
+  if (name === 'Aluna Teste') return confirm(page, origin + '/login#verify=' + seed.signup, email);
   await page.goto(origin + '/login'); await page.click('#btnChooseLogin');
   await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit');
   await page.waitForURL(u => !u.pathname.startsWith('/login'));
@@ -188,6 +187,8 @@ try {
   }
   await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');
   check('history lists the five exercises', await S.locator('.hist-card').count() === 5);
+  check('progress chart is drawn with a text alternative', await S.locator('#progressChart svg[aria-label*="5 atividades"] circle').count() === 5);
+  check('fonts come from this site', await S.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'loaded').length === 2; }));
   await DB.prepare("UPDATE vocabulario SET proxima_revisao='2026-01-01'").run();
   // Published site: cards are due tomorrow, so the browser's clock moves instead of the database.
   if (staging) await S.clock.setSystemTime(Date.now() + 2 * 86400000);
@@ -216,7 +217,7 @@ try {
   await M.fill('#inviteName', 'Convidado'); await M.fill('#inviteEmail', 'convidado@example.test');
   await M.getByRole('button', { name: 'Criar convite' }).click();
   await M.getByText(staging ? 'Conta criada. Não há serviço de e-mail' : 'Convite enviado por e-mail.').waitFor();
-  const invited = staging ? (await M.getByText('/reset-password#token=').textContent()).trim() : link('convidado@example.test');
+  const invited = staging ? (await M.getByText('/reset-password#token=').textContent()).trim() : await link('convidado@example.test');
   const G = await device();
   await G.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   await G.goto(invited); await G.waitForSelector('#formWrap', { state: 'visible' });
@@ -299,11 +300,22 @@ try {
     await S.click('#forgotLink'); await S.click('#btnSubmit');
     await S.waitForFunction(() => /enviado/.test(document.querySelector('#authMsg').textContent));
   }
-  await S.goto(staging ? origin + '/reset-password#token=' + seed.reset : link('aluna@example.test'));
+  await S.goto(staging ? origin + '/reset-password#token=' + seed.reset : await link('aluna@example.test'));
   await S.waitForSelector('#formWrap', { state: 'visible' });
   check('reset token leaves the address bar', !S.url().includes('token'));
   await S.fill('#inputNovaSenha', PASS + '-neu'); await S.click('#btnSalvar'); await S.waitForURL('**/login');
   check('password reset works end to end', true);
+  // The AI answer is never trusted as markup, wherever a page expects a number.
+  if (!staging) {
+    const X = await device(); await X.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
+    await X.goto(origin + '/login'); await X.click('#btnChooseLogin'); await X.fill('#inputEmail', 'aluna@example.test'); await X.fill('#inputPassword', PASS + '-neu'); await X.click('#btnSubmit'); await X.waitForURL('**/trainer-hub');
+    const evil = '<iframe srcdoc="<script>parent.alert(1)</script>"></iframe><img src=x onerror=alert("XSS")>';
+    await X.context().route('**/api/v1/practice', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: JSON.stringify({ schritt2_bewertung: Object.fromEntries(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'].map(k => [k, { punkte: evil, begruendung: evil, belege_positiv: [evil], belege_schwach: [evil] }])), schritt3_belegsammlung: { gesamtpunkte: evil, max_punkte: evil, niveaueinschaetzung: evil, niveaubegruendung: evil }, schritt4_sprachanalyse: { grammatikfehler: [{ original: evil, zielstruktur: 'x', kategorie: evil }], orthografiefehler: [], gelungene_strukturen: [{ typ: evil, beleg: evil }], wortschatz: { positiv: [evil], auffaelligkeiten: [evil] } }, schritt5_feedback: { gut_gelungen: [evil], verbessern: [evil], naechstes_lernziel: evil }, vokabelkarten: [] }) }) }));
+    await X.goto(origin + '/freie-korrektur'); await X.fill('#aufgabenstellung', 'Schreibe.'); await X.click('.mode-tab[data-mode=text]'); await X.fill('#textoDigitado', 'Mein Text.'); await X.click('#btnKorrigieren');
+    await X.waitForSelector('#feedback', { state: 'visible' }); await X.waitForTimeout(500);
+    check('hostile AI answer stays text', await X.evaluate(() => !document.querySelector('#feedback iframe, #feedback img[src=x]') && document.querySelector('#feedback').textContent.includes('<iframe')));
+    check('no reset or sign-up token in the page cache', !(await X.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat())).some(u => /token|verify|#|\?/.test(u)));
+  }
   await S.screenshot({ path: shots + 'login-mobile.png' });
   await T.screenshot({ path: shots + 'professor.png' });
 } catch (e) {

@@ -28,7 +28,7 @@ const personal = cols => ({ cols, read: own });
 const TABLES = {
   perfis: {
     cols: ['user_id', 'nome', 'role'],
-    read: a => a.staff ? '(t.user_id=?1 OR EXISTS(SELECT 1 FROM turma_membros m JOIN turmas o ON o.id=m.turma_id WHERE m.user_id=t.user_id AND o.professor_id=?1))' : 't.user_id=?1'
+    read: a => a.staff && a.aal === 2 ? '(t.user_id=?1 OR EXISTS(SELECT 1 FROM turma_membros m JOIN turmas o ON o.id=m.turma_id WHERE m.user_id=t.user_id AND o.professor_id=?1))' : 't.user_id=?1'
   },
   turmas: {
     mfa: true,
@@ -146,6 +146,12 @@ function present(table, row) {
   if ('resolvido' in row) row.resolvido = !!row.resolvido;
   return row;
 }
+// One account must not use up the day's database writes for everybody. Weights follow the rows each write touches.
+const DAILY_WRITES = 1500;
+async function spend(db, user, cost) {
+  const row = await db.prepare('INSERT INTO uso_diario(user_id,dia,contador) VALUES(?1,?2,?3) ON CONFLICT(user_id,dia) DO UPDATE SET contador=contador+excluded.contador WHERE contador+excluded.contador<=?4 RETURNING contador').bind(user, iso().slice(0, 10), cost, DAILY_WRITES).first();
+  if (!row) fail(429, 'daily_limit_reached');
+}
 const wantsRows = request => /return=representation/.test(request.headers.get('prefer') || '');
 
 export async function dataRoute(c, name, actor, body) {
@@ -169,8 +175,10 @@ export async function dataRoute(c, name, actor, body) {
     const max = params.has('limit') ? Number(params.get('limit')) : 1000;
     if (!Number.isInteger(max) || max < 1) fail(400, 'invalid_limit');
     const { results } = await c.db.prepare(sql + ' LIMIT ' + Math.min(max, 1000)).bind(...args).all();
+    if (name === 'turmas' && !actor.staff) for (const r of results) if ('codigo' in r) r.codigo = null; // the teacher hands out the code
     return results.map(r => present(table, r));
   }
+  await spend(c.db, actor.id, name === 'historico' ? 20 : Array.isArray(body) ? body.length : 1);
 
   if (method === 'POST' && table.insert) {
     const spec = table.insert, many = Array.isArray(body);

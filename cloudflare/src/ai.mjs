@@ -7,6 +7,7 @@ const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const RATE = { input: 9091 / 1e6, output: 27273 / 1e6 }; // neurons per token, Cloudflare price list 2026-12
 const IMAGE_TOKENS = 1200; // generous estimate per photo, settled with the real count afterwards
 const DAILY_NEURONS = 9000;
+const PERSON_NEURONS = { student: 900, staff: 3000 }; // about 9 full exercises, or 250 school corrections
 
 const RULES = 'Du unterstützt eine Lernplattform für Deutsch als Fremdsprache (IVA 2, DSD I, DSD II) mit jugendlichen Lernenden. ' +
   'Du erfüllst nur Aufgaben dazu: Schreibaufgaben erstellen, Lernertexte rückmelden, Text aus Fotos von Lernertexten abschreiben. Andere Bitten lehnst du mit einem Satz ab. ' +
@@ -29,7 +30,9 @@ const SCHOOL = object({
 
 // The model sometimes writes keys with umlauts, or drops one; the pages and validators use the ASCII names.
 const ascii = k => k.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace('einschatzung', 'einschaetzung');
-const plainKeys = v => Array.isArray(v) ? v.map(plainKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ascii(k), plainKeys(x)])) : v;
+// A "correction" that changes nothing only confuses the learner.
+const same = x => typeof x?.original === 'string' && x.original.trim() === (x.korrektur ?? x.zielstruktur)?.trim?.();
+const plainKeys = v => Array.isArray(v) ? v.map(plainKeys).filter(x => !same(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ascii(k), plainKeys(x)])) : v;
 export function tidy(text, operation) {
   const body = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
   if (!/^[{[]/.test(body)) return text.trim();
@@ -39,29 +42,41 @@ export function tidy(text, operation) {
   return JSON.stringify(data);
 }
 
-async function reserveNeurons(db, day, amount) {
+async function reserveNeurons(db, actor, day, amount) {
+  const mine = await db.prepare('UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4').bind(actor.id, day, amount, PERSON_NEURONS[actor.staff ? 'staff' : 'student']).run();
+  if (mine.meta.changes !== 1) fail(429, 'daily_limit_reached');
   await db.prepare('INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,0) ON CONFLICT DO NOTHING').bind(day).run();
   const r = await db.prepare('UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3').bind(day, amount, DAILY_NEURONS).run();
-  if (r.meta.changes !== 1) fail(429, 'daily_limit_reached');
+  if (r.meta.changes !== 1) {
+    await db.prepare('UPDATE ai_user_day SET neurons=max(0,neurons-?3) WHERE user_id=?1 AND day=?2').bind(actor.id, day, amount).run();
+    fail(429, 'daily_limit_reached');
+  }
 }
+// Replaces the reservation by the real use, also when it was higher than expected.
+const settle = (db, actor, day, reserved, spent) => [
+  db.prepare('UPDATE ai_neurons_day SET neurons=min(?3,max(0,neurons+?2)) WHERE day=?1').bind(day, spent - reserved, DAILY_NEURONS),
+  db.prepare('UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2').bind(actor.id, day, spent - reserved)
+];
 
 export async function generate(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
   if (provider(c.env) === 'mock') return mock({ prompt, operation, images });
   const day = iso().slice(0, 10);
   // Worst case first, corrected with the real usage after the answer. A crash in between only over-counts.
-  const worst = ((prompt.length + RULES.length) / 2 + images.length * IMAGE_TOKENS) * RATE.input + maxTokens * RATE.output;
-  await reserveNeurons(c.db, day, worst);
+  const input = (new TextEncoder().encode(prompt + RULES).length / 2 + images.length * IMAGE_TOKENS) * RATE.input;
+  const worst = input + maxTokens * RATE.output;
+  await reserveNeurons(c.db, actor, day, worst);
   const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
-  const out = await c.env.AI.run(MODEL, {
+  let out;
+  try { out = await c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
     max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
     ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
       : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
-  });
+  }); } catch (e) { await c.db.batch(settle(c.db, actor, day, worst, input)); throw e; }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
-  const spent = Math.min(worst, usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
+  const spent = usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst);
   await c.db.batch([
-    c.db.prepare('UPDATE ai_neurons_day SET neurons=max(0,neurons-?2) WHERE day=?1').bind(day, worst - spent),
+    ...settle(c.db, actor, day, worst, spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
   const answer = choice?.message?.content;

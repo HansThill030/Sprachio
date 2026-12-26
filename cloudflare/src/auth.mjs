@@ -10,6 +10,7 @@ const enc = new TextEncoder();
 const DAY = 86400000;
 const PBKDF2_ROUNDS = 100000; // Workers runtime maximum
 const SLOT_MS = 15 * 60000;
+const STAFF_MS = 12 * 3600000;
 export const fail = (status, code) => { throw new ApiError(status, code); };
 export const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
@@ -138,6 +139,21 @@ const cleanPassword = v => {
   return v;
 };
 const cleanToken = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : fail(400, 'invalid_token');
+// One subscriber owns a whole IPv6 /64, so the last half of the address must not reset a limit.
+export function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::').map(x => x ? x.split(':') : []);
+  return (tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head).slice(0, 4).join(':');
+}
+// Failures count, successes do not: a whole school can sign in from one address.
+const refund = async (db, names) => db.prepare('UPDATE auth_rate SET hits=max(0,hits-1) WHERE key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(await Promise.all(names.map(sha256)))).run();
+// Daily, from the cron trigger.
+export const cleanup = db => db.batch([
+  db.prepare('DELETE FROM session WHERE expiresAt<?1').bind(iso()),
+  db.prepare('DELETE FROM verification WHERE expiresAt<?1').bind(iso()),
+  db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1),
+  db.prepare('DELETE FROM uso_diario WHERE dia<?1').bind(iso(Date.now() - 7 * DAY).slice(0, 10))
+]);
 export const publicUser = a => ({ id: a.id, email: a.email, name: a.name, role: a.role });
 
 // The role is read from D1 on every request; nothing about identity comes from the client.
@@ -145,14 +161,17 @@ export async function loadActor(c) {
   const { headers, response } = await library(c).api.getSession({ headers: c.request.headers, returnHeaders: true });
   if (!response) return null;
   forward(c, headers);
-  const { user, session } = response, find = () => c.db.prepare('SELECT role FROM perfis WHERE user_id=?1').bind(user.id).first();
+  const { user, session } = response, find = () => c.db.prepare('SELECT role,suspended_at FROM perfis WHERE user_id=?1').bind(user.id).first();
   let row = await find();
   if (!row) { // first visit through Google
     await c.db.prepare("INSERT INTO perfis(user_id,nome,role,updated_at) VALUES(?1,?2,'student',?3) ON CONFLICT DO NOTHING").bind(user.id, String(user.name || '').slice(0, 80), iso()).run();
     row = await find();
   }
+  if (row.suspended_at) return null;
   const staff = row.role === 'teacher' || row.role === 'admin';
-  return { id: user.id, email: user.email, name: user.name, role: row.role, aal: session.aal, staff, sessionId: session.id };
+  // The second factor lasts one school day, not as long as the session.
+  const aal = session.aal === 2 && Date.now() - new Date(session.createdAt) > STAFF_MS ? 1 : session.aal;
+  return { id: user.id, email: user.email, name: user.name, role: row.role, aal, staff, sessionId: session.id };
 }
 
 /* ---------- E-mail and human check ---------- */
@@ -207,24 +226,32 @@ const routes = {
     const email = cleanEmail(b.email), password = cleanPassword(b.password);
     const name = typeof b.name === 'string' ? b.name.trim() : '';
     if (!name || name.length > 80) fail(400, 'invalid_name');
-    await limit(c.db, 'signup-ip:' + c.ip, 60);
-    await limit(c.db, 'signup:' + email, 5);
     await requireHuman(c, b.human);
-    // Nothing is created until the mailbox owner confirms, so an address cannot be pre-claimed.
+    await limit(c.db, 'signup-ip:' + network(c.ip), 600);
+    await limit(c.db, 'signup:' + email, 10);
     const hash = await hashPassword(password);
+    // After the answer, so its timing does not tell whether the address has an account.
+    c.waitUntil((async () => {
     const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first();
     if (exists) sendMail(c, email, 'Sprachio: você já tem uma conta', 'Alguém tentou criar uma conta com este e-mail. Se foi você, entre ou redefina a senha em ' + c.url.origin + '/login');
     else {
       const token = await putToken(c.db, 'signup:' + email, JSON.stringify({ email, name, hash }), DAY);
-      sendMail(c, email, 'Sprachio: confirme seu e-mail', 'Confirme sua conta (válido por 24 horas): ' + c.url.origin + '/auth-callback#verify=' + token);
+      sendMail(c, email, 'Sprachio: confirme seu e-mail', 'Confirme sua conta com a senha que você escolheu (válido por 24 horas): ' + c.url.origin + '/login#verify=' + token);
     }
+    })());
     return { ok: true };
   },
   async 'verify-email'(c, b) {
-    const row = await c.db.prepare("DELETE FROM verification WHERE id=?1 AND identifier LIKE 'signup:%' AND expiresAt>?2 RETURNING value")
-      .bind(await sha256(cleanToken(b.token)), iso()).first();
+    // The link proves the mailbox, the password proves it is the same person: a stranger can also ask for a link
+    // to this address, with a password of their own.
+    const link = await sha256(cleanToken(b.token));
+    await limit(c.db, 'verify:' + link, 10);
+    const row = await c.db.prepare("SELECT value FROM verification WHERE id=?1 AND identifier LIKE 'signup:%' AND expiresAt>?2").bind(link, iso()).first();
     if (!row) fail(400, 'invalid_token');
-    const { email, name, hash } = JSON.parse(row.value), id = crypto.randomUUID(), now = iso();
+    const { email, name, hash } = JSON.parse(row.value);
+    if (typeof b.password !== 'string' || b.password.length > 128 || !await checkPassword(b.password, hash)) fail(401, 'signup_password_mismatch');
+    if (!await c.db.prepare('DELETE FROM verification WHERE id=?1 RETURNING id').bind(link).first()) fail(400, 'invalid_token');
+    const id = crypto.randomUUID(), now = iso();
     if (await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first()) fail(400, 'invalid_token');
     await c.db.batch([
       c.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?1,?2,?3,1,?4,?4)').bind(id, name, email, now),
@@ -238,24 +265,26 @@ const routes = {
   async login(c, b) {
     const email = cleanEmail(b.email);
     if (typeof b.password !== 'string' || !b.password || b.password.length > 128) fail(400, 'invalid_password');
-    await limit(c.db, 'login-ip:' + c.ip, 200); // a whole school can share one address
-    await limit(c.db, 'login:' + email, 10);
-    await requireHuman(c, b.human);
+    await requireHuman(c, b.human); // before the counters, so junk requests cannot lock anybody out
+    const place = network(c.ip), counters = ['login-ip:' + place, 'login:' + email + '|' + place, 'login:' + email];
+    await limit(c.db, counters[0], 300);
+    await limit(c.db, counters[1], 10);
+    await limit(c.db, counters[2], 100);
     const res = await library(c).api.signInEmail({ body: { email, password: b.password }, headers: c.request.headers, asResponse: true });
     if (!res.ok) fail(res.status >= 500 ? 503 : 401, res.status >= 500 ? 'service_unavailable' : 'invalid_credentials');
-    forward(c, res.headers);
     const { user } = await res.json();
-    const row = await c.db.prepare('SELECT role FROM perfis WHERE user_id=?1').bind(user.id).first();
-    c.waitUntil(c.db.batch([
-      c.db.prepare('DELETE FROM session WHERE expiresAt<?1').bind(iso()),
-      c.db.prepare('DELETE FROM verification WHERE expiresAt<?1').bind(iso()),
-      c.db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1)
-    ]).catch(() => {}));
+    c.waitUntil(refund(c.db, counters));
+    const row = await c.db.prepare('SELECT role,suspended_at FROM perfis WHERE user_id=?1').bind(user.id).first();
+    if (row?.suspended_at) {
+      await c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id).run();
+      fail(403, 'account_suspended');
+    }
+    forward(c, res.headers);
     return { user: publicUser({ ...user, role: row?.role || 'student' }), aal: 1 };
   },
   async google(c) {
     if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) fail(503, 'google_unavailable');
-    await limit(c.db, 'google-ip:' + c.ip, 200);
+    await limit(c.db, 'google-ip:' + network(c.ip), 1000);
     const res = await library(c).api.signInSocial({ body: { provider: 'google', callbackURL: c.url.origin + '/auth-callback', errorCallbackURL: c.url.origin + '/login', disableRedirect: true }, headers: c.request.headers, asResponse: true });
     if (!res.ok) fail(503, 'google_unavailable');
     forward(c, res.headers);
@@ -270,14 +299,16 @@ const routes = {
   async forgot(c, b) {
     requireMail(c.env);
     const email = cleanEmail(b.email);
-    await limit(c.db, 'forgot-ip:' + c.ip, 60);
-    await limit(c.db, 'forgot:' + email, 5);
     await requireHuman(c, b.human);
+    await limit(c.db, 'forgot-ip:' + network(c.ip), 200);
+    await limit(c.db, 'forgot:' + email, 5);
+    c.waitUntil((async () => {
     const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email).first();
     if (row) {
       const token = await putToken(c.db, 'reset:' + row.id, '', 3600000);
       sendMail(c, email, 'Sprachio: redefinir senha', 'Redefina sua senha (válido por 1 hora): ' + c.url.origin + '/reset-password#token=' + token);
     }
+    })());
     return { ok: true };
   },
   async 'reset-check'(c, b) {
@@ -290,7 +321,8 @@ const routes = {
     const { user } = await routes['reset-check'](c, b);
     const hash = await hashPassword(password);
     const [changed] = await c.db.batch([
-      c.db.prepare("UPDATE account SET password=?2,updatedAt=?4 WHERE userId=?1 AND providerId='credential' AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)").bind(user.id, hash, id, iso()),
+      // Insert covers accounts that so far only used Google.
+      c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?5,u.id,'credential',u.id,?2,?4,?4 FROM \"user\" u WHERE u.id=?1 AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4) ON CONFLICT(providerId,accountId) DO UPDATE SET password=excluded.password,updatedAt=excluded.updatedAt").bind(user.id, hash, id, iso(), crypto.randomUUID()),
       c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('reset:' + user.id),
       c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)
     ]);

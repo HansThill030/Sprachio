@@ -21,7 +21,7 @@ export async function joinClass(db, actor, code) {
   const klass = await db.prepare('SELECT id FROM turmas WHERE codigo=?1 AND aberta=1').bind(code).first();
   if (!klass) return 'unavailable';
   const [joined] = await db.batch([
-    db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 AND aberta=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()),
+    db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 AND aberta=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') AND NOT EXISTS(SELECT 1 FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2) ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()),
     audit(db, actor.id, 'CLASS_JOIN', actor.id, { turma_id: klass.id })
   ]);
   if (joined.meta.changes === 1) return 'joined';
@@ -37,9 +37,25 @@ export async function removeMember(db, actor, klass, member) {
   }
   const [gone] = await db.batch([
     db.prepare('DELETE FROM turma_membros WHERE turma_id=?1 AND user_id=?2').bind(klass, member),
-    audit(db, actor.id, self ? 'CLASS_LEAVE' : 'CLASS_REMOVE_MEMBER', member, { turma_id: klass })
+    audit(db, actor.id, self ? 'CLASS_LEAVE' : 'CLASS_REMOVE_MEMBER', member, { turma_id: klass }),
+    // Someone the teacher removed cannot come back with the same code; leaving on your own blocks nothing.
+    ...(self ? [] : [db.prepare('INSERT INTO turma_bloqueios(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE changes()=1 ON CONFLICT DO NOTHING').bind(klass, member, iso())])
   ]);
   return gone.meta.changes === 1 ? 'removed' : 'unavailable';
+}
+
+// The owner closes or opens the class, or issues a new code. A new code also readmits people removed before.
+export async function classAccess(db, actor, klass, action) {
+  if (!UUID.test(klass || '') || !['open', 'close', 'rotate'].includes(action) || !actor.staff || actor.aal < 2) return 'denied';
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b & 31]).join('');
+  const set = { open: 'aberta=1', close: 'aberta=0', rotate: 'codigo=?3' }[action];
+  const args = action === 'rotate' ? [klass, actor.id, code] : [klass, actor.id];
+  const [done] = await db.batch([
+    db.prepare('UPDATE turmas SET ' + set + ' WHERE id=?1 AND professor_id=?2 RETURNING codigo,aberta').bind(...args),
+    audit(db, actor.id, 'CLASS_' + action.toUpperCase(), null, { turma_id: klass }),
+    ...(action === 'rotate' ? [db.prepare('DELETE FROM turma_bloqueios WHERE turma_id=?1 AND changes()=1').bind(klass)] : [])
+  ]);
+  return done.results.length ? { codigo: done.results[0].codigo, aberta: !!done.results[0].aberta } : 'denied';
 }
 
 export async function changeRole(db, actor, target, expected, next) {

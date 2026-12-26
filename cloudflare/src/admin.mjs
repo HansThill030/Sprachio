@@ -5,6 +5,7 @@ import { UUID } from './data.mjs';
 const OWN = { perfis: 'user_id', turma_membros: 'user_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
 
 export async function exportData(c, actor) {
+  if (actor.staff && actor.aal < 2) fail(403, 'mfa_required');
   const names = Object.keys(OWN);
   const rows = await c.db.batch([
     c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
@@ -21,7 +22,7 @@ const log = (db, actor, action, target, metadata) => db.prepare('INSERT INTO aud
 const operations = {
   async users(c, a, b) {
     const text = typeof b.query === 'string' ? b.query.trim().toLowerCase().slice(0, 100) : '';
-    const { results } = await c.db.prepare('SELECT u.id,u.name,u.email,p.role FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE instr(lower(u.name)||char(10)||u.email,?1)>0 OR ?1=\'\' ORDER BY u.createdAt DESC LIMIT 50').bind(text).all();
+    const { results } = await c.db.prepare('SELECT u.id,u.name,u.email,p.role,p.suspended_at IS NOT NULL suspended FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE instr(lower(u.name)||char(10)||u.email,?1)>0 OR ?1=\'\' ORDER BY u.createdAt DESC LIMIT 50').bind(text).all();
     return results;
   },
   async invite(c, a, b) {
@@ -40,6 +41,34 @@ const operations = {
     const mailed = sendMail(c, email, 'Sprachio: convite', 'Você recebeu um convite para o Sprachio. Crie sua senha em até 72 horas: ' + link);
     return mailed ? { state: 'mailed' } : { state: 'link', link };
   },
+  // For an expired invite, or someone without a working mailbox. Never for another admin.
+  async link(c, a, b) {
+    const u = UUID.test(b.id || '') && await c.db.prepare("SELECT u.id,u.email FROM \"user\" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin' AND p.suspended_at IS NULL").bind(b.id).first();
+    if (!u) return { state: 'unavailable' };
+    await log(c.db, a.id, 'PASSWORD_LINK', u.id, {}).run();
+    const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + u.id, '', 72 * 3600000);
+    return sendMail(c, u.email, 'Sprachio: crie sua senha', 'Um administrador enviou este link para você criar uma nova senha em até 72 horas: ' + link) ? { state: 'mailed' } : { state: 'link', link };
+  },
+  async suspend(c, a, b) {
+    if (!UUID.test(b.id || '') || typeof b.on !== 'boolean') fail(400, 'invalid_field');
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE perfis SET suspended_at=?2 WHERE user_id=?1 AND role<>'admin'").bind(b.id, b.on ? iso() : null),
+      c.db.prepare('DELETE FROM session WHERE userId=?1 AND changes()=1').bind(b.id),
+      log(c.db, a.id, b.on ? 'ACCOUNT_SUSPEND' : 'ACCOUNT_RESTORE', b.id, {})
+    ]);
+    return { state: r.meta.changes ? 'saved' : 'unavailable' };
+  },
+  // Lets a teacher leave: pupils' work stays, under the new teacher. School AI must be approved again.
+  async 'class-transfer'(c, a, b) {
+    const to = typeof b.email === 'string' && await c.db.prepare("SELECT u.id FROM \"user\" u JOIN perfis p ON p.user_id=u.id WHERE u.email=?1 AND p.role IN('teacher','admin') AND p.suspended_at IS NULL").bind(b.email.trim().toLowerCase()).first();
+    if (!UUID.test(b.id || '') || !to) return { state: 'unavailable' };
+    const [r] = await c.db.batch([
+      c.db.prepare('UPDATE turmas SET professor_id=?2 WHERE id=?1 AND professor_id<>?2').bind(b.id, to.id),
+      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1').bind(b.id),
+      log(c.db, a.id, 'CLASS_TRANSFER', to.id, { turma_id: b.id })
+    ]);
+    return { state: r.meta.changes ? 'saved' : 'unavailable' };
+  },
   async requests(c) {
     const { results } = await c.db.prepare("SELECT r.request_id,r.kind,r.created_at,u.name,u.email,p.role FROM privacy_requests r JOIN \"user\" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id WHERE r.state='pending' ORDER BY r.created_at LIMIT 100").all();
     return results;
@@ -51,15 +80,18 @@ const operations = {
     const erase = b.action === 'complete' && r.kind === 'delete';
     // Staff accounts carry classes and student work; they are demoted and emptied first, on purpose.
     if (erase && r.role !== 'student') return { state: 'blocked' };
-    const works = '(SELECT id FROM entregas_turma WHERE aluno_id=?1)';
+    const at = iso(), works = '(SELECT id FROM entregas_turma WHERE aluno_id=?1)';
+    // Every later statement checks that this call closed the request, so a denial by someone else wins completely.
+    const won = "EXISTS(SELECT 1 FROM privacy_requests WHERE request_id=?2 AND state='completed' AND closed_by=?3 AND closed_at=?4)";
     const done = await c.db.batch([
-      c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === 'complete' ? 'completed' : 'denied', a.id, iso()),
-      log(c.db, a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, { request: b.id, kind: r.kind, action: b.action }),
+      c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === 'complete' ? 'completed' : 'denied', a.id, at),
+      c.db.prepare('INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1').bind(crypto.randomUUID(), a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
       ...(erase ? [
-        'DELETE FROM ai_school_attempts WHERE delivery_id IN ' + works, 'DELETE FROM ai_school_review_versions WHERE delivery_id IN ' + works,
-        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'privacy_requests', 'turma_membros', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => 'DELETE FROM ' + t + ' WHERE user_id=?1'),
-        'DELETE FROM "user" WHERE id=?1' // the rest cascades
-      ].map(q => c.db.prepare(q).bind(r.user_id)) : [])
+        'ai_school_attempts WHERE delivery_id IN ' + works, 'ai_school_review_versions WHERE delivery_id IN ' + works,
+        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'turma_membros', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => t + ' WHERE user_id=?1'),
+        '"user" WHERE id=?1', // the rest cascades
+        'privacy_requests WHERE user_id=?1' // last: the condition reads it
+      ].map(q => c.db.prepare('DELETE FROM ' + q + ' AND ' + won).bind(r.user_id, b.id, a.id, at)) : [])
     ]);
     return { state: done[0].meta.changes === 1 ? (erase ? 'erased' : 'closed') : 'unavailable' };
   },

@@ -45,6 +45,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return; // não intercepta chamadas externas (Supabase etc.)
   if (event.request.method !== 'GET') return;
+  if (['/reset-password', '/auth-callback'].includes(url.pathname)) return; // links with a token never reach the cache
 
   // HTML/JS precisam sempre tentar a versão atual do servidor primeiro.
   // Caso contrário, uma versão antiga do app.js pode continuar sendo usada
@@ -55,21 +56,23 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('.js');
 
+  // Pages are stored by path only: a query or fragment can hold personal data.
+  const key = event.request.destination === 'document' ? url.origin + url.pathname : event.request;
   event.respondWith(
     (isAppCode
       ? fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, clone));
           }
           return networkResponse;
-        }).catch(() => caches.match(event.request))
+        }).catch(() => caches.match(key))
       : caches.match(event.request).then((cached) => {
           const fetchPromise = fetch(event.request)
             .then((networkResponse) => {
               if (networkResponse && networkResponse.ok) {
                 const clone = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                caches.open(CACHE_NAME).then((cache) => cache.put(key, clone));
               }
               return networkResponse;
             })

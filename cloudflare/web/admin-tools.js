@@ -30,12 +30,28 @@ function accounts() {
   const [label, input] = field('findUser', 'Nome ou e-mail'), list = el('div');
   const search = () => act(async () => {
     const rows = await call('users', { query: input.value });
-    list.replaceChildren(...rows.map(u => el('p', {}, u.name + ' · ' + u.email + ' · ' + ({ student: 'aluno', teacher: 'professor', admin: 'administrador' })[u.role] + ' ', ...(u.role === 'admin' ? [] : [button('Mudar papel', () => {
+    const newLink = u => act(async () => {
+      if (!confirm('Criar um link de senha para ' + u.email + '? A senha atual continua valendo até o link ser usado.')) return '';
+      const r = await call('link', { id: u.id });
+      if (r.state === 'unavailable') return 'Não é possível para esta conta.';
+      if (r.state === 'mailed') return 'Link enviado por e-mail.';
+      const p = el('p', { textContent: r.link });
+      p.style.wordBreak = 'break-all';
+      list.prepend(p);
+      return 'Entregue este link só à pessoa. Vale 72 horas e não será mostrado de novo.';
+    });
+    const suspend = u => act(async () => {
+      if (!u.suspended && !confirm('Suspender ' + u.name + '? A pessoa sai na hora e não entra mais. Nada é apagado.')) return '';
+      await call('suspend', { id: u.id, on: !u.suspended });
+      setTimeout(search);
+      return 'Salvo.';
+    });
+    list.replaceChildren(...rows.map(u => el('p', {}, u.name + ' · ' + u.email + ' · ' + ({ student: 'aluno', teacher: 'professor', admin: 'administrador' })[u.role] + (u.suspended ? ' · suspensa ' : ' '), ...(u.role === 'admin' ? [] : [button('Mudar papel', () => {
       document.getElementById('target').value = u.id;
       document.getElementById('expected').value = u.role;
       document.getElementById('next').value = u.role === 'student' ? 'teacher' : 'student';
       document.getElementById('submitRole').focus();
-    })]))));
+    }), button('Link de senha', () => newLink(u)), button(u.suspended ? 'Reativar' : 'Suspender', () => suspend(u))]))));
     return rows.length ? rows.length + ' conta(s)' : 'Nenhuma conta encontrada.';
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
@@ -76,11 +92,17 @@ function requests() {
   body.append(button('Atualizar lista', load), list);
 }
 function classes() {
-  const { body, act } = panel('IA por turma', 'Libera a correção por IA de uma turma por 180 dias. Aluno e professor também precisam permitir, cada um na sua conta.');
+  const { body, act } = panel('Turmas', 'Libere a correção por IA por 180 dias (aluno e professor também precisam permitir) ou passe a turma para outro professor.');
   const list = el('div');
   const load = () => act(async () => {
     const rows = await call('classes');
-    list.replaceChildren(...rows.map(t => el('p', {}, t.nome + ' · ' + t.professor + ' · ' + (t.active ? 'liberada ' : 'bloqueada '), button(t.active ? 'Bloquear' : 'Liberar', () => act(async () => { await call('class-ai', { id: t.id, enabled: !t.active }); setTimeout(load); return 'Salvo.'; })))));
+    list.replaceChildren(...rows.map(t => el('p', {}, t.nome + ' · ' + t.professor + ' · ' + (t.active ? 'liberada ' : 'bloqueada '), button(t.active ? 'Bloquear' : 'Liberar', () => act(async () => { await call('class-ai', { id: t.id, enabled: !t.active }); setTimeout(load); return 'Salvo.'; })), button('Transferir', () => act(async () => {
+      const email = prompt('E-mail do professor que vai receber "' + t.nome + '". Ele verá todas as entregas da turma:');
+      if (!email) return '';
+      if ((await call('class-transfer', { id: t.id, email })).state !== 'saved') return 'Não há professor com este e-mail, ou a turma já é dele.';
+      setTimeout(load);
+      return 'Turma transferida.';
+    })))));
     return rows.length ? '' : 'Nenhuma turma.';
   });
   body.append(button('Atualizar lista', load), list);

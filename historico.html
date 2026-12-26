@@ -17,7 +17,6 @@
 <link rel="preload" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"></noscript>
 <link rel="stylesheet" href="css/styles.css">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
 <body>
 <div class="wrap" role="main">
@@ -49,7 +48,7 @@
   <div id="chartWrap" style="display:none;margin-bottom:28px;">
     <div class="section-label">Evolução ao longo do tempo</div>
     <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;">
-      <canvas id="progressChart" height="90"></canvas>
+      <div id="progressChart"></div>
     </div>
   </div>
 
@@ -129,7 +128,7 @@ async function carregar(){
     renderStats();
     renderLista();
     analisarErros();
-    if (window.Chart) renderChart(); // the list must not depend on the chart CDN
+    renderChart();
   } catch(e){
     el.innerHTML='<div class="hist-empty">Não foi possível carregar. Recarregue a página.</div>';
   }
@@ -275,7 +274,7 @@ function exportarPDF(r){
 
   const win = window.open('', '_blank');
   win.document.write(`
-    <html><head><meta charset="UTF-8"><title>${r.thema} — Sprachio</title>
+    <html><head><meta charset="UTF-8"><title>${escapeHtml(r.thema)} — Sprachio</title>
     <style>
       body{font-family:Arial,sans-serif;color:#1e1b4b;max-width:700px;margin:40px auto;padding:0 20px;line-height:1.6;}
       h1{font-size:1.4rem;margin-bottom:4px;}
@@ -314,57 +313,24 @@ function exportarPDF(r){
 }
 
 /* ---------- Gráfico de evolução ---------- */
-let chartInstance = null;
 function renderChart(){
   const dados = [...todosDados].filter(r => r.nivel_atingido).reverse(); // ordem cronológica
   const wrap = $('chartWrap');
   if (dados.length < 2) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'block';
 
-  const labels = dados.map(r => new Date(r.created_at).toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit' }));
-  const valores = dados.map(r => niveauParaNum(r.nivel_atingido));
+  const W = 640, H = 190, left = 34, right = 14, top = 12, bottom = 26;
+  const x = i => left + i * (W - left - right) / (dados.length - 1);
+  const y = v => top + (5 - v) * (H - top - bottom) / 5;
+  const dia = r => new Date(r.created_at).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' });
   const cores = { A2:'#6366f1', B1:'#a855f7', C1:'#0f9d6d' };
-  const pointColors = dados.map(r => cores[r.niveau] || '#6366f1');
-
-  const ctx = $('progressChart').getContext('2d');
-  if (chartInstance) chartInstance.destroy();
-  chartInstance = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [{
-        data: valores,
-        borderColor: '#6366f1',
-        backgroundColor: 'rgba(99,102,241,0.08)',
-        pointBackgroundColor: pointColors,
-        pointRadius: 5,
-        pointHoverRadius: 7,
-        tension: 0.25,
-        fill: true,
-      }]
-    },
-    options: {
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: (ctx) => dados[ctx.dataIndex].nivel_atingido + ' — ' + niveauLabelHist(dados[ctx.dataIndex].niveau)
-          }
-        }
-      },
-      scales: {
-        y: {
-          min: 0, max: 5,
-          ticks: {
-            stepSize: 1,
-            callback: (v) => ({0:'',1:'A2',2:'B1',3:'B2',4:'C1',5:'C1+'})[v] || ''
-          },
-          grid: { color: '#e6e3f4' }
-        },
-        x: { grid: { display:false } }
-      }
-    }
-  });
+  const pontos = dados.map((r, i) => [x(i), y(niveauParaNum(r.nivel_atingido))]);
+  const cada = Math.ceil(dados.length / 8); // no máximo cerca de oito datas no eixo
+  $('progressChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${escapeHtml('Nível alcançado em ' + dados.length + ' atividades, de ' + dia(dados[0]) + ' a ' + dia(dados.at(-1)) + '. Primeira: ' + dados[0].nivel_atingido + '. Última: ' + dados.at(-1).nivel_atingido + '.')}" style="display:block;font-size:11px;">
+    ${['A2','B1','B2','C1','C1+'].map((n, i) => `<line x1="${left}" x2="${W - right}" y1="${y(i + 1)}" y2="${y(i + 1)}" stroke="var(--line)"/><text x="${left - 8}" y="${y(i + 1) + 4}" text-anchor="end" fill="var(--ink-soft)">${n}</text>`).join('')}
+    <polyline points="${pontos.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="#6366f1" stroke-width="2" stroke-linejoin="round"/>
+    ${dados.map((r, i) => `<circle cx="${pontos[i][0].toFixed(1)}" cy="${pontos[i][1].toFixed(1)}" r="5" fill="${cores[r.niveau] || '#6366f1'}"><title>${escapeHtml(dia(r) + ': ' + r.nivel_atingido + ' — ' + niveauLabelHist(r.niveau))}</title></circle>${i % cada ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="${i ? i === dados.length - 1 ? 'end' : 'middle' : 'start'}" fill="var(--ink-soft)">${dia(r)}</text>`}`).join('')}
+  </svg>`;
 }
 
 document.querySelectorAll('.filter-btn').forEach(btn=>{
