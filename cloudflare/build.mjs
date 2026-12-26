@@ -30,7 +30,7 @@ function transform(path, text) {
   if (path === 'historico.html') t = once(t, 'guardados no Supabase', 'guardados na Cloudflare', path);
   if (path === 'professor.html') {
     // The shared page reads a data attribute that does not exist, so its delete button never worked.
-    t = once(t, "await sbFetch(`aufgabas_turma?id=eq.${btn.dataset.delAtividade}`, { method:'DELETE' });",
+    t = once(t, "await sbFetch(\x60aufgabas_turma?id=eq.$" + "{btn.dataset.delAtividade}\x60, { method:'DELETE' });",
       "const r=await sbFetch('aufgabas_turma?id=eq.'+encodeURIComponent(btn.dataset.delAufgabe),{method:'DELETE'});if(!r.ok){alert('Atividade não excluída. Atividades com entregas são mantidas.');return;}", path);
   }
   if (path === 'service-worker.js') {
