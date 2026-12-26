@@ -320,7 +320,7 @@ export async function runContract(app, env, origin, part) {
     ok('admin operations refused to others', (await Promise.all([A, T].flatMap(p => ['users', 'invite', 'requests', 'close-request', 'classes', 'class-ai', 'report'].map(n => admin(p, n))))).every(x => x.status === 403));
     const guest = { email: 'convidada-' + run + '@example.test', name: 'Convidada', role: 'student' };
     r = (await admin(M, 'report')).data;
-    ok('report counts AI use without names or texts', r.usage.some(u => u.operation === 'school_correction' && u.ok >= 1 && u.failed >= 1) && r.retention.usage_90_days === 0 && !/example\.test/.test(JSON.stringify(r)), r);
+    ok('report counts AI use without names or texts', r.usage.some(u => u.operation === 'practice' && u.ok >= 1 && u.failed >= 1) && r.retention.usage_90_days === 0 && !/example\.test/.test(JSON.stringify(r)), r);
     ok('nobody invites an admin', (await admin(M, 'invite', { ...guest, role: 'admin' })).status === 400);
     ok('invite is mailed, not shown', (r = await admin(M, 'invite', guest)).data.state === 'mailed' && !r.data.link, r);
     ok('second invite to the same address refused', (await admin(M, 'invite', guest)).status === 409);
