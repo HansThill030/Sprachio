@@ -66,6 +66,11 @@ async function enter(page, email, name) {
   await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit');
   await page.waitForURL(u => !u.pathname.startsWith('/login'));
 }
+async function allow(page, which) {
+  await page.waitForFunction(() => /carregadas/.test(document.querySelector('#privacySettings').textContent));
+  await page.locator('#privacySettings input[type=checkbox]').nth(which).check();
+  await Promise.all([page.waitForResponse(r => /\/ai$/.test(r.url()) && r.request().postData().includes('"set"') && r.ok()), page.getByRole('button', { name: 'Salvar preferências' }).click()]);
+}
 async function factor(page) {
   await page.goto(origin + '/professor');
   await page.waitForURL('**/email-verification');
@@ -144,9 +149,7 @@ try {
   check('published feedback reaches the student', (await S.textContent('#classAssignmentsList')).includes('Bom trabalho'));
 
   await S.waitForSelector('#privacySettings input[type=checkbox]');
-  await S.locator('#privacySettings input[type=checkbox]').first().check();
-  await S.getByRole('button', { name: 'Salvar preferências' }).click();
-  await S.waitForFunction(() => /carregadas/.test(document.querySelector('#privacySettings').textContent));
+  await allow(S, 0);
   await S.goto(origin + '/trainer'); await S.waitForSelector('#niveauRow button');
   const TEXTS = staging ? {
     'IVA 2': 'Liebe Anna, ich habe am Samstag Geburtstag und mache ein Party. Kannst du kommen? Wir essen Kuchen und spielen in den Garten. Mein Vater hat viele Getränke gekauft. Schreib mir bitte schnell. Viele Grüße, Tom',
@@ -231,13 +234,13 @@ try {
   await M.getByRole('button', { name: 'Atualizar lista' }).last().click();
   await M.getByRole('button', { name: 'Liberar' }).click(); await M.getByRole('button', { name: 'Bloquear' }).waitFor();
   check('admin allows AI for a class', true);
+  await M.getByRole('button', { name: 'Ver relatório' }).click(); await M.getByText('Dados antigos:').waitFor();
+  check('admin reads the usage and retention report', true);
 
   // School AI needs all three permissions: class (just given), teacher and student.
   for (const page of [S, T]) {
     await page.goto(origin + '/trainer-hub'); await page.waitForSelector('#privacySettings input[type=checkbox]');
-    await page.locator('#privacySettings input[type=checkbox]').nth(1).check();
-    await page.getByRole('button', { name: 'Salvar preferências' }).click();
-    await page.waitForFunction(() => /carregadas/.test(document.querySelector('#privacySettings').textContent));
+    await allow(page, 1);
   }
   await T.goto(origin + '/professor'); await T.waitForSelector('.class-card'); await T.click('.class-card');
   await post('Aufgabe Drei');

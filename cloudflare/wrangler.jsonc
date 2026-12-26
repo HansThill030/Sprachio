@@ -21,5 +21,6 @@
   "kv_namespaces": [{ "binding": "CACHE", "id": "6de24bd95b594901a5c6cddcf870e51e" }],
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprach-staging-storage" }],
   "placement": { "mode": "smart" },
-  "observability": { "enabled": true, "redact_query_string": true, "traces": { "enabled": true } }
+  // Invocation logs and traces would store each visitor's IP address, city and browser. The Worker logs path and status itself.
+  "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } }
 }

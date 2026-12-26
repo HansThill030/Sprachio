@@ -14,6 +14,7 @@ const MUTANTS = [
   ['data.mjs', ' AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)', '', 'keep answered tasks'],
   ['data.mjs', 'if (!cols.every(c => table.cols.includes(c)))', 'if (false)', 'column allowlist'],
   ['auth.mjs', 'AND lastStep<?2 ', '', 'TOTP replay'],
+  ['auth.mjs', ', ipAddress: null, userAgent: null', '', 'no address or browser in sessions'],
   ['auth.mjs', "if (row.hits > max) fail(429, 'too_many_attempts');", '', 'login rate limit'],
   ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],
   ['auth.mjs', "c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)", "c.db.prepare('SELECT ?1').bind(user.id)", 'reset ends sessions'],

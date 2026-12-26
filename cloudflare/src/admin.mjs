@@ -67,6 +67,15 @@ const operations = {
     const { results } = await c.db.prepare('SELECT t.id,t.nome,u.name professor,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id ORDER BY t.created_at DESC LIMIT 200').all();
     return results.map(r => ({ ...r, active: !!r.expires_at && r.expires_at > iso() }));
   },
+  // Counts only. Old rows are reported, never deleted here: the retention period is the owner's decision.
+  async report(c) {
+    const ago = days => iso(Date.now() - days * 86400000), day = ago(90).slice(0, 10);
+    const [usage, old] = await c.db.batch([
+      c.db.prepare("SELECT day,operation,count(*) calls,sum(outcome='success') ok,sum(outcome='failure') failed,sum(dispatch_at IS NOT NULL AND outcome IS NULL) unknown,round(sum(neurons),1) neurons FROM ai_reservations WHERE day>=?1 GROUP BY day,operation ORDER BY day DESC,operation").bind(ago(30).slice(0, 10)),
+      c.db.prepare("SELECT (SELECT count(*) FROM ai_reservations WHERE day<?1) usage_90_days,(SELECT count(*) FROM ai_school_attempts WHERE closed_at<?2) attempts_90_days,(SELECT count(*) FROM ai_school_review_versions WHERE created_at<?3) reviews_365_days,(SELECT count(*) FROM privacy_requests WHERE state='pending') pending_requests").bind(day, ago(90), ago(365))
+    ]);
+    return { usage: usage.results, retention: old.results[0] };
+  },
   async 'class-ai'(c, a, b) {
     if (!UUID.test(b.id || '') || typeof b.enabled !== 'boolean') fail(400, 'invalid_field');
     const [r] = await c.db.batch([

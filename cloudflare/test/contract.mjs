@@ -19,7 +19,7 @@ export async function runContract(app, env, origin, part) {
   };
   let changes = {}; // environment overrides for one block of checks
   async function call(who, method, path, body, extra = {}) {
-    const headers = { 'Content-Type': 'application/json', Origin: origin, 'cf-connecting-ip': 'contract-' + run, ...extra };
+    const headers = { 'Content-Type': 'application/json', Origin: origin, 'cf-connecting-ip': 'contract-' + run, 'User-Agent': 'contract', ...extra };
     if (who?.cookie) headers.Cookie = who.cookie;
     for (const k of Object.keys(headers)) if (headers[k] === null) delete headers[k];
     const t = Date.now();
@@ -72,6 +72,7 @@ export async function runContract(app, env, origin, part) {
     ok('confirmation link is single use', (await call(null, 'POST', 'auth/verify-email', { token: earlyToken })).status === 400);
     r = await sql('SELECT s.token FROM session s JOIN "user" u ON u.id=s.userId WHERE u.email=?1', early).first();
     ok('a session row copied from the database is not a login', (await call({ cookie: first.cookie.split('=')[0] + '=' + r.token }, 'GET', 'historico')).status === 401 && (await call(first, 'GET', 'historico')).status === 200);
+    ok('session keeps no address or browser', (r = await sql('SELECT s.ipAddress,s.userAgent FROM session s JOIN "user" u ON u.id=s.userId WHERE u.email=?1', early).first()) && !r.ipAddress && !r.userAgent, r);
     ok('a cookie with a changed signature is refused', (await call({ cookie: first.cookie.slice(0, -6) + 'AAAA%3D' }, 'GET', 'historico')).status === 401);
 
     A = await person('aluna-a'); B = await person('aluno-b'); T = await person('prof-t', 'teacher'); U = await person('prof-u', 'teacher'); M = await person('admin-m', 'admin');
@@ -316,8 +317,10 @@ export async function runContract(app, env, origin, part) {
     const admin = (p, name, body = {}) => call(p, 'POST', 'admin/' + name, body);
     r = await call(A, 'GET', 'export');
     ok('export holds own data only', r.data.conta.email === A.email && r.data.entregas_turma.length >= 1 && !JSON.stringify(r.data).includes(B.id) && !/password|token/.test(Object.keys(r.data.conta).join()), Object.keys(r.data));
-    ok('admin operations refused to others', (await Promise.all([A, T].flatMap(p => ['users', 'invite', 'requests', 'close-request', 'classes', 'class-ai'].map(n => admin(p, n))))).every(x => x.status === 403));
+    ok('admin operations refused to others', (await Promise.all([A, T].flatMap(p => ['users', 'invite', 'requests', 'close-request', 'classes', 'class-ai', 'report'].map(n => admin(p, n))))).every(x => x.status === 403));
     const guest = { email: 'convidada-' + run + '@example.test', name: 'Convidada', role: 'student' };
+    r = (await admin(M, 'report')).data;
+    ok('report counts AI use without names or texts', r.usage.some(u => u.operation === 'school_correction' && u.ok >= 1 && u.failed >= 1) && r.retention.usage_90_days === 0 && !/example\.test/.test(JSON.stringify(r)), r);
     ok('nobody invites an admin', (await admin(M, 'invite', { ...guest, role: 'admin' })).status === 400);
     ok('invite is mailed, not shown', (r = await admin(M, 'invite', guest)).data.state === 'mailed' && !r.data.link, r);
     ok('second invite to the same address refused', (await admin(M, 'invite', guest)).status === 409);

@@ -62,6 +62,8 @@ function library(c) {
       rateLimit: { enabled: false }, // limits live in limit(), on D1, for the only routes that are exposed
       emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, maxPasswordLength: 128, password: { hash: hashPassword, verify: ({ hash, password }) => checkPassword(password, hash) } },
       session: { expiresIn: 7 * DAY / 1000, updateAge: DAY / 1000, additionalFields: { aal: { type: 'number', defaultValue: 1, input: false } } },
+      // The library fills in address and browser on its own; nothing here needs them.
+      databaseHooks: { session: { create: { before: async session => ({ data: { ...session, ipAddress: null, userAgent: null } }) } } },
       account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: true } },
       ...(google ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account' } } } : {}),
       advanced: {
@@ -69,7 +71,7 @@ function library(c) {
         defaultCookieAttributes: { secure, httpOnly: true, sameSite: 'lax', path: '/' },
         cookies: { session_token: { name: secure ? '__Host-sprach' : 'sprach' } },
         database: { generateId: () => crypto.randomUUID() },
-        ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }
+        ipAddress: { disableIpTracking: true }
       },
       plugins: [sprachSession]
     }));

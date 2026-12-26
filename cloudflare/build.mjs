@@ -27,6 +27,7 @@ function transform(path, text) {
   if (path === 'login.html') t = once(t, '</head>', '<style>html:not(.has-google) #btnGoogle,html:not(.has-google) .divider{display:none!important}</style></head>', path);
   if (path === 'historico.html') t = once(t, 'guardados no Supabase', 'guardados na Cloudflare', path);
   if (path === 'admin-access.html') t = once(t, '</section></main>', '</section><div id="adminTools"></div></main><script type="module" src="/js/admin-tools.js"></script>', path);
+  if (path === 'nutzungsbedingungen.html') t = once(t, '(Google Gemini)', '(Gemma 4 über Cloudflare Workers AI)', path);
   if (path === 'js/privacy-settings.js') {
     t = once(t, "Ambiente de testes: use apenas dados fictícios. A escolha abaixo controla recursos de IA neste ambiente; não substitui autorizações legais ou escolares. Você pode revogá-la a qualquer momento.",
       'Ambiente de testes: use apenas dados fictícios. Com a permissão ligada, seu texto ou foto é enviado ao Workers AI, da Cloudflare, para gerar a resposta. E-mails, links e telefones são retirados do texto antes; fotos vão inteiras, então não fotografe nomes. A Cloudflare declara não guardar nem treinar modelos com esse conteúdo. A IA pode errar. Isto não substitui autorizações legais ou escolares, e você pode desligar quando quiser.', path);
@@ -70,7 +71,12 @@ export async function buildSite(read) {
   for (const path of SOURCES) {
     const bytes = await read(path);
     if (path.endsWith('.png')) { out.set(path, bytes); continue; }
-    const text = transform(path, decode(bytes));
+    let text = transform(path, decode(bytes));
+    if (path === 'datenschutz.html') { // the shared page describes Supabase, Gemini, Vercel and Analytics
+      const start = text.indexOf('<div class="legal-disclaimer">'), end = text.indexOf('<div style="margin-top:40px;">');
+      if (start < 0 || end < start) throw new Error('Privacy page layout changed');
+      text = once(text.slice(0, start) + decode(await read('cloudflare/web/privacy.html')) + text.slice(end), 'Datenschutzerklärung</h2>', 'Privacidade</h2>', path);
+    }
     if (path.endsWith('.html')) await page(path.slice(0, -5), text);
     else out.set(path, encode(text));
   }
