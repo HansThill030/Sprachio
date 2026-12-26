@@ -1,7 +1,7 @@
 {
- "commit": "ec0052e37699d99d544041612cd31a9ea79522e3",
+ "commit": "1357aa4451cc9f2c90bcd8ec28fbe651926482c0",
  "files": {
-  "assets/_headers": "70fd166ee242adceef756b40fda394db61c26b59bdb692c2f441cd9201bfd0cd",
+  "assets/_headers": "71917b2bbfb4999444d3a5ab70e89a5bffa10305256bfbeb6b6156422c8652a6",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
   "assets/aufgabe-turma.html": "d23ee1bead0a82376722cb36ef7bbc2415b2667cf7fc6333a87ae53092620596",
   "assets/auth-callback.html": "37694390ef8b15856237451f39c8d397f0234e5f4c759b4b490a587d0a0d9435",
@@ -15,7 +15,7 @@
   "assets/mfa.html": "b0f40bfe1d13b1bedb77c72be4eea8a19efc80b8bf06ce848c32b645dd8b58a4",
   "assets/minhas-turmas.html": "231c6a7fb88f01fbf607dc3713e3ec026ef4b7f2975c30f659d11688795ac2d8",
   "assets/nutzungsbedingungen.html": "6e35d54f78bbdc927bf6dcd3a97cf19b67725a0c208c49e4da2bd1c865691e56",
-  "assets/professor.html": "c1a00807b9e3c4d810fe258d9a07a370f6c3f57a0b275670c23ecf99b0982e21",
+  "assets/professor.html": "dece9814602980577900afa7a0020b5963a0aee9759ccb6231e836a76f9e1466",
   "assets/reset-password.html": "580c0c7597be159b2d750749a51127ebc9b1bd4f659304ad99aa60c31f5cb6c0",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
   "assets/service-worker.js": "db0b62983caaed1dc9ef8759a4ca954eab939e346dd4de67c716b67fe366724e",
