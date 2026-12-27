@@ -195,6 +195,11 @@ export async function runContract(app, env, origin, part) {
     /* ---------- personal practice data ---------- */
     ok('practice result is saved', (await call(A, 'POST', 'historico', hist)).status === 201);
     ok('saved corrections feed the learning errors', (await call(A, 'GET', 'erros_aprendizagem')).data[0]?.categoria === 'Kasus');
+    let busy = 3;
+    const slow = s => ({ bind: (...a) => slow(s.bind(...a)), ...Object.fromEntries(['first', 'all', 'run'].map(f => [f, async () => { if (busy-- > 0) throw new Error('D1_ERROR: D1 DB is overloaded. Too many requests queued.'); return s[f](); }])) });
+    changes = { DB: { prepare: q => slow(db.prepare(q)), batch: l => db.batch(l), exec: q => db.exec(q) } };
+    ok('a busy database is asked again', (await call(A, 'GET', 'historico')).status === 200 && busy < 0, busy);
+    changes = {};
     ok('history cannot be written for someone else', (await call(A, 'POST', 'historico', { ...hist, user_id: B.id })).status === 403);
     ok('history is private, also from the teacher', (await call(B, 'GET', 'historico')).data.length === 0 && (await call(T, 'GET', 'historico?user_id=eq.' + A.id)).data.length === 0);
     await call(A, 'POST', 'vocabulario', [{ user_id: A.id, wort: 'Haus', bedeutung: 'casa', beispiel: null, niveau: 'B1', proxima_revisao: '2026-01-01' }]);

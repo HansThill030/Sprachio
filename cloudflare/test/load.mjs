@@ -11,7 +11,7 @@ writeFileSync(out + 'journey-links', '-');
 const login = (i, password = PASS) => fetch(origin + '/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ email: email(i), password }) });
 for (let i = 0; ; i++) { if ((await login(500)).ok) break; if (i > 25) throw new Error('accounts never appeared'); await pause(100000); }
 
-for (const size of [30, 100, 300, 500]) {
+for (const size of process.env.MESSAGE?.match(/\b\d+\b/g)?.map(Number) || [30, 100, 300, 500]) { // "500 pupils [load]" runs one size
   const seen = [], errors = {};
   const pupil = async i => {
     await pause(Math.random() * 60000);

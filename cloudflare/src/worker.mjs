@@ -1,6 +1,6 @@
 // Same-origin API for the Cloudflare build. Static files are served by Workers Assets, not by this code.
 import { createHandler, boundedJson, validateInput, ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
-import { authRoute, googleCallback, loadActor, cleanup, fail } from './auth.mjs';
+import { authRoute, googleCallback, loadActor, cleanup, patient, fail } from './auth.mjs';
 import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
 import { generate, provider } from './ai.mjs';
@@ -79,7 +79,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {
-      request, url, env, id, db: env.DB, status: 200,
+      request, url, env, id, db: patient(env.DB), status: 200,
       ip: request.headers.get('cf-connecting-ip') || 'local',
       setCookie: v => cookies.push(v), waitUntil: p => ctx.waitUntil(p)
     };

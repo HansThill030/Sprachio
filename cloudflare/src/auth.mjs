@@ -48,6 +48,18 @@ const sprachSession = {
     })
   }
 };
+// With about 500 pupils saving in the same minute D1 answers "overloaded" for some seconds. Such a statement
+// never ran, so waiting and sending it again is safe for writes too. Any other error passes through.
+export function patient(db) {
+  const again = async run => {
+    for (let wait = 300; ; wait *= 2) try { return await run(); } catch (e) {
+      if (wait > 5000 || !/D1 DB is overloaded/.test(e?.message)) throw e;
+      await new Promise(r => setTimeout(r, wait * (0.5 + Math.random())));
+    }
+  };
+  const wrap = inner => ({ inner, bind: (...a) => wrap(inner.bind(...a)), ...Object.fromEntries(['first', 'all', 'run', 'raw'].map(f => [f, (...a) => again(() => inner[f](...a))])) });
+  return { prepare: sql => wrap(db.prepare(sql)), batch: list => again(() => db.batch(list.map(s => s.inner))), exec: sql => db.exec(sql) };
+}
 const instances = new WeakMap(); // per D1 binding; holds configuration only, never request data
 function library(c) {
   const { env, url } = c, google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
@@ -58,7 +70,7 @@ function library(c) {
   if (!cache.has(key)) {
     const secure = url.protocol === 'https:';
     cache.set(key, betterAuth({
-      baseURL: url.origin, basePath: '/api/auth', secret: env.AUTH_SECRET, database: env.DB,
+      baseURL: url.origin, basePath: '/api/auth', secret: env.AUTH_SECRET, database: patient(env.DB),
       trustedOrigins: [url.origin], logger: { disabled: true }, telemetry: { enabled: false },
       rateLimit: { enabled: false }, // limits live in limit(), on D1, for the only routes that are exposed
       emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, maxPasswordLength: 128, password: { hash: hashPassword, verify: ({ hash, password }) => checkPassword(password, hash) } },
