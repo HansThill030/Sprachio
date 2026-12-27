@@ -79,7 +79,7 @@ async function allow(page, which) {
   await Promise.all([page.waitForResponse(r => /\/ai$/.test(r.url()) && r.request().postData().includes('"set"') && r.ok()), page.getByRole('button', { name: 'Salvar preferências' }).click()]);
 }
 async function factor(page) {
-  await page.goto(origin + '/professor');
+  await page.goto(origin + '/professor').catch(e => { if (!/interrupted/.test(e.message)) throw e; }); // the page itself moves on to the second factor
   await page.waitForURL('**/email-verification');
   await page.waitForSelector('#enroll:not([hidden])');
   await page.fill('#code', await totpCode(unbase32(await page.textContent('#secret')), Math.floor(Date.now() / 30000)));
@@ -232,7 +232,7 @@ try {
     else await S.fill('#textoDigitado', TEXTS['DSD I']);
     await S.waitForSelector('#btnKorrigieren:not([disabled])'); await S.click('#btnKorrigieren');
     await S.waitForSelector('#feedback', { state: 'visible' });
-    await S.waitForFunction(() => /salvo no histórico/.test(document.body.textContent));
+    await S.waitForFunction(() => /salvo no histórico/.test(document.body.innerText));
     check('free correction by ' + (photo ? 'photo' : 'text') + ' is answered and saved', true);
   }
   await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');

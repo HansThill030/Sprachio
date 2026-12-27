@@ -61,7 +61,7 @@ try {
   await type('#textoDigitado', 'Hallo Anna, ich habe gestern ein Buch gekauft und es gefällt mir sehr. Kommst du morgen zu mir? Viele Grüße');
   check('writing does not zoom the page', Math.abs(await zoom() - 1) < 0.02);
   await until('return !document.querySelector("#btnKorrigieren").disabled'); await click('#btnKorrigieren');
-  await until('return /salvo no histórico/.test(document.body.textContent)');
+  await until('return /salvo no histórico/.test(document.body.innerText)');
   check('text is corrected and saved', true);
   await go('/historico'); await until('return !!document.querySelector(".hist-card")');
   check('history shows the correction', true);
