@@ -1,6 +1,6 @@
 # Etapa 3: base do redesign
 
-Consolidado em 27/12/2026. **Nada foi desenhado nem programado.** O desenho no Figma começa depois que o dono aprovar as seções 3 a 5.
+Consolidado em 27/12/2026. **Seções 3 a 5 aprovadas pelo dono em 27/12, com as mudanças já escritas aqui.** Lote 1 desenhado no Figma, em cinza, para avaliação. Nada foi programado.
 
 Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria do professor, de 24/12; DESIGN_SYSTEM_AUDIT.md; PARITY_MATRIX.md; API_CONTRACT.md; leitura do código. O blueprint com 20 pranchas, visto em 24/12, **não está nesta conversa**: dele só uso o que ficou registrado.
 
@@ -12,7 +12,8 @@ Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria
 | Idioma | interface em português, pronta para outros; alemão no conteúdo de estudo |
 | Nome | Sprachio, provisório |
 | Ferramenta | Figma, wireframes e protótipos |
-| Direção visual | Verde Europeu. **Falta a referência**: não achei definição escrita |
+| Direção visual | Verde Europeu, definida na Etapa 4. Não bloqueia os wireframes |
+| Ícones | Phosphor Icons, provisório |
 | Pesquisa | preparar, sem inventar resposta. Ver PESQUISA.md |
 | IA | o essencial funciona sem ela; fornecedor em aberto |
 
@@ -46,33 +47,31 @@ Situação na homologação: **aberto**, **corrigido** ou **conferir**, quando n
 
 ## 3. Arquitetura de informação
 
-Segue a navegação do blueprint. Dois ajustes meus, marcados com *.
-
 **Aluno**
 
 | Lugar | Conteúdo | Hoje |
 |---|---|---|
-| **Início** | próxima tarefa, continuar rascunho, retorno novo, uma sugestão | hub |
-| **Atividades** | a fazer, entregues, com retorno; dentro, enunciado e entrega | minhas-turmas, aufgabe-turma |
-| **Praticar** | exercício, simulado, *meu próprio texto (correção livre), digitado ou por foto | trainer, freie-korrektur |
-| **Progresso** | histórico, erros frequentes, *vocabulário | historico, vokabeln |
-| **Conta** (topo) | entrar em turma, privacidade e IA, aparência, meus dados, sair | espalhado |
+| **Início** | próxima tarefa e prazo, retorno novo, continuar rascunho, uma sugestão | hub |
+| **Atividades** | para fazer, entregues, com retorno; dentro, enunciado, entrega e retorno | minhas-turmas, aufgabe-turma |
+| **Praticar** | escrita, simulados, correção livre (digitada ou por foto), vocabulário | trainer, freie-korrektur, vokabeln |
+| **Progresso** | histórico, evolução, erros recorrentes, indicadores de vocabulário | historico |
+| Cabeçalho | notificações; conta: turmas, privacidade e IA, aparência, meus dados, sair | espalhado |
 
 **Professor**
 
 | Lugar | Conteúdo | Hoje |
 |---|---|---|
 | **Início** | quantas entregas esperam, prazos, atalhos | visão geral |
-| **Correções** | fila de todas as turmas, filtros por turma, atividade e status; dentro, a revisão | dentro da turma |
-| **Turmas** | alunos, atividades, código e convites, correção por IA da turma | minhas turmas |
+| **Correções** | fila única de todas as turmas, filtros por turma e situação; dentro, a revisão | dentro da turma |
+| **Turmas** | alunos, atividades e prazos, código e convites, correção por IA da turma | minhas turmas |
 | **Análise** | por turma, por atividade, por tipo de erro | análise |
-| **Conta** | segundo passo, aparência, sair | |
+| Cabeçalho | notificações; conta: segundo passo, aparência, sair | |
 
 **Administrador:** contas, convites, turmas, pedidos de privacidade, relatórios. Só computador, sem redesenho nesta rodada além dos componentes comuns.
 
 **Visitante:** início, entrar, convite, recuperar senha, privacidade, termos.
 
-Regras: celular com barra inferior de 4 itens, a mesma em toda tela do papel; computador com menu lateral. Ao escrever ou corrigir, a barra some e fica "Sair", que guarda o texto. Endereços atuais continuam abrindo. Uma pessoa com dois papéis troca pela Conta.
+Regras: celular com barra inferior de 4 itens, tablet com trilho lateral, computador com menu lateral; mesma ordem sempre. Ao escrever ou corrigir, o menu some e fica "Sair e guardar". Endereços atuais continuam abrindo. Uma pessoa com dois papéis troca pela Conta.
 
 ## 4. Jornadas
 
@@ -86,9 +85,12 @@ Aluno e professor são **a mesma história**, então o primeiro protótipo cobre
 | J4 | Aluno pratica só | tipo → nível → enunciado → escrever → retorno → próximo passo | enunciado de um acervo; texto guardado, lista de autoavaliação |
 | J5 | Folha à mão | foto → conferir o texto lido → seguir J1 ou J4 | digitar olhando a foto |
 | J6 | Primeira vez | convite → conta → idade e autorização → privacidade → turma → J1 | igual; IA começa desligada |
-| J7 | Vocabulário e erros | Progresso → cartões → rever | igual, com cartão criado à mão |
+| J7 | Vocabulário e erros | Praticar → cartões → criar à mão → rever → Progresso | igual |
+| J8 | Simulado de proficiência | escolher prova → preparação → instruções → começar o tempo → escrever → avisos de 10 e 5 min → entregar, ou o tempo acaba → resultado | texto guardado, tempo usado e autoavaliação |
 
-Não existem hoje e precisam de servidor depois: prazo da atividade, aviso de retorno novo, acervo de enunciados, lista de autoavaliação, cartão de vocabulário à mão. Entram no wireframe marcados como **novo**, para o dono aceitar ou cortar.
+**J8, regras.** Preparação diz o que levar, quanto dura e que não há ajuda. Dá para treinar sem relógio ou com tempo extra. O relógio pode ser escondido. Sem internet, relógio e texto continuam no aparelho. Quando o tempo acaba, o texto é guardado e entregue como está. O resultado nunca é apresentado como oficial.
+
+Novas, **aprovadas**, e precisam de servidor depois: prazos, notificações, acervo de enunciados, autoavaliação, cartão de vocabulário à mão.
 
 ## 5. Fluxos com estado
 
@@ -157,12 +159,12 @@ Verde Europeu entra depois dos wireframes, que saem em cinza. Regra já certa: *
 
 ## 9. Wireframes
 
-Celular 390 px primeiro, depois 320 e 1366. **Lote 1, J1 e J2:** Início do aluno, Atividades, Atividade, Escrever, Conferir e entregar, Entregue, Envio incerto, Retorno; Início do professor, Correções, Revisão sem IA, Revisão com IA, Publicar, Turma. **Lote 2:** J3 a J5. **Lote 3:** J6, J7, Conta, Análise, vazios e erros.
+Celular 390, tablet 768 e computador 1366; 320 conferido em cada lote. **Lote 1, J1 e J2: feito**, arquivo "Sprachio - Wireframes (Etapa 3)" no Figma do dono. **Lote 2:** J3, J4, J5, J8. **Lote 3:** J6, J7, Progresso, Análise, Conta, administrador e autenticação. O plano gratuito aceita 3 páginas, então as 11 partes são seções numeradas.
 
 ## 10. Ordem e paradas
 
-1. Dono aprova as seções 3 a 5. **Estamos aqui.**
-2. Lote 1 no Figma, em cinza, clicável. Dono aprova.
+1. Dono aprova as seções 3 a 5. Feito em 27/12.
+2. Lote 1 no Figma, em cinza, clicável. **Dono avalia: estamos aqui.**
 3. Pesquisa com pessoas, com o lote 1 na mão. Ajustes.
 4. Lotes 2 e 3.
 5. Sistema visual Verde Europeu. Dono aprova.
