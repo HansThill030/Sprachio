@@ -88,7 +88,7 @@ const operations = {
       c.db.prepare('INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1').bind(crypto.randomUUID(), a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
       ...(erase ? [
         'ai_school_attempts WHERE delivery_id IN ' + works, 'ai_school_review_versions WHERE delivery_id IN ' + works,
-        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'turma_membros', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => t + ' WHERE user_id=?1'),
+        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'turma_membros', 'turma_pedidos', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => t + ' WHERE user_id=?1'),
         '"user" WHERE id=?1', // the rest cascades
         'privacy_requests WHERE user_id=?1' // last: the condition reads it
       ].map(q => c.db.prepare('DELETE FROM ' + q + ' AND ' + won).bind(r.user_id, b.id, a.id, at)) : [])

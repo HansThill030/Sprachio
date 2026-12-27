@@ -1,6 +1,6 @@
 # Etapa 3: base do redesign
 
-Consolidado em 27/12/2026. **Seções 3 a 5 aprovadas pelo dono em 27/12, com as mudanças já escritas aqui.** Lote 1 desenhado no Figma, em cinza, para avaliação. Nada foi programado.
+Consolidado em 27/12/2026. **Seções 3 a 5 aprovadas pelo dono em 27/12, com as mudanças já escritas aqui.** Desde 27/12 a ferramenta oficial é o **Penpot**. Lotes 1 e 2 desenhados, em cinza, para avaliação. Nada foi programado.
 
 Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria do professor, de 24/12; DESIGN_SYSTEM_AUDIT.md; PARITY_MATRIX.md; API_CONTRACT.md; leitura do código. O blueprint com 20 pranchas, visto em 24/12, **não está nesta conversa**: dele só uso o que ficou registrado.
 
@@ -11,7 +11,7 @@ Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria
 | Quem vem primeiro | aluno e professor, juntos |
 | Idioma | interface em português, pronta para outros; alemão no conteúdo de estudo |
 | Nome | Sprachio, provisório |
-| Ferramenta | Figma, wireframes e protótipos |
+| Ferramenta | **Penpot**, desde 27/12. O arquivo do Figma fica guardado, sem mudar |
 | Direção visual | Verde Europeu, definida na Etapa 4. Não bloqueia os wireframes |
 | Ícones | Phosphor Icons, provisório |
 | Pesquisa | preparar, sem inventar resposta. Ver PESQUISA.md |
@@ -149,7 +149,7 @@ O botão principal da tela nunca depende da IA.
 - Todo texto da interface vem de um catálogo por chave (`entrega.enviada`), com `pt-BR` como padrão. Nenhum texto solto na tela.
 - Frase inteira por chave, com lugar para números e nomes. Nunca juntar pedaços. Plural pela regra do idioma (`Intl.PluralRules`), data e número por `Intl`.
 - Idioma da interface e idioma de estudo são dois campos separados. Conteúdo alemão leva `lang="de"`.
-- No Figma: caixas que crescem, folga de 35%, teste de cada tela com texto longo.
+- No Penpot: caixas que crescem, folga de 35%, teste de cada tela com texto longo.
 - Mensagens do servidor vão como código; a tela traduz.
 - Agora só português. Alemão e inglês da interface ficam para depois.
 
@@ -159,14 +159,14 @@ Verde Europeu entra depois dos wireframes, que saem em cinza. Regra já certa: *
 
 ## 9. Wireframes
 
-Celular 390, tablet 768 e computador 1366; 320 conferido em cada lote. **Lote 1, J1 e J2: feito**, arquivo "Sprachio - Wireframes (Etapa 3)" no Figma do dono. **Lote 2:** J3, J4, J5, J8. **Lote 3:** J6, J7, Progresso, Análise, Conta, administrador e autenticação. O plano gratuito aceita 3 páginas, então as 11 partes são seções numeradas.
+Celular 390, tablet 768 e computador 1366; 320 conferido em cada lote. **Lote 1, J1 e J2: feito** e migrado do Figma. **Lote 2, J3, J4, J8: feito**, com acervo, estados de carregar, erro, vazio e sem internet, e notas de acessibilidade. **Lote 3:** J5 (foto), J6, J7, Progresso, Análise, Conta, administrador. A entrada na turma vira pedido que o professor aceita (decidido em 27/12); telas no lote 3, com J6.
 
 ## 10. Ordem e paradas
 
 1. Dono aprova as seções 3 a 5. Feito em 27/12.
-2. Lote 1 no Figma, em cinza, clicável. **Dono avalia: estamos aqui.**
-3. Pesquisa com pessoas, com o lote 1 na mão. Ajustes.
-4. Lotes 2 e 3.
+2. Lotes 1 e 2 no Penpot, em cinza, clicáveis. **Dono avalia: estamos aqui.**
+3. Pesquisa com pessoas, com os lotes 1 e 2 na mão. Ajustes.
+4. Lote 3.
 5. Sistema visual Verde Europeu. Dono aprova.
 6. Código, tela por tela, só na homologação, com ordem do dono.
 

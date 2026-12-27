@@ -38,7 +38,10 @@ function transform(path, text) {
   }
   if (path === 'professor.html') {
     t = once(t, '<div class="section-label">Alunos (', '<div id="classAccess" style="margin-bottom:24px;"></div>\n\n    <div class="section-label">Alunos (', path);
-    t = once(t, "  $('btnVoltar').addEventListener('click', renderHome);", "  if (turmaAtual.professor_id === session?.user?.id) classTools(turmaAtual, sbFetch);\n  $('btnVoltar').addEventListener('click', renderHome);", path);
+    t = once(t, "      t._count = Array.isArray(membros) ? membros.length : 0;\n", "      t._count = Array.isArray(membros) ? membros.length : 0;\n      const asked = await sbFetch('rpc/sprach_class_requests', { method: 'POST', body: JSON.stringify({ p_turma: t.id }) }).catch(() => null); t._pedidos = asked?.ok ? (await asked.json()).length : 0;\n", path);
+    t = once(t, "' atividades</span></div>", "' atividades</span>'+(t._pedidos?'<strong>'+t._pedidos+(t._pedidos>1?' pedidos':' pedido')+' para entrar</strong>':'')+'</div>", path);
+    t = once(t, 'Os alunos entrarão usando o código gerado.', 'Os alunos pedem entrada com o código. Você aceita cada um.', path);
+    t = once(t, "  $('btnVoltar').addEventListener('click', renderHome);", "  if (turmaAtual.professor_id === session?.user?.id) classTools(turmaAtual, sbFetch, abrirTurma);\n  $('btnVoltar').addEventListener('click', renderHome);", path);
     t = once(t, '</head>', '<script src="/js/class-tools.js"></script></head>', path);
     // The shared page reads a data attribute that does not exist, so its delete button never worked.
     t = once(t, "await sbFetch(\x60aufgabas_turma?id=eq.$" + "{btn.dataset.delAtividade}\x60, { method:'DELETE' });",

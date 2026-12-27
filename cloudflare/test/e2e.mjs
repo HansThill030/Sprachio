@@ -79,7 +79,7 @@ async function allow(page, which) {
   await Promise.all([page.waitForResponse(r => /\/ai$/.test(r.url()) && r.request().postData().includes('"set"') && r.ok()), page.getByRole('button', { name: 'Salvar preferências' }).click()]);
 }
 async function factor(page) {
-  await page.goto(origin + '/professor', { waitUntil: 'commit' }); // the page itself moves on to the second factor
+  await page.goto(origin + '/professor', { waitUntil: 'commit' }).catch(() => {}); // the page itself moves on to the second factor; WebKit reports that as an interrupted visit
   await page.waitForURL('**/email-verification');
   await page.waitForSelector('#enroll:not([hidden])');
   await page.fill('#code', await totpCode(unbase32(await page.textContent('#secret')), Math.floor(Date.now() / 30000)));
@@ -161,7 +161,11 @@ try {
   await S.waitForSelector('#inputCodigoTurma', { state: 'attached' });
   await S.evaluate(() => document.getElementById('inputCodigoTurma').scrollIntoView());
   await S.fill('#inputCodigoTurma', code); await S.click('#btnEntrarTurma');
-  await S.waitForSelector('a[href^="/aufgabe-turma"]');
+  await S.waitForFunction(() => /Pedido enviado/.test(document.getElementById('turmaJoinMsg').textContent));
+  check('a code alone shows no class', !(await S.locator('a[href^="/aufgabe-turma"]').count()));
+  await T.goto(origin + '/professor'); await T.waitForSelector('.class-card'); check('class card tells about the request', /1 pedido para entrar/.test(await T.textContent('.class-card')));
+  await T.click('.class-card'); await T.locator('#classRequests button', { hasText: 'Aceitar' }).click(); await T.waitForFunction(() => /Alunos \(1\)/i.test(document.querySelector('#app').textContent));
+  await S.reload(); await S.waitForSelector('a[href^="/aufgabe-turma"]');
   await S.screenshot({ path: shots + 'hub-mobile.png' });
   check('hub fits a phone width', await S.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await S.click('a[href^="/aufgabe-turma"]');

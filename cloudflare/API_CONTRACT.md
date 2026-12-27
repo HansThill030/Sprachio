@@ -21,7 +21,9 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `GET`, `POST historico`; `GET erros_aprendizagem`, `progresso_resumos` | só o próprio | REST |
 | `GET`, `POST`, `DELETE rascunhos`; `GET`, `POST`, `PATCH vocabulario` | só o próprio | REST |
 | `GET modellsaetze` | quem entrou | REST |
-| `POST rpc/sprach_join_class` | aluno, 20 tentativas por dia | RPC |
+| `POST rpc/sprach_join_class` | aluno, 20 tentativas por dia. Só faz o pedido: `requested` | RPC |
+| `POST rpc/sprach_class_requests` | dono da turma, segundo fator | RPC |
+| `POST rpc/sprach_answer_request` | dono da turma, segundo fator; aceita ou recusa | RPC |
 | `POST rpc/sprach_remove_member` (2F) | dono, ou o próprio aluno | RPC |
 | `POST rpc/sprach_change_role` (2F) | admin, só aluno e professor | RPC |
 | `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |

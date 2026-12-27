@@ -53,6 +53,9 @@ export async function runContract(app, env, origin, part) {
   const rep = { Prefer: 'return=representation' }, early = 'early-' + run + '@example.test', PASS2 = PASS + '-2', text = '<img src=x onerror=alert(1)> Mein Text.';
   const task = { id: uid(), turma_id: klass.id, niveau: 'B1', aufgabenstellung: 'Schreibe einen Text.' }, give = { tarefa_id: task.id, turma_id: klass.id, texto: text, status: 'enviada' };
   const join = (p, code) => call(p, 'POST', 'rpc/sprach_join_class', { p_code: code });
+  const answer = (p, k, who, yes) => call(p, 'POST', 'rpc/sprach_answer_request', { p_turma: k.id, p_user: who.id, p_accept: yes });
+  const asked = async (p, k) => (await call(p, 'POST', 'rpc/sprach_class_requests', { p_turma: k.id })).data;
+  const enter = async (p, k, teacher) => { await join(p, k.codigo); return answer(teacher, k, p, true); };
   const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
   const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
   const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
@@ -158,10 +161,17 @@ export async function runContract(app, env, origin, part) {
     ok('membership cannot be written directly', (await call(A, 'POST', 'turma_membros', { turma_id: klass.id, user_id: A.id })).status === 405);
     ok('unknown code looks unavailable', (await join(A, 'ZZZZZZ')).data === 'unavailable');
     const joins = await Promise.all([1, 2, 3].map(() => join(A, klass.codigo)));
-    ok('concurrent joins add one membership', joins.filter(x => x.data === 'joined').length === 1 && joins.every(x => ['joined', 'already_member'].includes(x.data)), joins.map(x => x.data));
-    ok('join writes one audit row', (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='CLASS_JOIN'", A.id).first()).n === 1);
+    const member = async (p, k) => !!await sql('SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2', p.id, k.id).first();
+    ok('a code only asks, once', joins.every(x => x.data === 'requested') && !await member(A, klass) && (await asked(T, klass)).length === 1 && (await call(A, 'GET', 'turmas')).data.length === 0, joins.map(x => x.data));
+    ok('teacher sees who asks, nobody else does', (await asked(T, klass))[0].email === A.email && (await asked(U, klass)).length === 0 && (await asked(A, klass)).length === 0);
+    ok('only the teacher of the class answers', (await answer(A, klass, A, true)).data === false && (await answer(U, klass, A, true)).data === false && (await call(T, 'POST', 'rpc/sprach_answer_request', { p_turma: klass.id, p_user: A.id, p_accept: 'true' })).data === false && !await member(A, klass));
+    ok('refusing lets nobody in', (await answer(T, klass, A, false)).data === true && !await member(A, klass) && (await asked(T, klass)).length === 0 && (await answer(T, klass, A, true)).data === false);
+    await join(A, klass.codigo);
+    const lets = await Promise.all([1, 2, 3].map(() => answer(T, klass, A, true)));
+    ok('concurrent answers add one membership', lets.filter(x => x.data === true).length === 1 && await member(A, klass) && (await join(A, klass.codigo)).data === 'already_member', lets.map(x => x.data));
+    ok('each answer writes one audit row', (await sql("SELECT group_concat(action) a FROM (SELECT action FROM audit_logs WHERE target_user_id=?1 AND action LIKE 'CLASS_%' ORDER BY action)", A.id).first()).a === 'CLASS_ACCEPT,CLASS_REFUSE');
     ok('teacher cannot join as student', (await join(T, klassU.codigo)).data === 'denied');
-    await join(B, klassU.codigo);
+    await enter(B, klassU, U);
     await sql('UPDATE access_join_attempts SET attempts=20 WHERE user_id=?1', B.id).run();
     ok('join attempts are limited per day', (await join(B, klass.codigo)).data === 'limit' && !await sql('SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2', B.id, klass.id).first());
     ok('student does not see the join code', (r = await call(A, 'GET', 'turmas?select=id,codigo')).data.length === 1 && r.data[0].codigo === null, r);
@@ -279,7 +289,7 @@ export async function runContract(app, env, origin, part) {
     own(A, T, U);
     await elevate(T); await elevate(U); await elevate(M);
     await call(T, 'POST', 'turmas', klass); await call(U, 'POST', 'turmas', klassU);
-    await join(A, klass.codigo); await join(B, klassU.codigo);
+    await enter(A, klass, T); await enter(B, klassU, U);
     await call(T, 'POST', 'aufgabas_turma', task); await call(A, 'POST', 'entregas_turma', give);
     await consent(A); await consent(T);
     await sql('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) VALUES(?1,?2,?3)', klass.id, M.id, iso(Date.now() + 3600000)).run();
@@ -347,7 +357,7 @@ export async function runContract(app, env, origin, part) {
     changes = {};
     ok('admin finds an account', (await admin(M, 'users', { query: guest.email })).data.length === 1);
     guest.id = (await admin(M, 'users', { query: guest.email })).data[0].id;
-    await join(guest, klass.codigo);
+    await enter(guest, klass, T);
     await call(guest, 'POST', 'entregas_turma', { ...give, aluno_id: guest.id, aluno_email: guest.email });
     await call(guest, 'POST', 'historico', { ...hist, user_id: guest.id });
     await call(guest, 'POST', 'vocabulario', [{ user_id: guest.id, wort: 'Baum', bedeutung: 'árvore', beispiel: null, niveau: 'B1', proxima_revisao: '2026-01-01' }]);
@@ -378,7 +388,7 @@ export async function runContract(app, env, origin, part) {
     const access = (p, k, a) => call(p, 'POST', 'rpc/sprach_class_access', { p_class: k, p_action: a });
     ok('only the owner changes class access', (await access(U, klass.id, 'rotate')).data === 'denied' && (await access(A, klass.id, 'open')).data === 'denied');
     const fresh2 = (await access(T, klass.id, 'rotate')).data.codigo;
-    ok('new code replaces the old one and readmits', /^[A-Z2-9]{6}$/.test(fresh2 || '') && (await join(A, klass.codigo)).data === 'unavailable' && (await join(A, fresh2)).data === 'joined');
+    ok('new code replaces the old one and readmits', /^[A-Z2-9]{6}$/.test(fresh2 || '') && (await join(A, klass.codigo)).data === 'unavailable' && (await join(A, fresh2)).data === 'requested' && (await answer(T, klass, A, true)).data === true);
     await access(T, klass.id, 'close');
     ok('closed class takes nobody new, members stay', (await join(first, fresh2)).status === 401 && (await call(A, 'GET', 'aufgabas_turma?turma_id=eq.' + klass.id)).data.length > 0 && (await call(T, 'GET', 'turmas?id=eq.' + klass.id)).data[0].aberta === false);
 

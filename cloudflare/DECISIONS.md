@@ -16,3 +16,4 @@
 14. **Banco ocupado: esperar e repetir**, só para o erro "overloaded", em que o comando nunca rodou.
 15. **Senhas do Supabase não são importadas**, embora fosse possível conferir bcrypt: custaria CPU acima do plano e manteria hashes antigos vivos.
 16. **Worker ao lado do banco** (`aws:us-east-1`). Se o banco for para a Europa, mudar os dois juntos.
+17. **O código da turma só pede entrada.** Quem deixa entrar é o professor da turma (decisão do dono, 27/12). O código circula em grupos de mensagem; sozinho, não prova nada.

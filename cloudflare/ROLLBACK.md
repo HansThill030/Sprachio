@@ -47,6 +47,8 @@ Troca o banco inteiro: o que veio depois se perde.
 
 O histórico do D1 expira (7 dias no plano grátis, 30 no pago). A cópia completa está no R2, privada: `sprach-staging-storage/backup-d1-before-0003.json`, SHA-256 `1030022a4f45ff3eb6606ad932b4034cbc2fc4b525a69369601f72604dbd1dbe`.
 
+A migração 0005 (pedidos de entrada) só acrescenta uma tabela. O código antigo funciona com ela; voltar o código basta.
+
 Voltar o banco para antes da 0003 exige voltar o código para `09f77e9a`: o código novo precisa dela.
 
 ## Desligar partes

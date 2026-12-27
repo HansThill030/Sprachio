@@ -18,7 +18,7 @@ async function rpc(request,name,body,owner,currentOwner,allowed){
 }
 export async function joinClass(request,code,owner,currentOwner){
   if(typeof code!=='string'||!/^[A-Z0-9]{6}$/.test(code))return 'unavailable';
-  return rpc(request,'sprach_join_class',{p_code:code},owner,currentOwner,['joined','already_member','limit','unavailable','denied']);
+  return rpc(request,'sprach_join_class',{p_code:code},owner,currentOwner,['joined','requested','already_member','limit','unavailable','denied']);
 }
 export async function removeMember(request,classId,memberId,owner,currentOwner){
   if(!UUID.test(classId||'')||!UUID.test(memberId||''))return 'unavailable';

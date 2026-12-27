@@ -39,6 +39,8 @@ async function aiRoute(c, actor, practice) {
 }
 const RPC = {
   sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
+  sprach_class_requests: (c, a, b) => school.classRequests(c.db, a, b?.p_turma),
+  sprach_answer_request: (c, a, b) => school.answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept),
   sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
   sprach_class_access: (c, a, b) => school.classAccess(c.db, a, b?.p_class, b?.p_action),
   sprach_change_role: (c, a, b) => school.changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new)
