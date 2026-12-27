@@ -27,4 +27,9 @@
 - `8356b1b`: banco ocupado, esperar e repetir. **Publicado.**
 - Carga até 500 alunos, bateria de IA, letra de mão, leis, custos e carta.
 
-**Próxima ação exata:** "Depende do dono" em MIGRATION_STATUS.md.
+**27/12/2026, tarde, fechamento provisório da infraestrutura.**
+- Checkpoint: commit, versão, pacote e cópia do banco no R2 (ROLLBACK.md).
+- Conferido: a produção serve o commit `5b8f247`, de `improvement/v2-foundation`, e **não** o de `main`.
+- Documentos reunidos em README.md, PENDENCIAS.md e ETAPA_3_REDESIGN.md.
+
+**Próxima ação exata:** decisões da Etapa 3, no fim de ETAPA_3_REDESIGN.md.

@@ -2,6 +2,20 @@
 
 Só afeta `sprach-cloudflare-staging`. As duas voltas foram ensaiadas em 26/12/2026. A migração 0004 só acrescenta colunas e uma tabela, então voltar o código basta.
 
+## Checkpoint estável: 27/12/2026
+
+| Peça | Ponto |
+|---|---|
+| Código | commit `8356b1bddfdc849d8f17bf154fbde81b50c28b67`, na branch `migration/cloudflare-native` |
+| Worker no ar | versão `7bbae64a-1844-45c0-a569-a29583196610` |
+| Pacote | `cloudflare-build`, commit `9af22e326493fd3ea94c69efa87fedc49698204b`, com SHA-256 de cada arquivo |
+| Banco | marcador `00000029-00000000-0000514e-08a00a50ebbc27cd948d654d37cd43ed`, vale até 03/01/2027 |
+| Cópia do banco | R2 privado, `sprach-staging-storage/checkpoint-2026-12-27.json`, relida e igual, SHA-256 `0bf2552ebe73d8b382d1a61cd09f67fcc92c1b9c222697f82b7f1a929343dce6`, sem prazo |
+
+Voltar tudo: os dois comandos abaixo com esses valores.
+
+**Cuidado ao publicar:** a última versão *enviada* (`07e15481`) é a de teste, sem Turnstile. Ligações do tipo `inherit` copiam dela. Informar os dois segredos do Turnstile na próxima publicação, ou ele some.
+
 ## Código, cerca de 1 segundo
 
     npx wrangler rollback <versão>

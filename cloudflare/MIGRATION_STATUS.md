@@ -15,13 +15,6 @@
 
 Commits depois de `8356b1b` mudam só testes e documentos.
 
-## Depende do dono
+## Pendências
 
-1. Entrar uma vez com o Turnstile ligado, de um iPhone.
-2. Enviar a carta à Cloudflare (CLOUDFLARE_LETTER.md).
-3. Advogado: PRIVACY.md, partes 3 a 5.
-4. Região do banco. Recomendação: Europa.
-5. Workers pago, US$ 5 por mês, antes de uma escola inteira (COSTS.md).
-6. Credenciais do Google e e-mail, com registros DNS (DEPLOYMENT.md).
-7. Direito de uso dos modelos DSD.
-8. Levar à produção atual a correção do achado alto (SECURITY_AUDIT.md).
+Todas em [PENDENCIAS.md](PENDENCIAS.md).

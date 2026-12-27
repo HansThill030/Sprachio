@@ -18,7 +18,7 @@ Isolamento entre pessoas, CSRF, SQL, links e repetição de código foram consid
 | Médio | Nomes de alunos visíveis ao professor sem segundo fator | exige segundo fator |
 | Baixos | título do PDF, link secreto no cache do PWA, tempo de resposta denunciando conta, conta de IA para menos, corrida na exclusão, texto deixado em computador compartilhado, conta Google sem senha | corrigidos |
 
-**O achado alto existe também na produção atual**, que usa o mesmo trecho e não tem essa política de segurança. Nada foi mudado lá. Correção: `js/app.js` e `freie-korrektur.html` desta branch.
+O que vale para a produção atual está num relatório à parte, entregue só ao dono, porque este repositório é público.
 
 ## Autenticação: o que mudou
 
@@ -46,7 +46,7 @@ Injeção de prompt: regras do sistema separadas do texto; resposta escolar vali
 
 ## Riscos abertos
 
-1. **Gemini na produção atual** contraria os termos do Google para menores (PRIVACY.md), e o achado alto acima continua lá.
+1. **Gemini na produção atual** contraria os termos do Google para menores (PRIVACY.md).
 2. O nome `...-external` devolvido pelo modelo não está explicado. Está na carta à Cloudflare.
 3. PBKDF2 com 100.000 rodadas, máximo do Workers, abaixo das 600.000 da OWASP.
 4. Fotos e nomes vão ao modelo; a limpeza só tira e-mail, link e telefone.
