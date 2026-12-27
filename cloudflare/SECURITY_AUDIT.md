@@ -1,6 +1,24 @@
 # Auditoria de segurança
 
-Feita pelo próprio desenvolvedor da migração, com testes automáticos. Não substitui revisão externa.
+Duas passagens: testes do próprio desenvolvimento e, em 27/12/2026, revisão independente por um segundo agente de IA, só de leitura, sobre o commit `c45a76b`. Não substitui auditoria humana externa.
+
+## Revisão independente: 0 crítico, 1 alto, 7 médios, 7 baixos
+
+Isolamento entre pessoas, CSRF, SQL, links e repetição de código foram considerados sólidos. Todos os achados foram corrigidos e quase todos têm teste próprio.
+
+| | Achado | Correção |
+|---|---|---|
+| **Alto** | Pontuação vinda da IA entrava na página como HTML. A política de segurança desta versão já barrava a execução | valor escapado; teste com resposta hostil |
+| Médio | Cadastro com o e-mail de outra pessoa e senha do atacante | link pede a senha do cadastro |
+| Médio | Tentativas erradas de um atacante trancavam a conta da vítima | limites por rede e pessoa; acertos não contam; prova de humano antes |
+| Médio | Professor com turma não podia ser removido | suspender, transferir turma |
+| Médio | Aluno removido voltava com o mesmo código | bloqueio por turma, trocar ou fechar código |
+| Médio | Dois alunos gastavam a IA do dia de todos | teto por pessoa |
+| Médio | Um aluno gastava as escritas do banco do dia | teto diário por pessoa |
+| Médio | Nomes de alunos visíveis ao professor sem segundo fator | exige segundo fator |
+| Baixos | título do PDF, link secreto no cache do PWA, tempo de resposta denunciando conta, conta de IA para menos, corrida na exclusão, texto deixado em computador compartilhado, conta Google sem senha | corrigidos |
+
+**O achado alto existe também na produção atual**, que usa o mesmo trecho e não tem essa política de segurança. Nada foi mudado lá. Correção: `js/app.js` e `freie-korrektur.html` desta branch.
 
 ## Autenticação: o que mudou
 
@@ -23,17 +41,17 @@ Injeção de prompt: regras do sistema separadas do texto; resposta escolar vali
 
 - Contrato inteiro no D1 real, inclusive isolamento entre alunos, turmas e professores, e concorrência.
 - Turnstile: sem token e com token inventado, recusa. Navegador automático não passou.
-- Pacote sem credenciais: o GitHub recusa empacotar padrões de chave. O trabalho com permissão de escrita não executa código do npm.
+- Pacote sem credenciais: o GitHub recusa empacotar padrões de chave. O pacote nasce separado dos testes, com ações fixadas por commit; o trabalho com permissão de escrita não executa código do npm.
 - Sessões e registros sem IP.
 
 ## Riscos abertos
 
-1. **Gemini na produção atual**: contraria os termos do Google para menores. Ver PRIVACY.md.
-2. O nome `...-external` devolvido pelo modelo não está explicado. Perguntar à Cloudflare antes de dados reais.
-3. PBKDF2 com 100.000 rodadas, máximo do Workers, abaixo das 600.000 da OWASP. Já custa mais CPU que o previsto no plano grátis.
+1. **Gemini na produção atual** contraria os termos do Google para menores (PRIVACY.md), e o achado alto acima continua lá.
+2. O nome `...-external` devolvido pelo modelo não está explicado. Está na carta à Cloudflare.
+3. PBKDF2 com 100.000 rodadas, máximo do Workers, abaixo das 600.000 da OWASP.
 4. Fotos e nomes vão ao modelo; a limpeza só tira e-mail, link e telefone.
-5. A prática monta o prompt no navegador. Cota por pessoa e teto diário limitam o abuso.
-6. O teto diário é um só: poucos alunos podem gastar a IA do dia de todos. A cota é de 40 pedidos por pessoa.
-7. Primeiro acesso de professor cadastra o TOTP só com a senha.
-8. O repositório é público. Nele não há segredo, mas o código e os documentos são visíveis.
-9. Cada push nesta branch e em `cloudflare-build` gera uma prévia na Vercel, por integração que já existia. Não é produção.
+5. A prática monta o prompt no navegador. Tetos por pessoa e por dia limitam o abuso.
+6. Primeiro acesso de professor cadastra o segundo fator só com a senha.
+7. Com e-mail ligado, muitos cadastros podem gastar a cota do dia e atrasar recuperações de senha.
+8. O segundo fator limita tentativas a cada 15 minutos, sem alerta ao dono.
+9. O repositório é público. Nele não há segredo, mas código e documentos são visíveis. Cada push gera prévia na Vercel, por integração antiga.

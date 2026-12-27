@@ -9,7 +9,7 @@ Em `cloudflare/`:
     npm ci
     npm run build && npm test && npm run test:browser && npm run test:mutation
 
-O GitHub Actions roda tudo a cada push. Se passar, grava o pacote na branch `cloudflare-build`, com `manifest.json` (commit de origem e SHA-256 de cada arquivo). Essa branch não publica nada na Cloudflare.
+O GitHub Actions roda tudo a cada push, em Chromium, Firefox, WebKit, Safari de verdade no macOS e simuladores de iPhone e iPad. O pacote nasce num trabalho separado dos testes. Se passar, grava o pacote na branch `cloudflare-build`, com `manifest.json` (commit de origem e SHA-256 de cada arquivo). Essa branch não publica nada na Cloudflare.
 
 ### No Worker real
 
@@ -19,6 +19,10 @@ O GitHub Actions roda tudo a cada push. Se passar, grava o pacote na branch `clo
 
 Com o Turnstile desligado, fazer um commit com `[journey]` na mensagem. O GitHub inventa contas e mostra só os hashes, como status do commit (`journey/password`, `journey/links`). O operador insere em `user`, `account`, `perfis` e `verification`: professor `prof@example.test`, admin `admin-jornada@example.test`, link de cadastro de `aluna@example.test` (primeiros 64 caracteres) e, depois que ela entrar, o link `reset:<id>` (últimos 64). Apagar as contas no fim.
 
+### Carga
+
+Commit com `[load]` (30, 100, 300 e 500) ou `500 pupils [load]`. O operador insere `carga1@` a `carga500@example.test` com o hash mostrado. Gasta perto de 30 mil linhas escritas do limite diário. Apagar no fim.
+
 ## Publicar
 
 Em `cloudflare/`, com Wrangler autenticado na conta certa:
@@ -27,7 +31,7 @@ Em `cloudflare/`, com Wrangler autenticado na conta certa:
     npx wrangler d1 migrations apply sprach-staging-db --remote
     npx wrangler deploy
 
-A migração 0003 vem antes do código. `wrangler deploy --dry-run` passa no CI.
+As migrações vêm antes do código. O agendamento noturno (`17 3 * * *`) e o lugar do Worker (`placement`) estão no `wrangler.jsonc`; ao publicar pela API, enviar os dois. `wrangler deploy --dry-run` passa no CI.
 Depois: `/api/health`, login das três contas, uma correção por IA.
 
 ## Segredos
@@ -59,7 +63,14 @@ O aplicativo pede só nome e e-mail.
 4. Publicados os registros, voltar à Brevo e autenticar. Pode levar até 48 horas.
 5. **SMTP & API**, **API Keys**, criar uma chave.
 6. Na Cloudflare, como acima: segredo `BREVO_API_KEY` e variável `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`.
-7. Testar: cadastro, confirmação, recuperação, convite.
+7. Desligar o rastreio de cliques e aberturas: ele reescreve os links com o código secreto.
+8. Testar: cadastro, confirmação, recuperação, convite.
+
+### Ou Cloudflare Email Sending, com o Workers pago
+
+1. No painel, **Email Service**, adicionar o domínio e revisar os registros DNS antes de publicar.
+2. No `wrangler.jsonc`: `"send_email": [{ "name": "EMAIL" }]` e a variável `MAIL_FROM`.
+3. Publicar e testar como acima. Nenhuma chave para guardar.
 
 ## Contas
 
@@ -70,16 +81,42 @@ O aplicativo pede só nome e e-mail.
 
 ## Custos
 
-Zero previsto. Workers AI dá 10.000 neurônios por dia sem cobrança; o banco trava em 9.000. Uma jornada completa gastou cerca de 300. O teto conta só este aplicativo: outro uso de IA na mesma conta soma por fora. O login gasta mais CPU que o previsto no plano grátis; números em TEST_REPORT.md.
+Ver COSTS.md.
 
-## Migração final (somente com ordem do dono)
+## Migração do Supabase (somente com ordem do dono)
 
-1. Backup do Supabase e teste de restauração.
-2. Exportar por tabela, manter os UUID, converter datas para ISO UTC e booleanos para 0/1.
-3. Importar num D1 novo: usuários, perfis, turmas, membros, tarefas, entregas, resto. Conferir contagem e checksum por tabela e `PRAGMA foreign_key_check`.
-4. Senhas: não importar os hashes; cada pessoa redefine pelo e-mail. Isso exige e-mail funcionando.
-5. Janela curta com o Supabase em leitura, delta final, nova conferência, troca do domínio.
-6. Reversão: domínio volta ao Supabase. Escritas feitas depois da troca precisam ser reaplicadas à mão, então a janela deve ser curta.
-7. Desligar o Supabase só após 30 dias estáveis, backup guardado e ordem escrita do dono.
+A ferramenta só **lê** o Supabase e só **escreve arquivos**. Foi ensaiada com PostgreSQL local e 47 pessoas inventadas: `node test/migration.mjs`, também no GitHub. Nunca rodou contra o Supabase real.
 
-Antes disso: item 1 de DECISIONS.md, privacidade revisada (há menores entre os usuários) e latência medida no Brasil.
+    export SOURCE_URL='postgresql://...'            # usuário que lê auth e public; nunca aparece na tela
+    node scripts/migrate.mjs export ~/migracao      # uma transação só de leitura, tudo do mesmo instante
+    node scripts/migrate.mjs plan ~/migracao        # import.sql, rollback.sql, report.json
+    npx wrangler d1 time-travel info BANCO          # guardar o marcador
+    npx wrangler d1 execute BANCO --remote --file ~/migracao/import.sql
+    npx wrangler d1 export BANCO --remote --output copia.sql && sqlite3 copia.db < copia.sql
+    node scripts/migrate.mjs verify ~/migracao copia.db
+
+`plan` testa cada linha contra as regras reais do D1 e lista em `report.json` o que não cabe: e-mail repetido, referência quebrada, texto acima de 95 KB, coluna sem lugar. Só importar com a lista vazia ou decidida. Os arquivos têm dados pessoais: ficam fora do repositório e são apagados no fim.
+
+### Contas
+
+| No Supabase | No D1 |
+|---|---|
+| Identificador da pessoa | o mesmo |
+| Senha | **não copiada**; cada pessoa cria outra pelo link "esqueci a senha". Exige e-mail funcionando |
+| Google | ligado pelo código do Google, só com e-mail confirmado |
+| Segundo fator | cadastrar de novo |
+| Conta suspensa | continua suspensa |
+| Consentimento de IA | histórico copiado, permissão **pedida de novo**, porque o fornecedor mudou |
+
+### Voltar
+
+`rollback.sql` apaga só o que foi importado e **se recusa** se alguém já trabalhou depois. Nesse caso, decidir à mão ou usar o marcador, que perde esse trabalho.
+
+### Ordem do dia
+
+1. Backup do Supabase com restauração testada.
+2. D1 novo na região escolhida (PRIVACY.md, parte 4).
+3. Ensaio com cópia dos dados reais, só com autorização e base legal.
+4. Avisar as pessoas sobre a senha nova.
+5. Janela curta com o Supabase só para leitura: exportar, importar, verificar, trocar o endereço.
+6. Desligar o Supabase só após 30 dias estáveis e ordem escrita do dono.

@@ -10,5 +10,9 @@
 8. **`erros_aprendizagem` é preenchida ao salvar o histórico.** O hub depende dela e nenhum código do repositório a grava; a regra (categoria = explicação da correção) é inferência nossa. `progresso_resumos` não é usada por nenhuma página e fica vazia.
 9. **Workers AI, não Gemini.** Os termos do Gemini excluem aplicativos usados por menores. A Cloudflare declara não guardar nem treinar com o conteúdo, e há cota diária grátis. A simulação continua para testes.
 10. **Sem Google Analytics neste ambiente.**
-11. **Brevo para e-mail**, por ter a maior cota diária grátis entre as opções vistas. Exige domínio, então depende do dono.
+11. **Brevo para e-mail enquanto o plano for grátis.** Com o Workers pago, usar o envio da própria Cloudflare (COSTS.md).
 12. **R2 sem uso.** Nenhuma função guarda arquivo; guardar fotos de menores sem necessidade seria pior.
+13. **Cadastro pede a senha de novo no link.** Sem isso, alguém poderia cadastrar o e-mail de outra pessoa com senha própria e esperar o clique.
+14. **Banco ocupado: esperar e repetir**, só para o erro "overloaded", em que o comando nunca rodou.
+15. **Senhas do Supabase não são importadas**, embora fosse possível conferir bcrypt: custaria CPU acima do plano e manteria hashes antigos vivos.
+16. **Worker ao lado do banco** (`aws:us-east-1`). Se o banco for para a Europa, mudar os dois juntos.
