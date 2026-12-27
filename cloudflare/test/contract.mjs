@@ -1,6 +1,7 @@
 // API contract, run unchanged against local SQLite and against the real D1 inside workerd.
 // All people are fictitious (@example.test) and are removed at the end.
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
+import { tidy } from '../src/ai.mjs';
 
 const uid = () => crypto.randomUUID();
 
@@ -297,6 +298,9 @@ export async function runContract(app, env, origin, part) {
     ok('file that is not an image is refused', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 500, images: [{ mimeType: 'image/png', data: btoa('<svg onload=alert(1)>') }] })).status === 400 && seen.length === sofar);
     ok('photo without consent is refused', (await call(U, 'POST', 'practice', { prompt: 'x', max_tokens: 500, images: [{ mimeType: 'image/png', data: png }] })).status === 403 && seen.length === sofar);
     reply.finish = 'length';
+    const marks = JSON.stringify({ korrekturen: [{ original: 'Kann ich', korrektur: 'kann ich' }, { original: 'die schule', korrektur: 'die Schule' }, { original: 'das haus', korrektur: 'das Haus' }, { original: 'gut', korrektur: 'gut' }, { original: 'ein Tag', korrektur: 'einen Tag' }] });
+    const kept = photo => JSON.parse(tidy(marks, 'practice', photo)).korrekturen.map(k => k.original).join();
+    ok('photo: letter shape is no mistake, typed text keeps it', kept(true) === 'das haus,ein Tag' && kept(false) === 'Kann ich,die schule,das haus,ein Tag', [kept(true), kept(false)]);
     ok('cut-off answer is an error, not feedback', (await call(B, 'POST', 'practice', { prompt: 'JSON', max_tokens: 500 })).status === 502);
     reply.finish = 'stop'; reply.fail = true;
     ok('model outage is reported and closed as failure', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 500 })).status === 503 && (await sql("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);

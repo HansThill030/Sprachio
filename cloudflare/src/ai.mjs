@@ -15,6 +15,7 @@ const RULES = 'Du unterstützt eine Lernplattform für Deutsch als Fremdsprache 
   'Alle Inhalte sind altersgerecht. Rückmeldungen sind vorläufig und keine offizielle Prüfungsnote. ' +
   'Zitate im Feld original müssen wörtlich im Lernertext stehen. Erfinde keine Fehler; lieber weniger Korrekturen. ' +
   'Wenn JSON verlangt ist, antworte nur mit gültigem JSON und genau den verlangten Feldnamen.';
+const PHOTO = '\nHandschrift ist mehrdeutig: Wenn Groß- oder Kleinschreibung oder ein einzelner Buchstabe auch nur an der Schriftform liegen kann, nimm die richtige Schreibweise an und melde dafür keinen Fehler.';
 
 export const provider = env => env.AI_PROVIDER === 'workers-ai' && env.AI ? 'workers-ai' : 'mock';
 
@@ -31,13 +32,19 @@ const SCHOOL = object({
 // The model sometimes writes keys with umlauts, or drops one; the pages and validators use the ASCII names.
 const ascii = k => k.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace('einschatzung', 'einschaetzung');
 // A "correction" that changes nothing only confuses the learner.
-const same = x => typeof x?.original === 'string' && x.original.trim() === (x.korrektur ?? x.zielstruktur)?.trim?.();
-const plainKeys = v => Array.isArray(v) ? v.map(plainKeys).filter(x => !same(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ascii(k), plainKeys(x)])) : v;
-export function tidy(text, operation) {
+// In handwriting these letters often look the same in both cases, so a photo cannot prove such a mistake.
+const alike = s => s.replace(/(^|\s)[CKOPSUVWXZ]/g, m => m.toLowerCase());
+const same = (x, photo) => {
+  if (typeof x?.original !== 'string') return false;
+  const from = x.original.trim(), to = String(x.korrektur ?? x.zielstruktur ?? '').trim();
+  return from === to || photo && alike(from) === alike(to);
+};
+const plainKeys = (v, photo) => Array.isArray(v) ? v.map(x => plainKeys(x, photo)).filter(x => !same(x, photo)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [ascii(k), plainKeys(x, photo)])) : v;
+export function tidy(text, operation, photo) {
   const body = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
   if (!/^[{[]/.test(body)) return text.trim();
   let data;
-  try { data = plainKeys(JSON.parse(body)); } catch { return fail(502, 'invalid_model_output'); }
+  try { data = plainKeys(JSON.parse(body), photo); } catch { return fail(502, 'invalid_model_output'); }
   if (operation === 'school_correction' && Array.isArray(data.korrekturen)) data.korrekturen = data.korrekturen.slice(0, 6);
   return JSON.stringify(data);
 }
@@ -65,7 +72,7 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   const input = (new TextEncoder().encode(prompt + RULES).length / 2 + images.length * IMAGE_TOKENS) * RATE.input;
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day, worst);
-  const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
+  const content = images.length ? [{ type: 'text', text: prompt + PHOTO }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
   let out;
   try { out = await c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
@@ -81,5 +88,5 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   ]);
   const answer = choice?.message?.content;
   if (choice?.finish_reason !== 'stop' || typeof answer !== 'string' || !answer.trim()) fail(502, 'invalid_model_output');
-  return tidy(answer, operation);
+  return tidy(answer, operation, images.length > 0);
 }

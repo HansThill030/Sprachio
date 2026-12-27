@@ -863,7 +863,7 @@ async function salvarHistorico(aufgabenstellung, texto, feedback){
     mostrarEstadoPersistencia(historyConfirmed ? 'Feedback salvo no histórico, mas os novos cartões não foram confirmados. Confira o vocabulário antes de repetir.' : 'Feedback disponível nesta tela, mas a gravação no histórico não foi confirmada. Confira o histórico antes de repetir a correção.');
     return;
   }
-  if (active()) mostrarEstadoPersistencia('Feedback salvo no histórico.');
+  if (active()) mostrarEstadoPersistencia('Feedback salvo no histórico.' + (state.modo === 'foto' ? ' A IA pode ler sua letra errado: compare o texto lido, no histórico, com sua folha.' : ''));
 }
 
 async function salvarVocabulario(cartas, niveau){
