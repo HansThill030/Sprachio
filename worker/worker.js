@@ -51680,6 +51680,19 @@ var sprachSession = {
     })
   }
 };
+function patient(db) {
+  const again = /* @__PURE__ */ __name(async (run) => {
+    for (let wait = 300; ; wait *= 2) try {
+      return await run();
+    } catch (e) {
+      if (wait > 5e3 || !/D1 DB is overloaded/.test(e?.message)) throw e;
+      await new Promise((r) => setTimeout(r, wait * (0.5 + Math.random())));
+    }
+  }, "again");
+  const wrap2 = /* @__PURE__ */ __name((inner) => ({ inner, bind: /* @__PURE__ */ __name((...a) => wrap2(inner.bind(...a)), "bind"), ...Object.fromEntries(["first", "all", "run", "raw"].map((f) => [f, (...a) => again(() => inner[f](...a))])) }), "wrap");
+  return { prepare: /* @__PURE__ */ __name((sql2) => wrap2(db.prepare(sql2)), "prepare"), batch: /* @__PURE__ */ __name((list) => again(() => db.batch(list.map((s) => s.inner))), "batch"), exec: /* @__PURE__ */ __name((sql2) => db.exec(sql2), "exec") };
+}
+__name(patient, "patient");
 var instances = /* @__PURE__ */ new WeakMap();
 function library(c) {
   const { env: env2, url } = c, google2 = env2.GOOGLE_CLIENT_ID && env2.GOOGLE_CLIENT_SECRET;
@@ -51693,7 +51706,7 @@ function library(c) {
       baseURL: url.origin,
       basePath: "/api/auth",
       secret: env2.AUTH_SECRET,
-      database: env2.DB,
+      database: patient(env2.DB),
       trustedOrigins: [url.origin],
       logger: { disabled: true },
       telemetry: { enabled: false },
@@ -52784,7 +52797,7 @@ var worker_default = {
       url,
       env: env2,
       id,
-      db: env2.DB,
+      db: patient(env2.DB),
       status: 200,
       ip: request.headers.get("cf-connecting-ip") || "local",
       setCookie: /* @__PURE__ */ __name((v) => cookies.push(v), "setCookie"),
