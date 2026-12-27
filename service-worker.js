@@ -22,6 +22,7 @@ const SHELL_FILES = [
   '/assets/icon-512.png',
 ];
 
+let stalledUntil = 0;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)).catch(() => {})
@@ -57,9 +58,12 @@ self.addEventListener('fetch', (event) => {
 
   // Pages are stored by path only: a query or fragment can hold personal data.
   const key = event.request.destination === 'document' ? url.origin + url.pathname : event.request;
-  // On a stalled connection the stored page opens after six seconds instead of never.
+  // On a stalled connection the stored page opens after six seconds instead of never, and its scripts at once.
   const stored = () => caches.match(key);
-  const slow = (network) => Promise.race([network, new Promise((r) => setTimeout(r, 6000)).then(stored).then((c) => c || network)]);
+  const slow = (network) => Promise.race([
+    network.then((r) => { stalledUntil = 0; return r; }),
+    new Promise((r) => setTimeout(r, Date.now() < stalledUntil ? 0 : 6000)).then(stored).then((c) => { if (c) stalledUntil = Date.now() + 15000; return c || network; }),
+  ]);
   event.respondWith(
     (isAppCode
       ? slow(fetch(event.request).then((networkResponse) => {

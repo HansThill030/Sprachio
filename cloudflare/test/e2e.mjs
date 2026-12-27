@@ -352,8 +352,9 @@ try {
     check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
     if (!staging) {
       site.down = 'stalled';
-      const text = await S.goto(origin + '/trainer-hub', { waitUntil: 'commit' }).then(() => S.waitForTimeout(3000)).then(() => S.evaluate(() => document.body.innerText)).catch(e => e.message);
-      check('stalled connection opens the stored page', /SPRACHIO/i.test(text));
+      const text = await S.goto(origin + '/trainer-hub', { waitUntil: 'commit' }).then(() => S.waitForFunction(() => /SPRACHIO/.test(document.body?.innerText || ''), null, { timeout: 12000 })).then(() => 'open', e => e.message.split('\n')[0]);
+      check('stalled connection opens the stored page: ' + text, text === 'open');
+      await S.waitForTimeout(26000); // the hanging requests end
     }
     if (staging) await S.context().setOffline(false); else site.down = false;
     leaving = false;
