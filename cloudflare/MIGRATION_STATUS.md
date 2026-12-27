@@ -1,25 +1,27 @@
 # Estado da migração
 
-26/12/2026, noite. **Homologação publicada e testada. Migração definitiva não feita: depende do dono.**
+27/12/2026. **Homologação publicada e testada. Migração definitiva não feita: depende do dono.**
 
 | | |
 |---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev |
-| No ar | versão `876b260e`, commit `4de0026` |
-| Pacote | branch `cloudflare-build`, commit `b338790`, hashes conferidos na publicação |
-| D1 | migrações 0001, 0002 e 0003 |
+| No ar | versão `7bbae64a`, commit `8356b1b` |
+| Pacote | branch `cloudflare-build`, commit `9af22e3`, hashes conferidos na publicação |
+| D1 | migrações 0001 a 0004 |
 | Turnstile | ligado |
 | IA | Workers AI real |
 | Google e Brevo | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
-Commits depois de `4de0026` mudam só testes e documentos.
+Commits depois de `8356b1b` mudam só testes e documentos.
 
-## Falta
+## Depende do dono
 
-1. Dono entrar uma vez com o Turnstile ligado.
-2. Credenciais Google e Brevo (DEPLOYMENT.md).
-3. Decidir a região do banco antes de dados reais (PRIVACY.md).
-4. Revisão jurídica (PRIVACY.md, parte 3).
-5. Modelos DSD, com direito de uso.
-6. Plano do Workers, antes de abrir a uma escola inteira (TEST_REPORT.md, CPU).
+1. Entrar uma vez com o Turnstile ligado, de um iPhone.
+2. Enviar a carta à Cloudflare (CLOUDFLARE_LETTER.md).
+3. Advogado: PRIVACY.md, partes 3 a 5.
+4. Região do banco. Recomendação: Europa.
+5. Workers pago, US$ 5 por mês, antes de uma escola inteira (COSTS.md).
+6. Credenciais do Google e e-mail, com registros DNS (DEPLOYMENT.md).
+7. Direito de uso dos modelos DSD.
+8. Levar à produção atual a correção do achado alto (SECURITY_AUDIT.md).

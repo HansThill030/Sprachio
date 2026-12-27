@@ -38,7 +38,7 @@ Cinco páginas pautadas com letras diferentes, tortas, com sombra e ruído (`tes
 | | Tempo | Neurônios |
 |---|---|---|
 | Criar atividade | 1 a 7 s | 9 a 24 |
-| Corrigir prática | 10 a 32 s | 24 a 60 |
+| Corrigir prática | 10 a 39 s | 24 a 60 |
 | Corrigir foto, retorno completo | 25 s | 51 |
 | Corrigir na escola | 3 a 7 s; 15 s com 14 juntas | 6 a 12 |
 

@@ -19,4 +19,12 @@
 - `4de0026`: formato imposto na correção escolar. **Publicado.**
 - `5d14eb6`: teste do Turnstile.
 
-**Próxima ação exata:** itens de "Falta" em MIGRATION_STATUS.md.
+**27/12/2026, preparação para produção.**
+- `7c6a919`: correções da revisão independente, fontes e gráfico locais, migração 0004.
+- Matriz de navegadores, WCAG, Safari real e simuladores; pacote separado dos testes.
+- Ferramenta Supabase para D1 com ensaio.
+- `93ae8c1`: letra ambígua em foto não vira erro do aluno.
+- `8356b1b`: banco ocupado, esperar e repetir. **Publicado.**
+- Carga até 500 alunos, bateria de IA, letra de mão, leis, custos e carta.
+
+**Próxima ação exata:** "Depende do dono" em MIGRATION_STATUS.md.

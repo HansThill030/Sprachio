@@ -1,12 +1,12 @@
 # Paridade com a versão Supabase
 
-Atualizado em 26/12/2026. "No ar" = jornada automática no site publicado, com IA real.
+Atualizado em 27/12/2026. "No ar" = jornada automática no site publicado, com IA real.
 
 | Função | No ar | Observação |
 |---|---|---|
 | Trainer: IVA 2, DSD I, DSD II | ok | correção leva 10 a 32 s |
 | Hub, tarefas e feedback | ok | alerta falso após 15 s na atividade corrigido |
-| Correção livre por texto e por foto | ok | foto digitada; letra de mão real não testada |
+| Correção livre por texto e por foto | ok | fontes manuscritas testadas; folha real não |
 | Histórico, vocabulário | ok | |
 | Rascunhos | ok | |
 | Turmas, atividades, entregas | ok | excluir atividade só sem entregas |
