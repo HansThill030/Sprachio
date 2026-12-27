@@ -57,15 +57,18 @@ self.addEventListener('fetch', (event) => {
 
   // Pages are stored by path only: a query or fragment can hold personal data.
   const key = event.request.destination === 'document' ? url.origin + url.pathname : event.request;
+  // On a stalled connection the stored page opens after six seconds instead of never.
+  const stored = () => caches.match(key);
+  const slow = (network) => Promise.race([network, new Promise((r) => setTimeout(r, 6000)).then(stored).then((c) => c || network)]);
   event.respondWith(
     (isAppCode
-      ? fetch(event.request).then((networkResponse) => {
+      ? slow(fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(key, clone));
           }
           return networkResponse;
-        }).catch(() => caches.match(key))
+        })).catch(stored)
       : caches.match(event.request).then((cached) => {
           const fetchPromise = fetch(event.request)
             .then((networkResponse) => {

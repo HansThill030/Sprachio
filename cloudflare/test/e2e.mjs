@@ -350,6 +350,11 @@ try {
     if (staging) await S.context().setOffline(true); else site.down = true;
     const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForTimeout(1500)).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
     check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
+    if (!staging) {
+      site.down = 'stalled';
+      const text = await S.goto(origin + '/trainer-hub', { waitUntil: 'commit' }).then(() => S.waitForTimeout(3000)).then(() => S.evaluate(() => document.body.innerText)).catch(e => e.message);
+      check('stalled connection opens the stored page', /SPRACHIO/i.test(text));
+    }
     if (staging) await S.context().setOffline(false); else site.down = false;
     leaving = false;
     await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');

@@ -49,6 +49,7 @@ function headerRules() {
 export function serve(app, env, port = 0) {
   const headersFor = headerRules(), site = {};
   const server = createServer(async (req, res) => {
+    if (site.down === 'stalled') return; // connected, but nothing ever arrives
     if (site.down) return req.destroy(); // no connection at all
     const url = new URL(req.url, 'http://localhost:' + server.address().port);
     if (url.pathname.startsWith('/api/')) {

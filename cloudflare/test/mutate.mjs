@@ -24,7 +24,7 @@ const MUTANTS = [
   ['data.mjs', 'read: a => a.staff && a.aal === 2 ?', 'read: a => a.staff ?', 'names need the second factor'],
   ['ai.mjs', 'AND neurons+?3<=?4', 'AND ?4>0', 'AI budget per person'],
   ['auth.mjs', ', ipAddress: null, userAgent: null', '', 'no address or browser in sessions'],
-  ['auth.mjs', "if (row.hits > max) fail(429, 'too_many_attempts');", '', 'login rate limit'],
+  ['auth.mjs', "if (rows.some((r, i) => r.results[0].hits > max[i])) fail(429, 'too_many_attempts');", '', 'login rate limit'],
   ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],
   ['auth.mjs', "bind('reset:' + user.id),\n      c.db.prepare('DELETE FROM session WHERE userId=?1')", "bind('reset:' + user.id),\n      c.db.prepare('SELECT ?1')", 'reset ends sessions'],
   ['auth.mjs', "await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();", '', 'old session ends on elevation'],
