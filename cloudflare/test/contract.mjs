@@ -55,7 +55,7 @@ export async function runContract(app, env, origin, part) {
   const join = (p, code) => call(p, 'POST', 'rpc/sprach_join_class', { p_code: code });
   const answer = (p, k, who, yes) => call(p, 'POST', 'rpc/sprach_answer_request', { p_turma: k.id, p_user: who.id, p_accept: yes });
   const asked = async (p, k) => (await call(p, 'POST', 'rpc/sprach_class_requests', { p_turma: k.id })).data;
-  const enter = async (p, k, teacher) => { await join(p, k.codigo); return answer(teacher, k, p, true); };
+  const admit = async (p, k, teacher) => { await join(p, k.codigo); return answer(teacher, k, p, true); };
   const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
   const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
   const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
@@ -171,7 +171,7 @@ export async function runContract(app, env, origin, part) {
     ok('concurrent answers add one membership', lets.filter(x => x.data === true).length === 1 && await member(A, klass) && (await join(A, klass.codigo)).data === 'already_member', lets.map(x => x.data));
     ok('each answer writes one audit row', (await sql("SELECT group_concat(action) a FROM (SELECT action FROM audit_logs WHERE target_user_id=?1 AND action LIKE 'CLASS_%' ORDER BY action)", A.id).first()).a === 'CLASS_ACCEPT,CLASS_REFUSE');
     ok('teacher cannot join as student', (await join(T, klassU.codigo)).data === 'denied');
-    await enter(B, klassU, U);
+    await admit(B, klassU, U);
     await sql('UPDATE access_join_attempts SET attempts=20 WHERE user_id=?1', B.id).run();
     ok('join attempts are limited per day', (await join(B, klass.codigo)).data === 'limit' && !await sql('SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2', B.id, klass.id).first());
     ok('student does not see the join code', (r = await call(A, 'GET', 'turmas?select=id,codigo')).data.length === 1 && r.data[0].codigo === null, r);
@@ -289,7 +289,7 @@ export async function runContract(app, env, origin, part) {
     own(A, T, U);
     await elevate(T); await elevate(U); await elevate(M);
     await call(T, 'POST', 'turmas', klass); await call(U, 'POST', 'turmas', klassU);
-    await enter(A, klass, T); await enter(B, klassU, U);
+    await admit(A, klass, T); await admit(B, klassU, U);
     await call(T, 'POST', 'aufgabas_turma', task); await call(A, 'POST', 'entregas_turma', give);
     await consent(A); await consent(T);
     await sql('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) VALUES(?1,?2,?3)', klass.id, M.id, iso(Date.now() + 3600000)).run();
@@ -357,7 +357,7 @@ export async function runContract(app, env, origin, part) {
     changes = {};
     ok('admin finds an account', (await admin(M, 'users', { query: guest.email })).data.length === 1);
     guest.id = (await admin(M, 'users', { query: guest.email })).data[0].id;
-    await enter(guest, klass, T);
+    await admit(guest, klass, T);
     await call(guest, 'POST', 'entregas_turma', { ...give, aluno_id: guest.id, aluno_email: guest.email });
     await call(guest, 'POST', 'historico', { ...hist, user_id: guest.id });
     await call(guest, 'POST', 'vocabulario', [{ user_id: guest.id, wort: 'Baum', bedeutung: 'árvore', beispiel: null, niveau: 'B1', proxima_revisao: '2026-01-01' }]);
