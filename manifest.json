@@ -1,5 +1,5 @@
 {
- "commit": "d80a56e63b23881e4103a1da599d16d8163a48e7",
+ "commit": "e9c9d45a909adc6e458399c484a931071e06ebb6",
  "files": {
   "assets/_headers": "92d1419885c02481049450613c9a67fd7e0488c229e6a62f0315af9374078c9d",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
@@ -18,12 +18,12 @@
   "assets/professor.html": "c80c859954b06ec9e38c6012764ea58408656f7420158d5971555221c87c3567",
   "assets/reset-password.html": "31197bf711ebffc84decf961ab7693ed6b793e5de47f646f4a8ea0fc834e94aa",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
-  "assets/service-worker.js": "e393760c539db84e3ecd7d50c50ec4ecee63f9e4818c06eee70cda9970fa3779",
+  "assets/service-worker.js": "69fb0cb3d5b7d167acc90363c0b11148dec268b28a2218148807dddc4c3e2f09",
   "assets/trainer-hub.html": "8dbc4fdd1ec3706a30f506c284b7a7bd7ca09017000749c0ae968c6c04b441a2",
   "assets/trainer.html": "3d007b0f8f81cb6566a19dd786c517172a645234a54d3711adc7ae5c5be98934",
   "assets/vokabeln.html": "d73c87c9fbe6692dcfaf6ae88db52b23a65cec9cd2c899546782d5a5901915e1",
-  "contract/remote.js": "197289e43033da84a117b1b3d39f3f53e056fd24c1166ef4e5b026b809972880",
-  "worker/worker.js": "3eb2bc90a80c70027d9e3e91d94413ca1b3c2db43ffa67ee9303d9b141dde7e0",
+  "contract/remote.js": "2c21639d2608e6e8a8e3e252ea1cc5be22f122029ee7f7080aeec5ee3a41235b",
+  "worker/worker.js": "aa6660c155ef6266313c64a944ea3ad6978ec38b63185f99989d7577edb2f281",
   "assets/assets/icon-192.png": "8d6db84f3657820eb1836dcb8762661edee5884eb9363329e16c3b7fb813f886",
   "assets/assets/icon-512.png": "cf5aacc8c39881cc0bab8511e361208f4dfe33150a63eb28bb23cdb20c86a342",
   "assets/assets/mark.png": "8e3bdf5ef4369e055694d75319ae44e9c2fe3ed98fc9f003e87ef0f91f5d8a89",

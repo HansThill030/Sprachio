@@ -51760,10 +51760,10 @@ async function open2(env2, sealed) {
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unhex(iv) }, await boxKey(env2), unhex(data)));
 }
 __name(open2, "open");
-async function limit(db, name, max) {
-  const slot = Math.floor(Date.now() / SLOT_MS);
-  const row = await db.prepare("INSERT INTO auth_rate(key,slot,hits) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN slot=excluded.slot THEN hits+1 ELSE 1 END,slot=excluded.slot RETURNING hits").bind(await sha2562(name), slot).first();
-  if (row.hits > max) fail2(429, "too_many_attempts");
+async function limit(db, ...pairs) {
+  const slot = Math.floor(Date.now() / SLOT_MS), names = pairs.filter((_, i) => i % 2 === 0), max = pairs.filter((_, i) => i % 2);
+  const rows = await db.batch(await Promise.all(names.map(async (name) => db.prepare("INSERT INTO auth_rate(key,slot,hits) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN slot=excluded.slot THEN hits+1 ELSE 1 END,slot=excluded.slot RETURNING hits").bind(await sha2562(name), slot))));
+  if (rows.some((r, i) => r.results[0].hits > max[i])) fail2(429, "too_many_attempts");
 }
 __name(limit, "limit");
 var newToken = /* @__PURE__ */ __name(() => hex2(random(32)), "newToken");
@@ -51864,8 +51864,7 @@ var routes = {
     const name = typeof b.name === "string" ? b.name.trim() : "";
     if (!name || name.length > 80) fail2(400, "invalid_name");
     await requireHuman(c, b.human);
-    await limit(c.db, "signup-ip:" + network(c.ip), 600);
-    await limit(c.db, "signup:" + email3, 10);
+    await limit(c.db, "signup-ip:" + network(c.ip), 600, "signup:" + email3, 10);
     const hash = await hashPassword2(password);
     c.waitUntil((async () => {
       const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first();
@@ -51901,8 +51900,7 @@ var routes = {
     if (typeof b.password !== "string" || !b.password || b.password.length > 128) fail2(400, "invalid_password");
     await requireHuman(c, b.human);
     const place = network(c.ip), counters = ["login-ip:" + place, "login:" + email3 + "|" + place, "login:" + email3];
-    await limit(c.db, counters[0], 300);
-    await limit(c.db, counters[1], 10);
+    await limit(c.db, counters[0], 300, counters[1], 10);
     await limit(c.db, counters[2], 100);
     const res = await library(c).api.signInEmail({ body: { email: email3, password: b.password }, headers: c.request.headers, asResponse: true });
     if (!res.ok) fail2(res.status >= 500 ? 503 : 401, res.status >= 500 ? "service_unavailable" : "invalid_credentials");
@@ -51934,8 +51932,7 @@ var routes = {
     requireMail(c.env);
     const email3 = cleanEmail(b.email);
     await requireHuman(c, b.human);
-    await limit(c.db, "forgot-ip:" + network(c.ip), 200);
-    await limit(c.db, "forgot:" + email3, 5);
+    await limit(c.db, "forgot-ip:" + network(c.ip), 200, "forgot:" + email3, 5);
     c.waitUntil((async () => {
       const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email3).first();
       if (row) {
