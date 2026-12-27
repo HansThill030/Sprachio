@@ -23,7 +23,7 @@ Infraestrutura encerrada provisoriamente em 27/12/2026. Homologação no ar; mig
 | Quero | Documento |
 |---|---|
 | saber o que falta | [PENDENCIAS.md](PENDENCIAS.md) |
-| preparar o redesign | [ETAPA_3_REDESIGN.md](ETAPA_3_REDESIGN.md), [DESIGN_SYSTEM_AUDIT.md](DESIGN_SYSTEM_AUDIT.md) |
+| preparar o redesign | [ETAPA_3_REDESIGN.md](ETAPA_3_REDESIGN.md), [PESQUISA.md](PESQUISA.md), [DESIGN_SYSTEM_AUDIT.md](DESIGN_SYSTEM_AUDIT.md) |
 | voltar atrás, checkpoint | [ROLLBACK.md](ROLLBACK.md) |
 | publicar, configurar, migrar | [DEPLOYMENT.md](DEPLOYMENT.md) |
 | ver provas | [TEST_REPORT.md](TEST_REPORT.md), [COSTS.md](COSTS.md), [AI_QUALITY.md](AI_QUALITY.md) |

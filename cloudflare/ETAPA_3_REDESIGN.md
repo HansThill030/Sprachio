@@ -1,92 +1,171 @@
-# Etapa 3: redesign de UX/UI
+# Etapa 3: base do redesign
 
-Preparação, 27/12/2026. **Nenhuma tela nova foi desenhada ou programada.** Este texto define o que fazer, em que ordem e o que não pode quebrar.
+Consolidado em 27/12/2026. **Nada foi desenhado nem programado.** O desenho no Figma começa depois que o dono aprovar as seções 3 a 5.
 
-## O que entra e o que não entra
+Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria do professor, de 24/12; DESIGN_SYSTEM_AUDIT.md; PARITY_MATRIX.md; API_CONTRACT.md; leitura do código. O blueprint com 20 pranchas, visto em 24/12, **não está nesta conversa**: dele só uso o que ficou registrado.
 
-Entra: arquitetura de informação, jornadas, navegação, textos da interface, wireframes, depois sistema visual.
+## 1. Decisões do dono
 
-Não entra até ordem do dono: código visual, escolha da IA, migração, produção.
-
-## Quem usa
-
-| Pessoa | Quer | Onde |
-|---|---|---|
-| Aluno com turma | fazer a tarefa e ver o que o professor disse | celular, com pressa |
-| Aluno sozinho | treinar para o DSD e saber se melhora | celular ou computador |
-| Professor | mandar tarefa, ler entregas, corrigir rápido | computador |
-| Administrador | contas, turmas, pedidos de privacidade | computador, raro |
-
-São hipóteses a partir do produto. **Falta falar com gente de verdade:** 5 alunos e 3 professores bastam para começar.
-
-## O que existe hoje
-
-14 telas de uso: início público, login, segundo passo, recuperar senha, hub, praticar (4 passos), correção livre, histórico, vocabulário, minhas turmas, abrir atividade, professor, revisão docente (dentro de professor), administração. Mais privacidade e termos.
-
-## Problemas vistos no código e nas telas
-
-| | Problema | Onde | Peso |
-|---|---|---|---|
-| 1 | O hub oferece cerca de 12 caminhos, com repetição: "Atividades da turma", "Minhas atividades" e "Minhas turmas"; "Meu progresso" e "Meu histórico" | hub | alto |
-| 2 | A tarefa da turma, o motivo mais provável da visita, disputa espaço com o resto | hub | alto |
-| 3 | A barra inferior existe só no hub; nas outras telas só há "← Início" ou "← Hub" | todas | alto |
-| 4 | Alemão e português misturados na interface: "Korrigieren", "Bewertung", "Text wird analysiert" | correção livre, resultado | alto |
-| 5 | O resultado mostra "Etapa 2, 4 e 5" do método interno, sem 1 nem 3, e nenhum próximo passo claro | resultado | alto |
-| 6 | A rubrica do professor é a tela mais densa | revisão docente | alto |
-| 7 | "Praticar", "Simulado" e "Correção livre" são três portas para "escrever e receber retorno" | hub, praticar | médio |
-| 8 | Espera de até 39 s pela correção, sem progresso real | resultado | médio |
-| 9 | 55 tamanhos de letra e estilos soltos | tudo | médio, fase visual |
-
-## Hipótese de estrutura, para testar
-
-| Aluno, 4 lugares | Professor, 3 lugares |
+| Tema | Decisão |
 |---|---|
-| **Hoje**: tarefa da turma, continuar texto, 1 sugestão | **Para corrigir**: fila de entregas de todas as turmas |
-| **Escrever**: exercício, simulado ou meu texto, por foto ou digitado | **Turmas**: alunos, atividades, código |
-| **Progresso**: histórico, erros frequentes, vocabulário | **Resultados**: por turma e por erro |
-| **Conta**: turmas, privacidade, tema, sair | Conta |
+| Quem vem primeiro | aluno e professor, juntos |
+| Idioma | interface em português, pronta para outros; alemão no conteúdo de estudo |
+| Nome | Sprachio, provisório |
+| Ferramenta | Figma, wireframes e protótipos |
+| Direção visual | Verde Europeu. **Falta a referência**: não achei definição escrita |
+| Pesquisa | preparar, sem inventar resposta. Ver PESQUISA.md |
+| IA | o essencial funciona sem ela; fornecedor em aberto |
 
-## Jornadas a desenhar, nesta ordem
+## 2. O que as auditorias acharam
 
-1. Aluno recebe tarefa, escreve, entrega, lê o retorno publicado.
-2. Professor vê a fila, abre, corrige com ou sem IA, aprova, publica.
-3. Aluno sozinho escreve, recebe retorno, revê um erro.
-4. Aluno fotografa a folha, confere o texto lido, recebe retorno.
-5. Primeira visita: convite ou código, conta, consentimento, primeira tarefa.
-6. Professor cria turma e primeira atividade.
-7. O que dá errado: sem rede, IA em pausa ou sem cota, link vencido, segundo passo perdido.
+Situação na homologação: **aberto**, **corrigido** ou **conferir**, quando não testei agora.
 
-Cada jornada precisa funcionar **com a IA desligada**. Assim a escolha da IA não trava o desenho.
+| Tema | Achados (código da auditoria) | Situação | Pede do desenho |
+|---|---|---|---|
+| Início confuso | cerca de 2,5 telas, destinos repetidos (C01); atividade escondida (A01, A10); quatro zeros para quem começa | aberto | tarefa de hoje primeiro |
+| Navegação | barra só no hub; "Início" e "Hub" para o mesmo lugar (N07); simulado e prática no mesmo destino (A03); área do professor à vista do aluno (A11) | aberto | um nome e um destino por função, menu por papel |
+| Atividade | enunciado inteiro na lista, sem status, botão fora da tela (C02) | aberto | resumo, prazo, status, ação |
+| Idiomas misturados | "Korrigieren", "Passwort", "Alle Turman" (A08, T19) | aberto | português; ver seção 7 |
+| Nomes de nível | "A2" numa tela, "IVA 2" noutra | aberto | "IVA 2 (A2)" sempre |
+| Correção livre | botão desligado sem dizer o que falta; nível não segue a turma (C06) | aberto | explicar ao lado do botão |
+| Resultado | "Etapa 2, 4, 5" do método interno; sem próximo passo | aberto | o que foi bem, o que mudar, próximo passo |
+| Tela da turma sem estilo | código, alunos e métricas grudados (PR01) | aberto | redesenhar a tela |
+| Revisão docente | rubrica densa, rótulos colados | aberto | texto ao lado da rubrica |
+| Texto perdido em falha | ao enviar atividade ou criar turma (T03, T04) | corrigido | manter o texto e avisar |
+| Rascunho apagado antes da confirmação (F01) | aluno | corrigido, com teste | estado "não sei se chegou" |
+| Excluir atividade não excluía (T09) | professor | corrigido | confirmar e mostrar erro |
+| Criar atividade cai na turma mais nova (T02) | professor | conferir | escolher a turma antes |
+| Teclado | simulados, foto, cartões de turma (N02, N03, T16) | conferir | tudo com foco e Enter |
+| Tema escuro e sobreposição | texto claro no claro (N01); botão de tema sobre "Progresso" (N05) | conferir | nada flutuando sobre a barra |
+| Alvos pequenos | cerca de 28 px (PR02) | conferir | 44 px no toque |
+| Senha do aluno | caixa com senha à vista (T14) | conferir | menu separado, fluxo próprio |
+| Vazios | mensagem repetida, sem ação (C07, C08) | aberto | uma frase, uma ação |
+| Aparência | 55 tamanhos de letra, 42 cores soltas, 4 botões, 4 cartões | aberto | escala, tokens, componentes |
 
-## O que o desenho tem de respeitar
+**Funciona e fica:** passos na ordem certa em Praticar, extremos de dificuldade explicados, aviso de que não é avaliação oficial, visão geral do professor, foco visível.
 
-- IA é retorno de estudo, nunca nota oficial, e o aviso fica visível.
-- Na escola, o aluno só vê a IA depois de o professor aprovar.
-- IA começa desligada e pede permissão, separada para prática e escola.
-- Em foto, a pessoa confere o texto lido.
-- Rascunho nunca se perde.
-- WCAG 2.2 AA, 320 px, teclado, tema claro e escuro.
-- Português na interface; alemão só no conteúdo de estudo.
-- Endereços atuais continuam abrindo.
+## 3. Arquitetura de informação
 
-Os testes de navegador se apoiam em textos e identificadores das telas. O redesign vai quebrar parte deles: atualizar junto com cada tela, sem apagar o que verificam.
+Segue a navegação do blueprint. Dois ajustes meus, marcados com *.
 
-## Entregas e pontos de parada
+**Aluno**
 
-| Passo | Entrega | Dono decide |
+| Lugar | Conteúdo | Hoje |
 |---|---|---|
-| 1. Entender | roteiro de conversa, mapa das telas atuais, achados | o que vale resolver |
-| 2. Estruturar | mapa do site, navegação, nomes | a estrutura |
-| 3. Jornadas | 7 fluxos, com erros e telas vazias | a ordem |
-| 4. Wireframes em cinza | celular primeiro, depois computador | cada jornada |
-| 5. Teste com 5 pessoas | o que travou, ajustes | seguir ou refazer |
-| 6. Sistema visual | letra, cor, espaço, componentes | a direção |
-| 7. Código | tela por tela, na homologação | começar |
+| **Início** | próxima tarefa, continuar rascunho, retorno novo, uma sugestão | hub |
+| **Atividades** | a fazer, entregues, com retorno; dentro, enunciado e entrega | minhas-turmas, aufgabe-turma |
+| **Praticar** | exercício, simulado, *meu próprio texto (correção livre), digitado ou por foto | trainer, freie-korrektur |
+| **Progresso** | histórico, erros frequentes, *vocabulário | historico, vokabeln |
+| **Conta** (topo) | entrar em turma, privacidade e IA, aparência, meus dados, sair | espalhado |
 
-## Decisões para começar
+**Professor**
 
-1. Quem vem primeiro: aluno com turma, aluno sozinho ou professor? Sugestão: aluno com turma, junto com a fila do professor.
-2. Interface só em português, ou também em alemão?
-3. Dá para conversar com 5 alunos e 3 professores? Com menores, só com autorização dos responsáveis.
-4. A marca fica (nome, símbolo, roxo e índigo), ou também muda?
-5. Onde desenhar os wireframes: quadro editável aqui ou Figma?
+| Lugar | Conteúdo | Hoje |
+|---|---|---|
+| **Início** | quantas entregas esperam, prazos, atalhos | visão geral |
+| **Correções** | fila de todas as turmas, filtros por turma, atividade e status; dentro, a revisão | dentro da turma |
+| **Turmas** | alunos, atividades, código e convites, correção por IA da turma | minhas turmas |
+| **Análise** | por turma, por atividade, por tipo de erro | análise |
+| **Conta** | segundo passo, aparência, sair | |
+
+**Administrador:** contas, convites, turmas, pedidos de privacidade, relatórios. Só computador, sem redesenho nesta rodada além dos componentes comuns.
+
+**Visitante:** início, entrar, convite, recuperar senha, privacidade, termos.
+
+Regras: celular com barra inferior de 4 itens, a mesma em toda tela do papel; computador com menu lateral. Ao escrever ou corrigir, a barra some e fica "Sair", que guarda o texto. Endereços atuais continuam abrindo. Uma pessoa com dois papéis troca pela Conta.
+
+## 4. Jornadas
+
+Aluno e professor são **a mesma história**, então o primeiro protótipo cobre J1 e J2 juntas.
+
+| | Jornada | Passos | Sem IA |
+|---|---|---|---|
+| J1 | Aluno faz a tarefa | Início → atividade → escrever → conferir → entregar → "entregue" → aviso de retorno → ler → rever um erro | igual |
+| J2 | Professor corrige | Início → fila → texto e rubrica → (pedir rascunho à IA) → comentar → aprovar → publicar → próxima | comenta e pontua à mão |
+| J3 | Professor cria atividade | escolher turma → escrever → nível, prazo → conferir → publicar | sem o gerador |
+| J4 | Aluno pratica só | tipo → nível → enunciado → escrever → retorno → próximo passo | enunciado de um acervo; texto guardado, lista de autoavaliação |
+| J5 | Folha à mão | foto → conferir o texto lido → seguir J1 ou J4 | digitar olhando a foto |
+| J6 | Primeira vez | convite → conta → idade e autorização → privacidade → turma → J1 | igual; IA começa desligada |
+| J7 | Vocabulário e erros | Progresso → cartões → rever | igual, com cartão criado à mão |
+
+Não existem hoje e precisam de servidor depois: prazo da atividade, aviso de retorno novo, acervo de enunciados, lista de autoavaliação, cartão de vocabulário à mão. Entram no wireframe marcados como **novo**, para o dono aceitar ou cortar.
+
+## 5. Fluxos com estado
+
+**Entrega (J1):** rascunho → enviando → entregue → em revisão → retorno publicado.
+
+| Se | Mostrar |
+|---|---|
+| sem rede ao escrever | "Guardado neste aparelho" |
+| envio sem resposta | "Não sabemos se chegou". Verificar antes de reenviar, nunca duplicar |
+| envio recusado | motivo, texto intacto, tentar de novo |
+| sessão vencida | entrar de novo e voltar ao texto |
+| já entregue | mostrar a entrega, sem segundo envio |
+
+**Correção (J2):** entregue → rascunho do professor → aprovada → publicada. O rascunho da IA é um ponto de partida, privado, e nunca publica sozinho.
+
+**IA, em toda tela que a usa.** Cinco estados, sem citar fornecedor:
+
+| Estado | Mensagem base | Saída |
+|---|---|---|
+| desligada por escolha | "A correção automática está desligada." | ligar em Conta, seguir sem |
+| em pausa | "A correção automática está em pausa. Seu texto está guardado." | seguir sem |
+| trabalhando, até 40 s | o que está sendo feito; pode sair da tela | cancelar |
+| cota do dia acabou | quando volta | seguir sem |
+| falhou ou veio incompleta | "Não deu certo desta vez." | tentar de novo, seguir sem |
+
+O botão principal da tela nunca depende da IA.
+
+## 6. Requisitos
+
+**E** = essencial, funciona sem IA. **C** = complementar.
+
+| | Requisito | Tipo | Existe |
+|---|---|---|---|
+| R1 | Ver tarefas da turma com status | E | sim, sem status claro |
+| R2 | Escrever com rascunho automático e contagem de palavras | E | sim |
+| R3 | Entregar uma vez, com confirmação | E | sim |
+| R4 | Ler o retorno publicado pelo professor | E | sim |
+| R5 | Ver histórico | E | sim |
+| R6 | Rever vocabulário | E | sim; cartões só nascem da IA |
+| R7 | Entrar em turma por código | E | sim |
+| R8 | Escrever um simulado com tempo | E | sim; faltam modelos na homologação |
+| R9 | Professor: turmas, alunos, atividades | E | sim |
+| R10 | Professor: fila única de entregas | E | não, está por turma |
+| R11 | Professor: corrigir à mão, aprovar, publicar | E | sim |
+| R12 | Professor: análise | E | parcial |
+| R13 | Conta: segundo passo, privacidade, baixar e excluir dados | E | sim |
+| R14 | Retorno automático na prática | C | sim |
+| R15 | Rascunho de correção por IA para o professor | C | sim |
+| R16 | Ler folha por foto | C | sim |
+| R17 | Gerar enunciado | C | sim |
+
+**Regras fixas:** IA é apoio de estudo, nunca nota oficial. Na escola, o aluno só vê depois da aprovação. IA começa desligada, com permissão separada para prática e escola. Foto: a pessoa confere o texto lido. WCAG 2.2 AA, 320 px, teclado, tema claro e escuro.
+
+## 7. Idioma
+
+- Todo texto da interface vem de um catálogo por chave (`entrega.enviada`), com `pt-BR` como padrão. Nenhum texto solto na tela.
+- Frase inteira por chave, com lugar para números e nomes. Nunca juntar pedaços. Plural pela regra do idioma (`Intl.PluralRules`), data e número por `Intl`.
+- Idioma da interface e idioma de estudo são dois campos separados. Conteúdo alemão leva `lang="de"`.
+- No Figma: caixas que crescem, folga de 35%, teste de cada tela com texto longo.
+- Mensagens do servidor vão como código; a tela traduz.
+- Agora só português. Alemão e inglês da interface ficam para depois.
+
+## 8. Direção visual
+
+Verde Europeu entra depois dos wireframes, que saem em cinza. Regra já certa: **verde da marca não pode ser o mesmo verde de "correto"**, e nenhuma cor sozinha carrega sentido. Contraste mínimo 4,5:1 nos dois temas.
+
+## 9. Wireframes
+
+Celular 390 px primeiro, depois 320 e 1366. **Lote 1, J1 e J2:** Início do aluno, Atividades, Atividade, Escrever, Conferir e entregar, Entregue, Envio incerto, Retorno; Início do professor, Correções, Revisão sem IA, Revisão com IA, Publicar, Turma. **Lote 2:** J3 a J5. **Lote 3:** J6, J7, Conta, Análise, vazios e erros.
+
+## 10. Ordem e paradas
+
+1. Dono aprova as seções 3 a 5. **Estamos aqui.**
+2. Lote 1 no Figma, em cinza, clicável. Dono aprova.
+3. Pesquisa com pessoas, com o lote 1 na mão. Ajustes.
+4. Lotes 2 e 3.
+5. Sistema visual Verde Europeu. Dono aprova.
+6. Código, tela por tela, só na homologação, com ordem do dono.
+
+Os testes de navegador usam textos e identificadores das telas atuais: mudam junto com cada tela, sem perder o que verificam.
