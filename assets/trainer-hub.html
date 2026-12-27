@@ -554,9 +554,9 @@ if (SUPABASE_URL) {
         try{
           const result=await joinClass(sbFetch,codigo,owner,()=>sessaoAtual?.user?.id);
           msgEl.style.display='block';
-          msgEl.style.color=['joined','already_member'].includes(result)?'var(--ok)':'var(--err)';
-          msgEl.textContent=result==='joined'?'Você entrou na turma.':result==='already_member'?'Você já participa desta turma.':result==='limit'?'Limite de tentativas atingido. Tente amanhã.':'Convite indisponível.';
-          if(['joined','already_member'].includes(result)){document.getElementById('inputCodigoTurma').value='';carregarAtividadenTurmas();}
+          msgEl.style.color=['joined','requested','already_member'].includes(result)?'var(--ok)':'var(--err)';
+          msgEl.textContent=result==='requested'?'Pedido enviado. Sua turma aparece aqui quando o professor aceitar.':result==='joined'?'Você entrou na turma.':result==='already_member'?'Você já participa desta turma.':result==='limit'?'Limite de tentativas atingido. Tente amanhã.':'Convite indisponível.';
+          if(['joined','requested','already_member'].includes(result)){document.getElementById('inputCodigoTurma').value='';carregarAtividadenTurmas();}
         }finally{btn.disabled=false;}
         return;
       }

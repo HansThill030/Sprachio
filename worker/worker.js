@@ -52268,14 +52268,28 @@ async function joinClass(db, actor, code) {
   if (!hit) return "limit";
   const klass = await db.prepare("SELECT id FROM turmas WHERE codigo=?1 AND aberta=1").bind(code).first();
   if (!klass) return "unavailable";
-  const [joined] = await db.batch([
-    db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 AND aberta=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') AND NOT EXISTS(SELECT 1 FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2) ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()),
-    audit(db, actor.id, "CLASS_JOIN", actor.id, { turma_id: klass.id })
-  ]);
-  if (joined.meta.changes === 1) return "joined";
-  return await db.prepare("SELECT 1 x FROM turma_membros WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first() ? "already_member" : "unavailable";
+  if (await db.prepare("SELECT 1 x FROM turma_membros WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first()) return "already_member";
+  if (await db.prepare("SELECT 1 x FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first()) return "unavailable";
+  await db.prepare("INSERT INTO turma_pedidos(turma_id,user_id,created_at) VALUES(?1,?2,?3) ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()).run();
+  return "requested";
 }
 __name(joinClass, "joinClass");
+async function classRequests(db, actor, klass) {
+  if (!UUID2.test(klass || "") || !actor.staff || actor.aal < 2) return [];
+  const { results } = await db.prepare('SELECT r.user_id,u.name nome,u.email,r.created_at pedido_em FROM turma_pedidos r JOIN "user" u ON u.id=r.user_id JOIN turmas t ON t.id=r.turma_id WHERE r.turma_id=?1 AND t.professor_id=?2 ORDER BY r.created_at LIMIT 200').bind(klass, actor.id).all();
+  return results;
+}
+__name(classRequests, "classRequests");
+async function answerRequest(db, actor, klass, student, accept) {
+  if (!UUID2.test(klass || "") || !UUID2.test(student || "") || typeof accept !== "boolean" || !actor.staff || actor.aal < 2) return false;
+  const [gone] = await db.batch([
+    db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1 AND user_id=?2 AND EXISTS(SELECT 1 FROM turmas WHERE id=?1 AND professor_id=?3)").bind(klass, student, actor.id),
+    audit(db, actor.id, accept ? "CLASS_ACCEPT" : "CLASS_REFUSE", student, { turma_id: klass }),
+    ...accept ? [db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE changes()=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING").bind(klass, student, iso())] : []
+  ]);
+  return gone.meta.changes === 1;
+}
+__name(answerRequest, "answerRequest");
 async function removeMember(db, actor, klass, member) {
   if (!UUID2.test(klass || "") || !UUID2.test(member || "")) return "denied";
   const self = member === actor.id;
@@ -52678,7 +52692,7 @@ var operations = {
       ...erase ? [
         "ai_school_attempts WHERE delivery_id IN " + works,
         "ai_school_review_versions WHERE delivery_id IN " + works,
-        ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
+        ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "turma_pedidos", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
         '"user" WHERE id=?1',
         // the rest cascades
         "privacy_requests WHERE user_id=?1"
@@ -52756,6 +52770,8 @@ async function aiRoute(c, actor, practice) {
 __name(aiRoute, "aiRoute");
 var RPC = {
   sprach_join_class: /* @__PURE__ */ __name((c, a, b) => joinClass(c.db, a, b?.p_code), "sprach_join_class"),
+  sprach_class_requests: /* @__PURE__ */ __name((c, a, b) => classRequests(c.db, a, b?.p_turma), "sprach_class_requests"),
+  sprach_answer_request: /* @__PURE__ */ __name((c, a, b) => answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept), "sprach_answer_request"),
   sprach_remove_member: /* @__PURE__ */ __name((c, a, b) => removeMember(c.db, a, b?.p_class, b?.p_member), "sprach_remove_member"),
   sprach_class_access: /* @__PURE__ */ __name((c, a, b) => classAccess(c.db, a, b?.p_class, b?.p_action), "sprach_class_access"),
   sprach_change_role: /* @__PURE__ */ __name((c, a, b) => changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new), "sprach_change_role")

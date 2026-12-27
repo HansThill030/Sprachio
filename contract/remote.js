@@ -52274,14 +52274,28 @@ async function joinClass(db, actor, code) {
   if (!hit) return "limit";
   const klass = await db.prepare("SELECT id FROM turmas WHERE codigo=?1 AND aberta=1").bind(code).first();
   if (!klass) return "unavailable";
-  const [joined] = await db.batch([
-    db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 AND aberta=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') AND NOT EXISTS(SELECT 1 FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2) ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()),
-    audit(db, actor.id, "CLASS_JOIN", actor.id, { turma_id: klass.id })
-  ]);
-  if (joined.meta.changes === 1) return "joined";
-  return await db.prepare("SELECT 1 x FROM turma_membros WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first() ? "already_member" : "unavailable";
+  if (await db.prepare("SELECT 1 x FROM turma_membros WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first()) return "already_member";
+  if (await db.prepare("SELECT 1 x FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2").bind(klass.id, actor.id).first()) return "unavailable";
+  await db.prepare("INSERT INTO turma_pedidos(turma_id,user_id,created_at) VALUES(?1,?2,?3) ON CONFLICT DO NOTHING").bind(klass.id, actor.id, iso()).run();
+  return "requested";
 }
 __name(joinClass, "joinClass");
+async function classRequests(db, actor, klass) {
+  if (!UUID2.test(klass || "") || !actor.staff || actor.aal < 2) return [];
+  const { results } = await db.prepare('SELECT r.user_id,u.name nome,u.email,r.created_at pedido_em FROM turma_pedidos r JOIN "user" u ON u.id=r.user_id JOIN turmas t ON t.id=r.turma_id WHERE r.turma_id=?1 AND t.professor_id=?2 ORDER BY r.created_at LIMIT 200').bind(klass, actor.id).all();
+  return results;
+}
+__name(classRequests, "classRequests");
+async function answerRequest(db, actor, klass, student, accept) {
+  if (!UUID2.test(klass || "") || !UUID2.test(student || "") || typeof accept !== "boolean" || !actor.staff || actor.aal < 2) return false;
+  const [gone] = await db.batch([
+    db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1 AND user_id=?2 AND EXISTS(SELECT 1 FROM turmas WHERE id=?1 AND professor_id=?3)").bind(klass, student, actor.id),
+    audit(db, actor.id, accept ? "CLASS_ACCEPT" : "CLASS_REFUSE", student, { turma_id: klass }),
+    ...accept ? [db.prepare("INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE changes()=1 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING").bind(klass, student, iso())] : []
+  ]);
+  return gone.meta.changes === 1;
+}
+__name(answerRequest, "answerRequest");
 async function removeMember(db, actor, klass, member) {
   if (!UUID2.test(klass || "") || !UUID2.test(member || "")) return "denied";
   const self = member === actor.id;
@@ -52684,7 +52698,7 @@ var operations = {
       ...erase ? [
         "ai_school_attempts WHERE delivery_id IN " + works,
         "ai_school_review_versions WHERE delivery_id IN " + works,
-        ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
+        ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "turma_pedidos", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
         '"user" WHERE id=?1',
         // the rest cascades
         "privacy_requests WHERE user_id=?1"
@@ -52762,6 +52776,8 @@ async function aiRoute(c, actor, practice) {
 __name(aiRoute, "aiRoute");
 var RPC = {
   sprach_join_class: /* @__PURE__ */ __name((c, a, b) => joinClass(c.db, a, b?.p_code), "sprach_join_class"),
+  sprach_class_requests: /* @__PURE__ */ __name((c, a, b) => classRequests(c.db, a, b?.p_turma), "sprach_class_requests"),
+  sprach_answer_request: /* @__PURE__ */ __name((c, a, b) => answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept), "sprach_answer_request"),
   sprach_remove_member: /* @__PURE__ */ __name((c, a, b) => removeMember(c.db, a, b?.p_class, b?.p_member), "sprach_remove_member"),
   sprach_class_access: /* @__PURE__ */ __name((c, a, b) => classAccess(c.db, a, b?.p_class, b?.p_action), "sprach_class_access"),
   sprach_change_role: /* @__PURE__ */ __name((c, a, b) => changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new), "sprach_change_role")
@@ -52883,6 +52899,12 @@ async function runContract(app, env2, origin, part) {
   const rep = { Prefer: "return=representation" }, early = "early-" + run + "@example.test", PASS2 = PASS + "-2", text3 = "<img src=x onerror=alert(1)> Mein Text.";
   const task = { id: uid(), turma_id: klass.id, niveau: "B1", aufgabenstellung: "Schreibe einen Text." }, give = { tarefa_id: task.id, turma_id: klass.id, texto: text3, status: "enviada" };
   const join = /* @__PURE__ */ __name((p, code) => call(p, "POST", "rpc/sprach_join_class", { p_code: code }), "join");
+  const answer = /* @__PURE__ */ __name((p, k, who, yes) => call(p, "POST", "rpc/sprach_answer_request", { p_turma: k.id, p_user: who.id, p_accept: yes }), "answer");
+  const asked = /* @__PURE__ */ __name(async (p, k) => (await call(p, "POST", "rpc/sprach_class_requests", { p_turma: k.id })).data, "asked");
+  const admit = /* @__PURE__ */ __name(async (p, k, teacher) => {
+    await join(p, k.codigo);
+    return answer(teacher, k, p, true);
+  }, "admit");
   const ai = /* @__PURE__ */ __name((p, body) => call(p, "POST", "ai", { request_id: uid(), ...body }), "ai");
   const practice = /* @__PURE__ */ __name((p) => call(p, "POST", "practice", { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1e3 }), "practice");
   const consent = /* @__PURE__ */ __name((p, on = true) => ai(p, { operation: "privacy", action: "set", policy_version: "staging-v1", practice_enabled: on, school_enabled: on }), "consent");
@@ -52989,10 +53011,17 @@ async function runContract(app, env2, origin, part) {
       ok2("membership cannot be written directly", (await call(A, "POST", "turma_membros", { turma_id: klass.id, user_id: A.id })).status === 405);
       ok2("unknown code looks unavailable", (await join(A, "ZZZZZZ")).data === "unavailable");
       const joins = await Promise.all([1, 2, 3].map(() => join(A, klass.codigo)));
-      ok2("concurrent joins add one membership", joins.filter((x) => x.data === "joined").length === 1 && joins.every((x) => ["joined", "already_member"].includes(x.data)), joins.map((x) => x.data));
-      ok2("join writes one audit row", (await sql2("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='CLASS_JOIN'", A.id).first()).n === 1);
+      const member = /* @__PURE__ */ __name(async (p, k) => !!await sql2("SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2", p.id, k.id).first(), "member");
+      ok2("a code only asks, once", joins.every((x) => x.data === "requested") && !await member(A, klass) && (await asked(T, klass)).length === 1 && (await call(A, "GET", "turmas")).data.length === 0, joins.map((x) => x.data));
+      ok2("teacher sees who asks, nobody else does", (await asked(T, klass))[0].email === A.email && (await asked(U, klass)).length === 0 && (await asked(A, klass)).length === 0);
+      ok2("only the teacher of the class answers", (await answer(A, klass, A, true)).data === false && (await answer(U, klass, A, true)).data === false && (await call(T, "POST", "rpc/sprach_answer_request", { p_turma: klass.id, p_user: A.id, p_accept: "true" })).data === false && !await member(A, klass));
+      ok2("refusing lets nobody in", (await answer(T, klass, A, false)).data === true && !await member(A, klass) && (await asked(T, klass)).length === 0 && (await answer(T, klass, A, true)).data === false);
+      await join(A, klass.codigo);
+      const lets = await Promise.all([1, 2, 3].map(() => answer(T, klass, A, true)));
+      ok2("concurrent answers add one membership", lets.filter((x) => x.data === true).length === 1 && await member(A, klass) && (await join(A, klass.codigo)).data === "already_member", lets.map((x) => x.data));
+      ok2("each answer writes one audit row", (await sql2("SELECT group_concat(action) a FROM (SELECT action FROM audit_logs WHERE target_user_id=?1 AND action LIKE 'CLASS_%' ORDER BY action)", A.id).first()).a === "CLASS_ACCEPT,CLASS_REFUSE");
       ok2("teacher cannot join as student", (await join(T, klassU.codigo)).data === "denied");
-      await join(B, klassU.codigo);
+      await admit(B, klassU, U);
       await sql2("UPDATE access_join_attempts SET attempts=20 WHERE user_id=?1", B.id).run();
       ok2("join attempts are limited per day", (await join(B, klass.codigo)).data === "limit" && !await sql2("SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2", B.id, klass.id).first());
       ok2("student does not see the join code", (r = await call(A, "GET", "turmas?select=id,codigo")).data.length === 1 && r.data[0].codigo === null, r);
@@ -53115,8 +53144,8 @@ async function runContract(app, env2, origin, part) {
       await elevate(M);
       await call(T, "POST", "turmas", klass);
       await call(U, "POST", "turmas", klassU);
-      await join(A, klass.codigo);
-      await join(B, klassU.codigo);
+      await admit(A, klass, T);
+      await admit(B, klassU, U);
       await call(T, "POST", "aufgabas_turma", task);
       await call(A, "POST", "entregas_turma", give);
       await consent(A);
@@ -53188,7 +53217,7 @@ async function runContract(app, env2, origin, part) {
       changes = {};
       ok2("admin finds an account", (await admin(M, "users", { query: guest.email })).data.length === 1);
       guest.id = (await admin(M, "users", { query: guest.email })).data[0].id;
-      await join(guest, klass.codigo);
+      await admit(guest, klass, T);
       await call(guest, "POST", "entregas_turma", { ...give, aluno_id: guest.id, aluno_email: guest.email });
       await call(guest, "POST", "historico", { ...hist, user_id: guest.id });
       await call(guest, "POST", "vocabulario", [{ user_id: guest.id, wort: "Baum", bedeutung: "\xE1rvore", beispiel: null, niveau: "B1", proxima_revisao: "2026-01-01" }]);
@@ -53216,7 +53245,7 @@ async function runContract(app, env2, origin, part) {
       const access = /* @__PURE__ */ __name((p, k, a) => call(p, "POST", "rpc/sprach_class_access", { p_class: k, p_action: a }), "access");
       ok2("only the owner changes class access", (await access(U, klass.id, "rotate")).data === "denied" && (await access(A, klass.id, "open")).data === "denied");
       const fresh2 = (await access(T, klass.id, "rotate")).data.codigo;
-      ok2("new code replaces the old one and readmits", /^[A-Z2-9]{6}$/.test(fresh2 || "") && (await join(A, klass.codigo)).data === "unavailable" && (await join(A, fresh2)).data === "joined");
+      ok2("new code replaces the old one and readmits", /^[A-Z2-9]{6}$/.test(fresh2 || "") && (await join(A, klass.codigo)).data === "unavailable" && (await join(A, fresh2)).data === "requested" && (await answer(T, klass, A, true)).data === true);
       await access(T, klass.id, "close");
       ok2("closed class takes nobody new, members stay", (await join(first, fresh2)).status === 401 && (await call(A, "GET", "aufgabas_turma?turma_id=eq." + klass.id)).data.length > 0 && (await call(T, "GET", "turmas?id=eq." + klass.id)).data[0].aberta === false);
       ok2("transferred class changes hands with its work", (await admin(M, "class-transfer", { id: klassU.id, email: T.email })).data.state === "saved" && (await call(U, "GET", "turmas")).data.length === 0 && (await call(T, "GET", "turmas?id=eq." + klassU.id)).data.length === 1 && (await admin(M, "class-transfer", { id: klassU.id, email: A.email })).data.state === "unavailable");
