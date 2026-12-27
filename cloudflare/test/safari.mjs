@@ -29,12 +29,13 @@ try {
     const id = await el(css), value = () => js('return document.querySelector(arguments[0]).value', css);
     await js('document.querySelector(arguments[0]).scrollIntoView({block:"center"})', css);
     await wd('POST', session + '/element/' + id + '/value', { text });
-    for (let i = 0; i < 20 && await value() !== text; i++) await pause(500); // the simulator types on its on-screen keyboard
+    for (let i = 0; i < 6 && await value() !== text; i++) await pause(500);
     if (await value() === text) return;
     process.stdout.write('  keyboard wrote ' + JSON.stringify((await value()).slice(0, 40)) + ' in ' + css + ', value set by script\n');
     await js('const e = document.querySelector(arguments[0]); e.value = arguments[1]; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }))', css, text);
   };
-  const click = async css => { await js('document.querySelector(arguments[0]).scrollIntoView({block:"center"})', css); await wd('POST', session + '/element/' + await el(css) + '/click', {}); };
+  // Taps and keys from the driver do not arrive in a simulator without a window, so the script clicks there.
+  const click = async css => { if (device) return js('document.querySelector(arguments[0]).click()', css); await js('document.querySelector(arguments[0]).scrollIntoView({block:"center"})', css); await wd('POST', session + '/element/' + await el(css) + '/click', {}); };
   const zoom = () => js('return window.visualViewport ? visualViewport.scale : 1');
 
   await go('/login');
