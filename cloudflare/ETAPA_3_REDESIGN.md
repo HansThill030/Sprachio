@@ -1,6 +1,6 @@
 # Etapa 3: base do redesign
 
-Consolidado em 27/12/2026. **Seções 3 a 5 aprovadas pelo dono em 27/12, com as mudanças já escritas aqui.** Desde 27/12 a ferramenta oficial é o **Penpot**. Lotes 1 e 2 desenhados, em cinza, para avaliação. Nada foi programado.
+Consolidado em 27/12/2026. **Seções 3 a 5 aprovadas pelo dono em 27/12, com as mudanças já escritas aqui.** Desde 27/12 a ferramenta oficial é o **Penpot**. Lotes 1, 2 e 3 desenhados, em cinza, para avaliação. Nada foi programado.
 
 Fontes: auditoria do aluno (rodada 3), crítica de design (rodada 4) e auditoria do professor, de 24/12; DESIGN_SYSTEM_AUDIT.md; PARITY_MATRIX.md; API_CONTRACT.md; leitura do código. O blueprint com 20 pranchas, visto em 24/12, **não está nesta conversa**: dele só uso o que ficou registrado.
 
@@ -159,14 +159,26 @@ Verde Europeu entra depois dos wireframes, que saem em cinza. Regra já certa: *
 
 ## 9. Wireframes
 
-Celular 390, tablet 768 e computador 1366; 320 conferido em cada lote. **Lote 1, J1 e J2: feito** e migrado do Figma. **Lote 2, J3, J4, J8: feito**, com acervo, estados de carregar, erro, vazio e sem internet, e notas de acessibilidade. **Lote 3:** J5 (foto), J6, J7, Progresso, Análise, Conta, administrador. A entrada na turma vira pedido que o professor aceita (decidido em 27/12); telas no lote 3, com J6.
+Celular 390, tablet 768 e computador 1366; 320 conferido em cada lote. **Lote 1, J1 e J2: feito** e migrado do Figma. **Lote 2, J3, J4, J8: feito**, com acervo, estados de carregar, erro, vazio e sem internet, e notas de acessibilidade. **Lote 3: feito**, com J5 (foto), J6 (convite, conta, idade, privacidade, pedido de entrada), J7, Progresso, Análise, Conta por papel, administrador (só computador) e estados excepcionais.
+
+Regras que o lote 3 fixou, à espera de aprovação:
+
+- Digitar é o caminho principal da folha à mão. Ler por programa pede permissão na hora e diz que a foto vai para um serviço externo.
+- O código da turma só pede. O professor vê nome e e-mail, aceita ou recusa, e pode desfazer.
+- O professor não vê quem já começou um rascunho.
+- Toda porcentagem da análise diz sobre quantos textos. Conta só textos corrigidos.
+- Aluno, professor e administrador têm telas de conta separadas. Administrador não nasce pelo site.
+- Ação sem volta pede confirmação; a do administrador pede também o código do autenticador.
+- Cor: os componentes usam papéis. Faltam cinco papéis novos: sucesso, erro, atenção, ia e foco.
+
+Em aberto: regra para menores; código no e-mail antes do primeiro autenticador, que o servidor ainda não faz.
 
 ## 10. Ordem e paradas
 
 1. Dono aprova as seções 3 a 5. Feito em 27/12.
-2. Lotes 1 e 2 no Penpot, em cinza, clicáveis. **Dono avalia: estamos aqui.**
-3. Pesquisa com pessoas, com os lotes 1 e 2 na mão. Ajustes.
-4. Lote 3.
+2. Lotes 1 a 3 no Penpot, em cinza, clicáveis. **Dono avalia: estamos aqui.**
+3. Validar o arquivo no Penpot real.
+4. Pesquisa com pessoas, com os lotes na mão. Ajustes.
 5. Sistema visual Verde Europeu. Dono aprova.
 6. Código, tela por tela, só na homologação, com ordem do dono.
 

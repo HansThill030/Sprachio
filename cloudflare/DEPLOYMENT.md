@@ -40,7 +40,7 @@ Depois: `/api/health`, login das três contas, uma correção por IA.
 
 ### Turnstile
 
-Widget `sprach-cloudflare-staging`, modo gerenciado, só para este endereço. Chaves já no Worker.
+Widget `sprach-cloudflare-staging`, modo gerenciado, só para este endereço. Chaves já no Worker. Publicar sem perdê-las: ver ROLLBACK.md. Teste do site publicado, sem resolver desafio: commit com `[human]`. Ele também confere o SHA-256 de cada arquivo no ar.
 
 ### Google (o botão fica escondido até existir)
 

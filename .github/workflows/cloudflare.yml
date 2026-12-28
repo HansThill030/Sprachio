@@ -181,6 +181,6 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
-      - run: npm ci && npx playwright install --with-deps chromium >/dev/null
+      - run: npm ci && npx playwright install --with-deps chromium webkit >/dev/null
       - run: node test/human.mjs
         env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev' }
