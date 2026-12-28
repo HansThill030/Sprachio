@@ -352,7 +352,7 @@ try {
   if (await S.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration()))) {
     leaving = true;
     if (staging) await S.context().setOffline(true); else site.down = true;
-    const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForTimeout(1500)).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
+    const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForFunction(() => /conex|internet|sess/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {})).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
     check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
     if (!staging) {
       site.down = 'stalled';
