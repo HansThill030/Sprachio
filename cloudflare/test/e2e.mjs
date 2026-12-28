@@ -369,7 +369,7 @@ try {
   const second = await S.context().newPage();
   await second.goto(origin + '/historico'); await second.waitForSelector('.hist-card');
   await S.goto(origin + '/trainer-hub'); leaving = true; await S.click('#btnSair');
-  await second.waitForURL('**/login**'); leaving = false;
+  await second.waitForURL('**/login**'); await S.waitForTimeout(1500); leaving = false; // answers of the closed session still arrive
   check('signing out in one tab closes the other', true);
   await S.goto(origin + '/historico'); await S.waitForURL('**/login?next=%2Fhistorico');
   await S.click('#btnChooseLogin');
