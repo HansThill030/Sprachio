@@ -416,14 +416,14 @@ try {
     check('hostile AI answer stays text', await X.evaluate(() => !document.querySelector('#feedback iframe, #feedback img[src=x]') && document.querySelector('#feedback').textContent.includes('<iframe')));
     check('the total is the sum of the points, not what the AI claims', await X.textContent('#stampTag') === '16 / 24 Punkte');
     await X.click('#btnNovaKorrektur'); await X.fill('#aufgabenstellung', 'Schreibe.'); await X.click('.mode-tab[data-mode=text]'); await X.fill('#textoDigitado', 'Mein Text.');
-    await X.goto('about:blank'); await X.goto(origin + '/freie-korrektur'); await X.waitForSelector('#aufgabenstellung');
+    await X.goto(origin + '/datenschutz'); await X.goto(origin + '/freie-korrektur'); await X.waitForSelector('#aufgabenstellung');
     check('free correction: the typed text survives leaving the page', await X.inputValue('#textoDigitado') === 'Mein Text.' && await X.inputValue('#aufgabenstellung') === 'Schreibe.');
     const kept = JSON.parse(forged); delete kept.schritt2_bewertung.grammatik; forged = JSON.stringify(kept);
     await X.waitForSelector('#btnKorrigieren:not([disabled])');
     const before = DB.prepare('SELECT count(*) n FROM historico').bind().exec().results[0].n;
-    await X.click('#btnKorrigieren'); await X.waitForFunction(() => /continua no formul/.test(document.querySelector('#fbErfuellung').textContent));
+    leaving = true; await X.click('#btnKorrigieren'); await X.waitForFunction(() => /continua no formul/.test(document.querySelector('#fbErfuellung').textContent));
     check('an AI answer without all points is no correction: nothing shown or saved, the text stays', await X.textContent('#stampTag') === '' && await X.inputValue('#textoDigitado') === 'Mein Text.' && DB.prepare('SELECT count(*) n FROM historico').bind().exec().results[0].n === before);
-    forged = null;
+    forged = null; leaving = false;
     check('no reset or sign-up token in the page cache', !(await X.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat())).some(u => /token|verify|#|\?/.test(u)));
   }
   await S.screenshot({ path: shots + 'login-mobile.png' });
