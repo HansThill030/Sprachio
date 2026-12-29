@@ -89,7 +89,7 @@ Os cinco de baixo não fizeram os 24 textos: o tempo do teste acabou. Compare co
 
 **Ordem escondida no texto:** o Gemma não obedeceu e achou os 2 erros, nas 2 vezes.
 
-**Falhas:** 3 de 57 pedidos passaram de 45 s. O produto precisa continuar mostrando "ainda corrigindo" e deixar tentar de novo.
+**Falhas:** 3 de 57 pedidos passaram de 45 s. Causa e conserto: "Demora do Gemma", abaixo.
 
 ### Letra de mão, 10 folhas
 
@@ -119,6 +119,33 @@ A licença do Llama 3.2 com imagem exclui quem mora na União Europeia. Não ace
 | OpenAI, API | aceita menores com cuidados extras; abaixo de 13 anos, ou da idade de consentimento digital, só com retenção zero | pago; não testado |
 
 Fontes de 29/12: [Cloudflare, mudança de termos](https://blog.cloudflare.com/terms-and-privacy-policy-update/), [Workers AI e privacidade](https://developers.cloudflare.com/workers-ai/privacy/), [licença do Gemma 4](https://ai.google.dev/gemma/docs/gemma_4_license), [OpenAI e menores](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance). Antes: [Google](https://ai.google.dev/gemini-api/terms), [OpenRouter](https://openrouter.ai/terms), [Mistral](https://legal.mistral.ai/terms/row-consumer-terms), [Groq](https://console.groq.com/docs/legal/archive), [comparação de 18/10/2026](https://www.developersdigest.tech/blog/which-ai-apis-train-on-your-data). Lidos por busca, não por inteiro. **Nenhum serve hoje para texto real de menor sem parecer jurídico.**
+
+## Demora do Gemma: causa e contingência, 29/12
+
+Medi com um texto inventado de 40 palavras, sempre o mesmo.
+
+| Situação | Resultado |
+|---|---|
+| Um por vez, minuto ruim | 2 de 2 passaram de 60 s |
+| 12 juntos, logo depois | 11 responderam, em 11 a 41 s; 1 passou de 60 s |
+| Um por vez, minuto bom | 11 de 12 em 4 a 9 s; 1 em 40 s |
+| Com "recusar se estiver cheio" ligado | 6 de 8 em 5 a 9 s; 1 em 40 s; 1 passou de 45 s |
+| Qwen, na mesma hora | 3 de 3, em 11 a 17 s |
+
+**Causa mais provável: fila do lado da Cloudflare.** O tamanho da resposta é sempre igual, perto de 380 tokens, e a demora não segue a nossa carga: sozinho, travou; com outros juntos, respondeu. Um pedido fica preso enquanto outro, mais novo, passa em segundos. A opção "recusar se estiver cheio" não resolveu. Não vejo a fila deles, então não é prova final.
+
+**O que o produto faz agora** (`src/ai.mjs`):
+
+1. Sem resposta em 15 s, ou com erro, faz um segundo pedido. Vale o primeiro que responder.
+2. Em 60 s desiste e diz que demorou demais. O texto fica. A entrega volta para o professor corrigir à mão.
+3. Os dois pedidos contam no limite da pessoa e do dia.
+
+| Contingência | Decisão |
+|---|---|
+| Segundo pedido ao Gemma | **sim, feito**. Custa 4 a 8 neurônios a mais, só quando trava |
+| Trocar para o Qwen sozinho | **não agora**. Responde bem, mas custa 12 vezes mais, e cada modelo novo precisa entrar na revisão de privacidade. É o reserva pronto se o Gemma falhar por dias |
+| Outro fornecedor | não: os textos iriam para mais uma empresa |
+| Sem IA | sempre funciona, abaixo |
 
 ## Sem IA
 

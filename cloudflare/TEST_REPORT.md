@@ -87,4 +87,11 @@ A exclusão foi feita com os mesmos comandos do programa, não pela tela do admi
 
 **Limite:** o aviso só chega por e-mail quando o Resend e `ALERT_EMAIL` existirem. Até lá, fica no registro da Cloudflare, por poucos dias.
 
-**Teste instável, a vigiar.** O envio `df7674a`, que só mudou os textos do teste de IA, falhou em dois pontos: no Chromium, um aviso de rede no Hub na hora de trocar de página; no WebKit, a página sem internet não mostrou a frase esperada em 15 s. O envio seguinte, com o mesmo site, passou no Chromium. Parece tempo de máquina, não defeito, mas não está provado.
+**Teste instável: causa achada e tirada, 29/12.** Não era o site. Eram duas corridas no próprio teste:
+
+- ele saía do Hub antes de o Hub terminar de carregar; numa máquina lenta, a resposta atrasada virava "erro";
+- depois de simular a internet parada, esperava 26 s fixos; os pedidos presos às vezes duravam mais e ocupavam o caminho.
+
+**Prova:** com a resposta da turma atrasada em 4 s de propósito (`LATE=4000`), o teste antigo falhou em 3 de 3 e o novo passou. Sem atraso, o novo passou 3 de 3 no Chromium; com atraso, também no Firefox. O teste novo espera o Hub acabar e sai da página antes de religar a internet.
+
+**Um defeito de verdade apareceu no caminho:** com a internet parada, o site esperava a sessão sem fim e sem dizer nada. Agora desiste em 10 s e mostra "Não foi possível verificar sua sessão", com o botão de tentar de novo. O teste cobre isso.
