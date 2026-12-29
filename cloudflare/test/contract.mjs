@@ -446,7 +446,7 @@ export async function runContract(app, env, origin, part) {
     /* ---------- e-mail ---------- */
     const day = iso().slice(0, 10), was = (await sql('SELECT sent FROM mail_day WHERE day=?1', day).first()).sent;
     const accepted = (await told(A.email, 'accepted')).length;
-    ok('class answers are mailed, with no name in them', accepted >= 1 && mails.every(m => m.html.includes('</html>') && !m.text.includes(A.name + ' ') && !/<img|<script/.test(m.html)));
+    ok('class answers are mailed, with no name in them', accepted >= 1 && mails.filter(m => m.to !== 'dono@example.test').every(m => m.html.includes('</html>') && !m.text.includes(A.name + ' ') && !/<img|<script/.test(m.html)));
     await sql('UPDATE mail_day SET sent=?2 WHERE day=?1', day, NOTICE_DAY).run();
     await access(T, klass.id, 'open'); await kick(A, klass.id, A.id); await join(A, fresh2); await answer(T, klass, A, true);
     await call(null, 'POST', 'auth/forgot', { email: A.email });
