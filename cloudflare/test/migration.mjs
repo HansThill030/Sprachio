@@ -151,7 +151,7 @@ try {
   psql(`UPDATE historico SET tipp='mudou' WHERE id='${id(5, 10)}'; DELETE FROM vocabulario WHERE id=(SELECT id FROM vocabulario ORDER BY id LIMIT 1); INSERT INTO historico(id,niveau,textsorte,schwierigkeit,user_id) VALUES('${id(5, 5000)}','B1','Brief',1,'${U(101)}');`);
   const later = plan(exportSource(url)); await load(rollbackSql); await load(later.importSql);
   ok('a later load brings changes, additions and deletions', !later.report.problems.length && !verify(later.report, db).length && verify(report, db).length > 0 && db.prepare('SELECT tipp FROM historico WHERE id=?').get(id(5, 10)).tipp === 'mudou', verify(later.report, db));
-  const half = emptyTarget(), lines = later.importSql.split('\n'); half.exec(lines.slice(0, lines.length >> 1).join('\n'));
+  const half = emptyTarget(), lines = later.importSql.split(/;\n(?=INSERT|CREATE)/); half.exec(lines.slice(0, lines.length >> 1).join(';\n') + ';');
   ok('an import cut in the middle is caught by verify', verify(later.report, half).length > 0);
   await load(later.rollbackSql); await load(importSql);
 
