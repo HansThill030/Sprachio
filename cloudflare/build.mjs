@@ -37,12 +37,13 @@ export async function buildSite(read, live = false) {
     t = once(t, ' O contato de privacidade do site entra na revisão jurídica.', ' O contato de privacidade está no começo desta página.', p);
     out.set(p, encode(t));
   }
-  // A new version of any file gives the offline copy a new name.
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(await new Blob([...out.values()]).arrayBuffer()));
-  const version = Array.from(new Uint8Array(digest).slice(0, 6), b => b.toString(16).padStart(2, '0')).join('');
-  out.set('service-worker.js', encode(once(decode(await read('cloudflare/web/service-worker.js')), '__VERSION__', version, 'service-worker.js')));
   let html = decode(await read(WEB + 'index.html'));
   if (live) html = once(html, '<meta name="robots" content="noindex, nofollow">\n', '', 'index.html');
+  // Include the shell and its cache rules, since either can change without an asset changing.
+  const worker = decode(await read('cloudflare/web/service-worker.js'));
+  const digest = await crypto.subtle.digest('SHA-256', await new Blob([...out.values(), html, worker]).arrayBuffer());
+  const version = Array.from(new Uint8Array(digest).slice(0, 6), b => b.toString(16).padStart(2, '0')).join('');
+  out.set('service-worker.js', encode(once(worker, '__VERSION__', version, 'service-worker.js')));
   for (const name of ['index', ...DOORS, ...OLD]) {
     out.set(name + '.html', encode(html));
     policies.push('/' + (name === 'index' ? '' : name) + '\n  Content-Security-Policy: ' + policy(name === 'login'));
