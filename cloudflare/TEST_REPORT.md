@@ -92,6 +92,6 @@ A exclusão foi feita com os mesmos comandos do programa, não pela tela do admi
 - ele saía do Hub antes de o Hub terminar de carregar; numa máquina lenta, a resposta atrasada virava "erro";
 - depois de simular a internet parada, esperava 26 s fixos; os pedidos presos às vezes duravam mais e ocupavam o caminho.
 
-**Prova:** com a resposta da turma atrasada em 4 s de propósito (`LATE=4000`), o teste antigo falhou em 3 de 3 e o novo passou. Sem atraso, o novo passou 3 de 3 no Chromium; com atraso, também no Firefox. O teste novo espera o Hub acabar e sai da página antes de religar a internet.
+**Prova:** com a resposta da turma atrasada em 4 s de propósito (`LATE=4000`), o teste antigo falhou em 3 de 3 e o novo passou. A falha repetida foi a segunda. A primeira eu deduzi do erro registrado e do código; não a repeti sozinha. Sem atraso, o novo passou 3 de 3 no Chromium; com atraso, também no Firefox. O teste novo espera o Hub acabar e sai da página antes de religar a internet.
 
 **Um defeito de verdade apareceu no caminho:** com a internet parada, o site esperava a sessão sem fim e sem dizer nada. Agora desiste em 10 s e mostra "Não foi possível verificar sua sessão", com o botão de tentar de novo. O teste cobre isso.
