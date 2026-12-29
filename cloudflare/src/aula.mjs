@@ -259,8 +259,12 @@ const teacher = {
     return { turmas: turmas.map(t => ({ ...t, aberta: !!t.aberta })), atividades, fila, avisos: avisos[0].n };
   },
   async entrega(c, a, b) {
-    const d = await work(c, a, b.id);
+    let d = await work(c, a, b.id);
     if (!d) fail(404, 'not_found');
+    if (d.status === 'em_correcao_ia') { // an automatic draft that was cut off must not hold the text forever
+      const stuck = await q(c, "SELECT request_id FROM ai_school_attempts WHERE delivery_id=?1 AND state='active' AND lease_until<=?2", d.id, iso()).first();
+      if (stuck && (await school.schoolAttempt(c.db, a, d.id, stuck.request_id, 'recover')).state === 'recovered') d = await work(c, a, b.id);
+    }
     const [draft, ai, gate] = await Promise.all([
       q(c, 'SELECT rascunho,atualizado_em FROM correcoes WHERE entrega_id=?1', d.id).first(),
       d.status === 'corrigida_ia' ? q(c, "SELECT feedback FROM ai_school_review_versions WHERE delivery_id=?1 AND origin='ai' ORDER BY version DESC LIMIT 1", d.id).first() : null,
