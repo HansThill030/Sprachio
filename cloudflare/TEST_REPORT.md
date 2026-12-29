@@ -112,3 +112,5 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 | WebKit de mesa, iPhone e iPad; Safari no Mac e nos simuladores | 60 de 60 em cada um dos três; 10 de 10 em cada um dos três, no commit `1426687` |
 
 **Defeitos achados e consertados:** a correção mostrava o total que a IA dizia, sem conferir a soma; uma resposta sem nível ou sem pontos virava correção no histórico; na correção livre, recarregar a página perdia o texto, e "Nova correção" limpava mesmo sem o histórico confirmar.
+
+**WebKit de iPhone, uma falha em 29/12:** logo depois do segundo fator, a página do professor pediu login de novo. Passou no WebKit de mesa, no iPad e no Safari na mesma rodada. Causa provável, não repetida: o navegador saiu da página antes de guardar a sessão nova. Agora a página confere a sessão antes de sair.
