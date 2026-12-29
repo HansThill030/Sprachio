@@ -1,7 +1,8 @@
 // Personal data export, and the admin operations that used to need direct database access.
 import { fail, putToken } from './auth.mjs';
 import { iso } from './day.mjs';
-import { sendMail } from './mail.mjs';
+import { ERASE } from './erase.mjs';
+import { deliver, sendMail } from './mail.mjs';
 import { UUID } from './data.mjs';
 
 const OWN = { perfis: 'user_id', turma_membros: 'user_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
@@ -40,8 +41,7 @@ const operations = {
       log(c.db, a.id, 'ACCOUNT_INVITE', id, { role: b.role })
     ]);
     const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + id, '', 72 * 3600000);
-    const mailed = sendMail(c, email, 'invite', link);
-    return mailed ? { state: 'mailed' } : { state: 'link', link };
+    return await deliver(c, email, 'invite', link) ? { state: 'mailed' } : { state: 'link', link };
   },
   // For an expired invite, or someone without a working mailbox. Never for another admin.
   async link(c, a, b) {
@@ -49,7 +49,7 @@ const operations = {
     if (!u) return { state: 'unavailable' };
     await log(c.db, a.id, 'PASSWORD_LINK', u.id, {}).run();
     const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + u.id, '', 72 * 3600000);
-    return sendMail(c, u.email, 'recover', link) ? { state: 'mailed' } : { state: 'link', link };
+    return await deliver(c, u.email, 'recover', link) ? { state: 'mailed' } : { state: 'link', link };
   },
   async suspend(c, a, b) {
     if (!UUID.test(b.id || '') || typeof b.on !== 'boolean') fail(400, 'invalid_field');
@@ -82,20 +82,18 @@ const operations = {
     const erase = b.action === 'complete' && r.kind === 'delete';
     // Staff accounts carry classes and student work; they are demoted and emptied first, on purpose.
     if (erase && r.role !== 'student') return { state: 'blocked' };
-    const at = iso(), works = '(SELECT id FROM entregas_turma WHERE aluno_id=?1)';
+    const at = iso();
     // Every later statement checks that this call closed the request, so a denial by someone else wins completely.
     const won = "EXISTS(SELECT 1 FROM privacy_requests WHERE request_id=?2 AND state='completed' AND closed_by=?3 AND closed_at=?4)";
+    // Only the identifier: a restored copy must not bring this person back. Written first, so an erasure is never without it.
+    if (erase) await c.env.STORAGE?.put('erased/' + r.user_id, at);
     const done = await c.db.batch([
       c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === 'complete' ? 'completed' : 'denied', a.id, at),
       c.db.prepare('INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1').bind(crypto.randomUUID(), a.id, erase ? 'ACCOUNT_ERASE' : 'DATA_REQUEST_CLOSE', erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
-      ...(erase ? [
-        'ai_school_attempts WHERE delivery_id IN ' + works, 'ai_school_review_versions WHERE delivery_id IN ' + works,
-        ...['access_join_attempts', 'ai_reservations', 'ai_user_day', 'privacy_events', 'privacy_preferences', 'turma_membros', 'turma_pedidos', 'historico', 'vocabulario', 'rascunhos', 'uso_diario', 'professores'].map(t => t + ' WHERE user_id=?1'),
-        '"user" WHERE id=?1', // the rest cascades
-        'privacy_requests WHERE user_id=?1' // last: the condition reads it
-      ].map(q => c.db.prepare('DELETE FROM ' + q + ' AND ' + won).bind(r.user_id, b.id, a.id, at)) : [])
+      ...(erase ? ERASE.map(q => c.db.prepare('DELETE FROM ' + q + ' AND ' + won).bind(r.user_id, b.id, a.id, at)) : [])
     ]);
     if (erase && done[0].meta.changes === 1) sendMail(c, r.email, 'erased');
+    else if (erase) await c.env.STORAGE?.delete('erased/' + r.user_id); // someone else answered first
     return { state: done[0].meta.changes === 1 ? (erase ? 'erased' : 'closed') : 'unavailable' };
   },
   async classes(c) {

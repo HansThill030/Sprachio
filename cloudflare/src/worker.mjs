@@ -5,7 +5,7 @@ import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
 import { generate, provider } from './ai.mjs';
 import { adminRoute, exportData } from './admin.mjs';
-import { sendMail } from './mail.mjs';
+import { deliver, sendMail } from './mail.mjs';
 import { care } from './care.mjs';
 
 const MAX_BODY = 256 * 1024;
@@ -19,7 +19,7 @@ function aiHandler(c, actor, requestId, images) {
     schoolAttempt: staffOnly((id, delivery, request, action, feedback) => school.schoolAttempt(db, actor, delivery, request, action, feedback)),
     schoolReview: staffOnly((id, delivery, request, action, version, feedback, reason) => school.schoolReview(db, actor, delivery, request, action, version, feedback, reason, async () => {
       const pupil = await db.prepare('SELECT u.email FROM entregas_turma d JOIN "user" u ON u.id=d.aluno_id WHERE d.id=?1').bind(delivery).first();
-      sendMail(c, pupil.email, 'feedback', c.url.origin + '/trainer-hub');
+      if (pupil) sendMail(c, pupil.email, 'feedback', c.url.origin + '/trainer-hub');
     })),
     privacyPreferences: async (user, request, action, ...rest) => {
       const again = action === 'delete' && await db.prepare("SELECT 1 x FROM privacy_requests WHERE user_id=?1 AND kind='delete' AND state='pending'").bind(user).first();
@@ -52,7 +52,10 @@ const RPC = {
   sprach_class_requests: (c, a, b) => school.classRequests(c.db, a, b?.p_turma),
   async sprach_answer_request(c, a, b) {
     const done = await school.answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept);
-    if (done) sendMail(c, (await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(b.p_user).first()).email, b.p_accept ? 'accepted' : 'refused', c.url.origin + '/trainer-hub');
+    if (done) c.waitUntil((async () => { // the answer is saved; a problem with the mail must not undo it on screen
+      const u = await c.db.prepare('SELECT email,EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?2 AND user_id=?1) member FROM "user" WHERE id=?1').bind(b.p_user, b.p_turma).first();
+      if (u && !!u.member === b.p_accept) await deliver(c, u.email, b.p_accept ? 'accepted' : 'refused', c.url.origin + '/trainer-hub');
+    })());
     return done;
   },
   sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
@@ -91,7 +94,7 @@ async function route(c) {
 }
 
 export default {
-  scheduled: (event, env, ctx) => ctx.waitUntil(Promise.allSettled([cleanup(env.DB), care(env)])),
+  scheduled: (event, env, ctx) => ctx.waitUntil(care(env, cleanup)),
   async fetch(request, env, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {

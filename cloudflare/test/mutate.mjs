@@ -46,6 +46,7 @@ const MUTANTS = [
   ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
   ['mail.mjs', 'WHERE sent<?2 ', 'WHERE ?2>0 ', 'mail kept for accounts'],
+  ['admin.mjs', "if (erase) await c.env.STORAGE?.put('erased/' + r.user_id, at);", '', 'erased people stay erased'],
   ['school.mjs', "if (action === 'publish' && written.meta.changes === 1) await published();", 'await published();', 'pupil told only on publish'],
   ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites']
 ];

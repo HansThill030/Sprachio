@@ -64,7 +64,7 @@ O aplicativo pede só nome e e-mail.
 5. Na Cloudflare, como acima: segredo `RESEND_API_KEY`; variáveis `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`, e `ALERT_EMAIL`, para onde vão os avisos ao dono.
 6. Testar: cadastro, confirmação, recuperação, convite, aceite na turma, retorno publicado.
 
-Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do Supabase: `node scripts/mail-templates.mjs <pasta>`. Avisos de turma param em 60 por dia; o resto fica para contas e senhas.
+Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do Supabase: `node scripts/mail-templates.mjs <pasta>`. Avisos de turma param em 60 por dia e cadastros em 70; o resto fica para senhas, convites e avisos ao dono. Escola com mais de 70 cadastros por e-mail num dia precisa de plano pago ou de convites em dias diferentes.
 
 ### Ou Cloudflare Email Sending, com o Workers pago
 
@@ -81,9 +81,9 @@ Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do 
 
 ## Rotina diária, backup e avisos
 
-Todo dia às 03:17 UTC o Worker apaga o que venceu, copia o banco para o R2 (`backup/AAAA-MM-DD.json`, 30 dias) e confere: segundo fator bloqueado, cota de e-mail, cota e falhas da IA, pedidos de dados parados há 7 dias, tamanho do banco. Achou algo: linha `alert` no registro do Worker e e-mail para `ALERT_EMAIL`.
+Todo dia às 03:17 UTC o Worker apaga o que venceu, confere, avisa e copia o banco para o R2 (`backup/AAAA-MM-DD.json`, 30 dias). Confere: segundo fator bloqueado, cota de e-mail, cota e falhas da IA, pedidos de dados parados há 7 dias, tamanho do banco, cadastro sem Turnstile, falta da cópia de ontem. Achou algo: linha `alert` no registro do Worker e e-mail para `ALERT_EMAIL`.
 
-Voltar uma cópia, sempre num banco **novo**: baixar do R2, `node scripts/restore.mjs copia.json volta.sql`, criar o banco, aplicar as migrações, executar `volta.sql`, trocar o identificador no `wrangler.jsonc`. Sessões não voltam: todos entram de novo. A cópia tem dados pessoais e senhas embaralhadas: apagar do computador depois. Para desfazer um erro recente, o marcador do D1 (ROLLBACK.md) é mais rápido.
+Voltar uma cópia, sempre num banco **novo**: baixar do R2, juntar em `apagados.txt` os nomes que estão em `erased/` (contas excluídas não podem voltar), `node scripts/restore.mjs copia.json volta.sql apagados.txt`, criar o banco, aplicar as migrações, executar `volta.sql`, trocar o identificador no `wrangler.jsonc`. Sessões não voltam: todos entram de novo. A cópia tem dados pessoais e senhas embaralhadas: apagar do computador depois. Para desfazer um erro recente, o marcador do D1 (ROLLBACK.md) é mais rápido.
 
 ## Custos
 

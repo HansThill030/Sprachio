@@ -56,16 +56,22 @@ export function mailer(env) {
     }
   };
 }
-// The free plan sends 100 a day. Class notices stop at 60, so accounts and passwords always have the rest.
-export const MAIL_DAY = 100, NOTICE_DAY = 60;
-const NOTICES = ['feedback', 'accepted', 'refused'];
-export function sendMail(c, to, kind, value) {
+// The free plan sends 100 a day. Class notices stop at 60 and sign-ups at 70, so invented addresses cannot use up
+// what people with an account need: new password, invitation, warnings.
+export const MAIL_DAY = 100, NOTICE_DAY = 60, SIGNUP_DAY = 70;
+const LIMIT = { feedback: NOTICE_DAY, accepted: NOTICE_DAY, refused: NOTICE_DAY, confirm: SIGNUP_DAY, exists: SIGNUP_DAY };
+// true only when the mail service took it.
+export async function deliver(c, to, kind, value) {
   const service = mailer(c.env);
   if (!service) return false;
-  c.waitUntil((async () => {
-    const slot = await c.db.prepare('INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent').bind(iso().slice(0, 10), NOTICES.includes(kind) ? NOTICE_DAY : MAIL_DAY).first();
+  try {
+    const slot = await c.db.prepare('INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent').bind(iso().slice(0, 10), LIMIT[kind] || MAIL_DAY).first();
     if (!slot) throw new Error('daily limit');
-    await service.send({ id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) });
-  })().catch(e => console.log(JSON.stringify({ event: 'mail_failed', id: c.id, kind, reason: String(e?.message).slice(0, 60) }))));
-  return true;
+    const mail = { id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) }; // the id keeps a retry from arriving twice
+    for (let left = 2; ; left--) try { await service.send(mail); return true; } catch (e) {
+      if (!left || /^mail 4(?!29)/.test(e?.message)) throw e;
+      await new Promise(r => setTimeout(r, (3 - left) * 700 + Math.random() * 500));
+    }
+  } catch (e) { console.log(JSON.stringify({ event: 'mail_failed', id: c.id, kind, reason: String(e?.message).slice(0, 60) })); return false; }
 }
+export const sendMail = (c, ...mail) => c.waitUntil(deliver(c, ...mail));
