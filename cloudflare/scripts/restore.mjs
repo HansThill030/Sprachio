@@ -8,6 +8,8 @@ import { emptyTarget } from './migrate.mjs';
 import { SKIP } from '../src/care.mjs';
 import { ERASE } from '../src/erase.mjs';
 
+const YOUNG = ['avisos', 'convites', 'correcoes', 'escritos']; // copies made before migration 0007 do not have them
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const hex = v => "CAST(X'" + Buffer.from(v).toString('hex') + "' AS TEXT)";
@@ -25,7 +27,7 @@ function insert(table, row) {
 }
 export function restore({ counts, tables }, erased = []) {
   const db = emptyTarget(), known = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
-  const missing = known.filter(n => !/^sqlite_/.test(n) && !SKIP.includes(n) && !tables[n]); if (missing.length) throw new Error('Missing tables: ' + missing);
+  const missing = known.filter(n => !/^sqlite_/.test(n) && !SKIP.includes(n) && !YOUNG.includes(n) && !tables[n]); if (missing.length) throw new Error('Missing tables: ' + missing);
   const parents = n => db.prepare(`PRAGMA foreign_key_list("${n}")`).all().map(f => f.table).filter(t => t !== n), order = [];
   const visit = n => { if (!order.includes(n) && tables[n]) { parents(n).forEach(visit); if (!order.includes(n)) order.push(n); } };
   for (const n of Object.keys(tables)) { if (!known.includes(n)) throw new Error('Unknown table ' + n); visit(n); }

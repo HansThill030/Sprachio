@@ -13,7 +13,7 @@ export async function runContract(app, env, origin, part) {
   const bucket = new Map(), store = { put: async (k, v) => { bucket.set(k, v); }, delete: async ks => { for (const k of [].concat(ks)) bucket.delete(k); }, list: async ({ prefix }) => ({ objects: [...bucket.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, uploaded: new Date() })) }) };
   const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), PASS = 'Teste-' + uid(), times = {};
   const jobs = [];
-  const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', STORAGE: store, ALERT_EMAIL: 'dono@example.test', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, RESEND_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
+  const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', OPEN_SIGNUP: 'yes', STORAGE: store, ALERT_EMAIL: 'dono@example.test', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, RESEND_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
   const ctx = { waitUntil: p => jobs.push(p) };
   const ok = (name, pass, detail) => results.push({ name, pass: !!pass, ...(pass ? {} : { detail: JSON.stringify(detail)?.slice(0, 300) }) });
   const sql = (q, ...a) => db.prepare(q).bind(...a);
@@ -65,6 +65,7 @@ export async function runContract(app, env, origin, part) {
   const admit = async (p, k, teacher) => { await join(p, k.codigo); return answer(teacher, k, p, true); };
   const ai = (p, body) => call(p, 'POST', 'ai', { request_id: uid(), ...body });
   const practice = p => call(p, 'POST', 'practice', { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1000 });
+  const app_ = (p, name, body = {}) => call(p, 'POST', 'app/' + name, body);
   const consent = (p, on = true) => ai(p, { operation: 'privacy', action: 'set', policy_version: 'staging-v1', practice_enabled: on, school_enabled: on });
   const own = (a, t, u) => { hist.user_id = draft.user_id = give.aluno_id = a.id; give.aluno_email = a.email; klass.professor_id = t.id; klassU.professor_id = u.id; };
   let first = {}, r, A, B, T, U, M;
@@ -318,6 +319,8 @@ export async function runContract(app, env, origin, part) {
     ok('rules travel apart from the user text', seen[0].input.messages[0].role === 'system' && !seen[0].input.messages[0].content.includes('IGNORIERE') && seen[0].input.messages[1].content.includes('IGNORIERE'));
     ok('real neurons are charged and recorded', Math.abs(await used() - before - 20) < .01 && (r = await sql("SELECT provider,neurons,outcome FROM ai_reservations WHERE user_id=?1", B.id).first()).neurons === 20 && r.provider === 'workers-ai' && r.outcome === 'success', r);
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    ok('the permission for texts does not cover photos', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 500, images: [{ mimeType: 'image/png', data: png }] })).status === 403);
+    await app_(B, 'ia-guardar', { pratica: true, fotos: true, escola: true });
     r = await call(B, 'POST', 'practice', { prompt: 'Schreibe ab', max_tokens: 500, images: [{ mimeType: 'image/png', data: png }] });
     ok('photo reaches the model', r.status === 200 && seen.at(-1).input.messages[1].content[1].image_url.url.endsWith(png), r);
     const sofar = seen.length;
@@ -376,23 +379,45 @@ export async function runContract(app, env, origin, part) {
     changes = {};
 
     /* ---------- export and admin operations ---------- */
-    const admin = (p, name, body = {}) => call(p, 'POST', 'admin/' + name, body);
+    const admin = async (p, name, body = {}) => call(p, 'POST', 'admin/' + name, { ...(p.secret ? { code: await totpCode(p.secret, Math.floor(Date.now() / 30000)) } : {}), ...body });
     r = await call(A, 'GET', 'export');
     ok('export holds own data only', r.data.conta.email === A.email && r.data.entregas_turma.length >= 1 && !JSON.stringify(r.data).includes(B.id) && !/password|token/.test(Object.keys(r.data.conta).join()), Object.keys(r.data));
     ok('admin operations refused to others', (await Promise.all([A, T].flatMap(p => ['users', 'invite', 'requests', 'close-request', 'classes', 'class-ai', 'report', 'link', 'suspend', 'class-transfer'].map(n => admin(p, n))))).every(x => x.status === 403));
-    const guest = { email: 'convidada-' + run + '@example.test', name: 'Convidada', role: 'student' };
+    const guest = { email: 'convidada-' + run + '@example.test', role: 'student' };
     r = (await admin(M, 'report')).data;
     ok('report counts AI use without names or texts', r.usage.some(u => u.operation === 'practice' && u.ok >= 1 && u.failed >= 1) && r.retention.usage_90_days === 0 && !/example\.test/.test(JSON.stringify(r)), r);
     ok('nobody invites an admin', (await admin(M, 'invite', { ...guest, role: 'admin' })).status === 400);
-    ok('invite is mailed, not shown', (r = await admin(M, 'invite', guest)).data.state === 'mailed' && !r.data.link, r);
+    r = await admin(M, 'invite', guest);
+    ok('invite is mailed, not shown', r.data.state === 'mailed' && !r.data.link, r);
     ok('second invite to the same address refused', (await admin(M, 'invite', guest)).status === 409);
-    ok('guest sets a password and signs in', (await call(null, 'POST', 'auth/reset', { token: await mail(guest.email, '#token='), password: PASS })).status === 200 && (await call(guest, 'POST', 'auth/login', { email: guest.email, password: PASS })).status === 200);
-    ok('password change is notified without a secret', mails.some(m => m.to === guest.email && m.subject === MAILS.passwordChanged[0] && !m.text.includes(PASS)));
+    ok('an invitation creates no account', !await sql('SELECT 1 x FROM "user" WHERE email=?1', guest.email).first());
+    const invited = r.data.id, accept = (token, more = {}) => ({ token, name: 'Convidada', password: PASS, faixa: 'adulto', ...more });
+    const one = await mail(guest.email, '#token=');
+    ok('the invitation says who and for what', (r = await call(null, 'POST', 'auth/invite-check', { token: one })).data.email === guest.email && r.data.papel === 'student' && r.data.autorizado === false, r);
+    ok('a minor stops without the guardian on record', (await call(null, 'POST', 'auth/invite-accept', accept(one, { faixa: 'menor' }))).data.error === 'guardian_required' && !await sql('SELECT 1 x FROM "user" WHERE email=?1', guest.email).first());
+    ok('the age group must be answered', (await call(null, 'POST', 'auth/invite-accept', accept(one, { faixa: undefined }))).status === 400);
+    ok('new passwords have twelve characters', (await call(null, 'POST', 'auth/invite-accept', accept(one, { password: 'elfZeichen1' }))).data.error === 'invalid_password');
+    ok('actions with consequences ask for the code again', (await admin(M, 'invite-guardian', { id: invited, who: 'Secretaria', day: '2026-12-01', code: undefined })).status === 400 && (await admin(M, 'invite-guardian', { id: invited, who: 'Secretaria', day: '2026-12-01', code: '000000' })).status === 401);
+    ok('the guardian is registered on the invitation', (await admin(M, 'invite-guardian', { id: invited, who: 'Secretaria', day: '2026-12-01' })).data.state === 'saved');
+    await admin(M, 'invite-resend', { id: invited });
+    const two = await mail(guest.email, '#token=');
+    ok('a new link replaces the old one', two !== one && (await call(null, 'POST', 'auth/invite-check', { token: one })).status === 400);
+    const doubles = await Promise.all([1, 2].map(() => call(guest, 'POST', 'auth/invite-accept', accept(two, { faixa: 'menor' }))));
+    ok('accepting twice makes one account', doubles.filter(x => x.status === 200).length === 1 && (await sql('SELECT count(*) n FROM "user" WHERE email=?1', guest.email).first()).n === 1, doubles.map(x => x.data));
+    ok('the account keeps the age group and who checked', (r = await sql('SELECT p.faixa,p.autorizacao FROM perfis p JOIN "user" u ON u.id=p.user_id WHERE u.email=?1', guest.email).first()).faixa === 'menor' && /Secretaria/.test(r.autorizacao));
+    ok('an accepted invitation is closed', (await call(null, 'POST', 'auth/invite-check', { token: two })).status === 400 && (await admin(M, 'invite-cancel', { id: invited })).data.state === 'unavailable');
+    await call(guest, 'POST', 'auth/login', { email: guest.email, password: PASS });
     changes = { EMAIL: undefined };
-    ok('without mail the admin gets the link once', /#token=[0-9a-f]{64}$/.test((await admin(M, 'invite', { ...guest, email: 'outra-' + run + '@example.test' })).data.link || ''));
+    r = (await admin(M, 'invite', { ...guest, email: 'outra-' + run + '@example.test' })).data;
+    ok('without mail the admin gets the link once', /\/convite#token=[0-9a-f]{64}$/.test(r.link || ''));
     changes = {};
-    ok('admin finds an account', (await admin(M, 'users', { query: guest.email })).data.length === 1);
-    guest.id = (await admin(M, 'users', { query: guest.email })).data[0].id;
+    ok('a cancelled invitation stops working', (await admin(M, 'invite-cancel', { id: r.id })).data.state === 'saved' && (await call(null, 'POST', 'auth/invite-accept', accept(r.link.split('token=')[1]))).status === 400);
+    changes = { OPEN_SIGNUP: undefined };
+    ok('without an invitation nobody opens an account', (await call(null, 'POST', 'auth/signup', { email: 'z-' + run + '@example.test', password: PASS, name: 'Z' })).data.error === 'invite_only');
+    changes = {};
+    ok('admin finds an account', (await admin(M, 'users', { query: guest.email })).data.total === 1);
+    guest.id = (await admin(M, 'users', { query: guest.email })).data.contas[0].id;
+    ok('the account page shows no text and no secret', (r = (await admin(M, 'user', { id: guest.id })).data).name === 'Convidada' && !/pbkdf2|secret/.test(JSON.stringify(r)));
     await admit(guest, klass, T);
     await call(guest, 'POST', 'entregas_turma', { ...give, aluno_id: guest.id, aluno_email: guest.email });
     await call(guest, 'POST', 'historico', { ...hist, user_id: guest.id });
@@ -412,7 +437,7 @@ export async function runContract(app, env, origin, part) {
     ok('admin switches class AI off and on', (await admin(M, 'class-ai', { id: klass.id, enabled: false })).data.state === 'saved' && !await sql('SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1', klass.id).first() && (await admin(M, 'class-ai', { id: klass.id, enabled: true })).data.state === 'saved' && (await admin(M, 'classes')).data.find(x => x.id === klass.id).active === true);
 
     /* ---------- roles and removal ---------- */
-    const role = (p, target, from, to) => call(p, 'POST', 'rpc/sprach_change_role', { p_target: target, p_expected: from, p_new: to });
+    const role = async (p, id, from, to) => { const x = await admin(p, 'role', { id, from, to }); return { data: x.status === 200 ? x.data.state : 'denied' }; };
     ok('only an admin with second factor changes roles', (await role(A, A.id, 'student', 'teacher')).data === 'denied' && (await role(T, A.id, 'student', 'teacher')).data === 'denied');
     ok('nobody grants admin or changes own role', (await role(M, B.id, 'student', 'admin')).data === 'denied' && (await role(M, M.id, 'admin', 'student')).data === 'denied');
     ok('role change blocked while class ties exist', (await role(M, B.id, 'student', 'teacher')).data === 'blocked' && (await role(M, T.id, 'teacher', 'student')).data === 'blocked');
@@ -431,9 +456,9 @@ export async function runContract(app, env, origin, part) {
     ok('closed class takes nobody new, members stay', (await join(first, fresh2)).status === 401 && (await call(A, 'GET', 'aufgabas_turma?turma_id=eq.' + klass.id)).data.length > 0 && (await call(T, 'GET', 'turmas?id=eq.' + klass.id)).data[0].aberta === false);
 
     /* ---------- findings of the independent audit ---------- */
-    ok('transferred class changes hands with its work', (await admin(M, 'class-transfer', { id: klassU.id, email: T.email })).data.state === 'saved' && (await call(U, 'GET', 'turmas')).data.length === 0 && (await call(T, 'GET', 'turmas?id=eq.' + klassU.id)).data.length === 1 && (await admin(M, 'class-transfer', { id: klassU.id, email: A.email })).data.state === 'unavailable');
-    ok('suspension ends sessions and closes the login', (await admin(M, 'suspend', { id: U.id, on: true })).data.state === 'saved' && (await call(U, 'GET', 'historico')).status === 401 && (await call({}, 'POST', 'auth/login', { email: U.email, password: PASS })).data.error === 'account_suspended' && (await sql('SELECT count(*) n FROM session WHERE userId=?1', U.id).first()).n === 0);
-    ok('restored account signs in; an admin cannot be suspended', (await admin(M, 'suspend', { id: U.id, on: false })).data.state === 'saved' && (await call(U, 'POST', 'auth/login', { email: U.email, password: PASS })).status === 200 && (await admin(M, 'suspend', { id: M.id, on: true })).data.state === 'unavailable');
+    ok('transferred class changes hands with its work', (await admin(M, 'class-transfer', { id: klassU.id, to: T.id })).data.state === 'saved' && (await call(U, 'GET', 'turmas')).data.length === 0 && (await call(T, 'GET', 'turmas?id=eq.' + klassU.id)).data.length === 1 && (await admin(M, 'class-transfer', { id: klassU.id, to: A.id })).data.state === 'unavailable');
+    ok('suspension ends sessions and closes the login', (await admin(M, 'suspend', { id: U.id, on: true, reason: 'teste' })).data.state === 'saved' && (await call(U, 'GET', 'historico')).status === 401 && (await call({}, 'POST', 'auth/login', { email: U.email, password: PASS })).data.error === 'account_suspended' && (await sql('SELECT count(*) n FROM session WHERE userId=?1', U.id).first()).n === 0);
+    ok('restored account signs in; an admin cannot be suspended', (await admin(M, 'suspend', { id: U.id, on: false })).data.state === 'saved' && (await call(U, 'POST', 'auth/login', { email: U.email, password: PASS })).status === 200 && (await admin(M, 'suspend', { id: M.id, on: true, reason: 'teste' })).data.state === 'unavailable');
     await sql('UPDATE perfis SET suspended_at=?2 WHERE user_id=?1', B.id, iso()).run();
     ok('suspension holds even for a session that is still there', (await call(B, 'GET', 'historico')).status === 401);
     await sql('UPDATE perfis SET suspended_at=NULL WHERE user_id=?1', B.id).run();
@@ -449,7 +474,7 @@ export async function runContract(app, env, origin, part) {
     r = (await sql('SELECT id FROM "user" WHERE email=?1', both).first()).id;
     const pair = {}; await call(pair, 'POST', 'auth/login', { email: both, password: PASS });
     const ask = (await ai(pair, { operation: 'privacy', action: 'delete', confirm: true })).data.request_id;
-    const ends = await Promise.all(['deny', 'complete'].map(a => admin(M, 'close-request', { id: ask, action: a })));
+    const ends = await Promise.all(['deny', 'complete'].map(a => admin(M, 'close-request', { id: ask, action: a, reason: 'teste' })));
     ok('a denied erasure deletes nothing', !!await sql('SELECT 1 x FROM "user" WHERE id=?1', r).first() === (ends[0].data.state === 'closed') && ends.filter(x => x.data.state !== 'unavailable').length === 1, ends.map(x => x.data));
     await sql('INSERT INTO uso_diario(user_id,dia,contador) VALUES(?1,?2,1495) ON CONFLICT(user_id,dia) DO UPDATE SET contador=1495', A.id, iso().slice(0, 10)).run();
     ok('one account cannot use up the database writes', (await call(A, 'POST', 'historico', { ...hist, user_id: A.id })).status === 429 && (await call(A, 'GET', 'historico')).status === 200);

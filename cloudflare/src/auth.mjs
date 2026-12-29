@@ -64,7 +64,7 @@ export function patient(db) {
 }
 const instances = new WeakMap(); // per D1 binding; holds configuration only, never request data
 function library(c) {
-  const { env, url } = c, google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
+  const { env, url } = c, open = env.OPEN_SIGNUP === 'yes', google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
   if (typeof env.AUTH_SECRET !== 'string' || env.AUTH_SECRET.length < 32) fail(503, 'auth_not_configured');
   const key = url.origin + '|' + (google ? env.GOOGLE_CLIENT_ID : '');
   if (!instances.has(env.DB)) instances.set(env.DB, new Map());
@@ -80,7 +80,7 @@ function library(c) {
       // The library fills in address and browser on its own; nothing here needs them.
       databaseHooks: { session: { create: { before: async session => ({ data: { ...session, ipAddress: null, userAgent: null } }) } } },
       account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: true } },
-      ...(google ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account' } } } : {}),
+      ...(google ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account', disableSignUp: !open } } } : {}),
       advanced: {
         useSecureCookies: false, // the library would add __Secure-; __Host- is stricter and set here
         defaultCookieAttributes: { secure, httpOnly: true, sameSite: 'lax', path: '/' },
@@ -150,7 +150,7 @@ const cleanEmail = v => {
   return e;
 };
 const cleanPassword = v => {
-  if (typeof v !== 'string' || v.length < 8 || v.length > 128) fail(400, 'invalid_password');
+  if (typeof v !== 'string' || v.length < 12 || v.length > 128) fail(400, 'invalid_password');
   return v;
 };
 const cleanToken = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : fail(400, 'invalid_token');
@@ -168,7 +168,9 @@ export const cleanup = db => db.batch([
   db.prepare('DELETE FROM verification WHERE expiresAt<?1').bind(iso()),
   db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1),
   db.prepare('DELETE FROM mail_day WHERE day<?1').bind(iso(Date.now() - 30 * DAY).slice(0, 10)),
-  db.prepare('DELETE FROM uso_diario WHERE dia<?1').bind(iso(Date.now() - 7 * DAY).slice(0, 10))
+  db.prepare('DELETE FROM uso_diario WHERE dia<?1').bind(iso(Date.now() - 7 * DAY).slice(0, 10)),
+  db.prepare('DELETE FROM avisos WHERE criado_em<?1').bind(iso(Date.now() - 120 * DAY)),
+  db.prepare('DELETE FROM convites WHERE vence_em<?1').bind(iso(Date.now() - 30 * DAY)) // the address of someone who never came
 ]);
 export const publicUser = a => ({ id: a.id, email: a.email, name: a.name, role: a.role });
 
@@ -188,6 +190,12 @@ export async function loadActor(c) {
   // The second factor lasts one school day, not as long as the session.
   const aal = session.aal === 2 && Date.now() - new Date(session.createdAt) > STAFF_MS ? 1 : session.aal;
   return { id: user.id, email: user.email, name: user.name, role: row.role, aal, staff, sessionId: session.id };
+}
+
+const otpUri = (email, secret) => 'otpauth://totp/Sprachio:' + encodeURIComponent(email) + '?secret=' + secret + '&issuer=Sprachio';
+export async function askEmail(c, user, email) {
+  await c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('email:' + user).run();
+  return deliver(c, email, 'newEmail', c.url.origin + '/login#email=' + await putToken(c.db, 'email:' + user, email, 3600000));
 }
 
 /* ---------- E-mail and human check ---------- */
@@ -213,9 +221,41 @@ export const putToken = async (db, identifier, value, ttl) => {
   return token;
 };
 
+const seen = (c, id) => c.db.prepare('UPDATE perfis SET ultima_entrada=?2 WHERE user_id=?1').bind(id, iso()).run();
+// The 30-second step a code belongs to, or null.
+async function stepOf(env, sealed, code) {
+  const secret = await open(env, sealed), now = Math.floor(Date.now() / 30000);
+  for (const s of [now + 1, now, now - 1]) if (await totpCode(secret, s) === code) return s;
+  return null;
+}
+// Asked again before an action with consequences. The code of the sign-in still counts for its 30 seconds: whoever uses it here is already inside.
+export async function confirmCode(c, a, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) fail(400, 'invalid_code');
+  const counter = 'confirm:' + a.id;
+  await limit(c.db, counter, 10);
+  const row = await c.db.prepare('SELECT secret,lastStep FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first();
+  const step = row && await stepOf(c.env, row.secret, code);
+  if (!step || step < row.lastStep) fail(401, 'invalid_code');
+  await refund(c.db, [counter]);
+}
+const signedIn = async (c, staff) => {
+  const a = await loadActor(c);
+  if (!a) fail(401, 'authentication_required');
+  if (staff && !a.staff) fail(403, 'denied');
+  if (a.staff && a.aal < 2) fail(403, 'mfa_required');
+  return a;
+};
+const inviteOf = async (c, token) => {
+  const id = await sha256(cleanToken(token));
+  const row = await c.db.prepare("SELECT v.id token,i.* FROM verification v JOIN convites i ON 'invite:'||i.id=v.identifier WHERE v.id=?1 AND v.expiresAt>?2 AND i.aceito_em IS NULL AND i.cancelado_em IS NULL").bind(id, iso()).first();
+  return row || fail(400, 'invalid_token');
+};
+
 /* ---------- Routes ---------- */
 const routes = {
+  // Accounts begin with an invitation of the school (invite-accept). OPEN_SIGNUP=yes opens this door and the one through Google.
   async signup(c, b) {
+    if (c.env.OPEN_SIGNUP !== 'yes') fail(403, 'invite_only');
     requireMail(c.env);
     const email = cleanEmail(b.email), password = cleanPassword(b.password);
     const name = typeof b.name === 'string' ? b.name.trim() : '';
@@ -266,6 +306,7 @@ const routes = {
     if (!res.ok) fail(res.status >= 500 ? 503 : 401, res.status >= 500 ? 'service_unavailable' : 'invalid_credentials');
     const { user } = await res.json();
     c.waitUntil(refund(c.db, counters));
+    c.waitUntil(seen(c, user.id));
     const row = await c.db.prepare('SELECT role,suspended_at FROM perfis WHERE user_id=?1').bind(user.id).first();
     if (row?.suspended_at) {
       await c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id).run();
@@ -322,6 +363,96 @@ const routes = {
     sendMail(c, owner.email, 'passwordChanged');
     return { ok: true };
   },
+  /* invitation: the link proves the mailbox, so nothing is stored about the person before they accept */
+  async 'invite-check'(c, b) {
+    const i = await inviteOf(c, b.token);
+    return { email: i.email, papel: i.papel, vence_em: i.vence_em, autorizado: !!i.autorizado_em };
+  },
+  async 'invite-accept'(c, b) {
+    const i = await inviteOf(c, b.token), nome = typeof b.name === 'string' ? b.name.trim() : '', student = i.papel === 'student';
+    if (!nome || nome.length > 80) fail(400, 'invalid_name');
+    if (student && !['adulto', 'menor'].includes(b.faixa)) fail(400, 'invalid_field');
+    if (student && b.faixa === 'menor' && !i.autorizado_em) fail(403, 'guardian_required');
+    const hash = await hashPassword(cleanPassword(b.password)), id = crypto.randomUUID(), now = iso();
+    if (await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(i.email).first()) fail(409, 'account_exists');
+    const won = 'EXISTS(SELECT 1 FROM "user" WHERE id=?1)';
+    const [made] = await c.db.batch([
+      c.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) SELECT ?1,?2,?3,1,?4,?4 WHERE EXISTS(SELECT 1 FROM convites WHERE id=?5 AND aceito_em IS NULL AND cancelado_em IS NULL) ON CONFLICT DO NOTHING').bind(id, nome, i.email, now, i.id),
+      c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?2,?1,'credential',?1,?3,?4,?4 WHERE " + won).bind(id, crypto.randomUUID(), hash, now),
+      c.db.prepare('INSERT INTO perfis(user_id,nome,role,updated_at,ultima_entrada,faixa,autorizacao) SELECT ?1,?2,?3,?4,?4,?5,?6 WHERE ' + won).bind(id, nome, i.papel, now, student ? b.faixa : 'adulto', student && b.faixa === 'menor' ? JSON.stringify({ conferido_por: i.autorizado_por, em: i.autorizado_em }) : null),
+      c.db.prepare('UPDATE convites SET aceito_em=?2 WHERE id=?3 AND ' + won).bind(id, now, i.id),
+      c.db.prepare('DELETE FROM verification WHERE identifier=?2 AND ' + won).bind(id, 'invite:' + i.id)
+    ]);
+    if (made.meta.changes !== 1) fail(400, 'invalid_token');
+    await openSession(c, { id, email: i.email, name: nome, emailVerified: true }, 1);
+    return { user: { id, email: i.email, name: nome, role: i.papel }, aal: 1 };
+  },
+  async 'password-change'(c, b) {
+    const a = await signedIn(c), password = cleanPassword(b.password), counter = 'password:' + a.id;
+    await limit(c.db, counter, 10);
+    const row = await c.db.prepare("SELECT password FROM account WHERE userId=?1 AND providerId='credential'").bind(a.id).first();
+    if (typeof b.current !== 'string' || b.current.length > 128 || !await checkPassword(b.current, row?.password)) fail(401, 'invalid_credentials');
+    await c.db.batch([
+      c.db.prepare("UPDATE account SET password=?2,updatedAt=?3 WHERE userId=?1 AND providerId='credential'").bind(a.id, await hashPassword(password), iso()),
+      c.db.prepare('DELETE FROM session WHERE userId=?1 AND id<>?2').bind(a.id, a.sessionId),
+      c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('reset:' + a.id)
+    ]);
+    await refund(c.db, [counter]);
+    sendMail(c, a.email, 'passwordChanged');
+    return { ok: true };
+  },
+  async 'sessions-close'(c) {
+    const a = await signedIn(c);
+    const r = await c.db.prepare('DELETE FROM session WHERE userId=?1 AND id<>?2').bind(a.id, a.sessionId).run();
+    return { closed: r.meta.changes };
+  },
+  // The new address counts only after its own link was opened. Staff ask an administrator.
+  async 'email-change'(c, b) {
+    const a = await signedIn(c), email = cleanEmail(b.email);
+    if (a.staff) fail(403, 'denied');
+    requireMail(c.env);
+    await limit(c.db, 'email:' + a.id, 5);
+    const row = await c.db.prepare("SELECT password FROM account WHERE userId=?1 AND providerId='credential'").bind(a.id).first();
+    if (typeof b.password !== 'string' || b.password.length > 128 || !await checkPassword(b.password, row?.password)) fail(401, 'invalid_credentials');
+    await askEmail(c, a.id, email);
+    return { ok: true };
+  },
+  async 'email-confirm'(c, b) {
+    const id = await sha256(cleanToken(b.token));
+    const row = await c.db.prepare("SELECT identifier,value FROM verification WHERE id=?1 AND identifier LIKE 'email:%' AND expiresAt>?2").bind(id, iso()).first();
+    if (!row) fail(400, 'invalid_token');
+    const user = row.identifier.slice(6), before = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user).first();
+    if (!before) fail(400, 'invalid_token');
+    const [done] = await c.db.batch([
+      c.db.prepare('UPDATE "user" SET email=?2,updatedAt=?3 WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM "user" WHERE email=?2)').bind(user, row.value, iso()),
+      c.db.prepare('UPDATE entregas_turma SET aluno_email=?2 WHERE aluno_id=?1 AND EXISTS(SELECT 1 FROM "user" WHERE id=?1 AND email=?2)').bind(user, row.value),
+      c.db.prepare('DELETE FROM verification WHERE identifier IN(?1,?2)').bind(row.identifier, 'reset:' + user)
+    ]);
+    if (done.meta.changes !== 1) fail(400, 'invalid_token');
+    sendMail(c, before.email, 'emailChanged');
+    return { ok: true };
+  },
+  // A new phone: the code of the present one opens the door, the code of the new one closes it.
+  async 'totp-change'(c, b) {
+    const a = await signedIn(c, true);
+    if (b.confirm === undefined) {
+      await confirmCode(c, a, b.code);
+      const secret = random(20), shown = base32(secret);
+      await c.db.prepare('UPDATE auth_totp SET novo=?2,novo_em=?3 WHERE userId=?1').bind(a.id, await seal(c.env, secret), iso()).run();
+      return { secret: shown, uri: otpUri(a.email, shown) };
+    }
+    if (typeof b.confirm !== 'string' || !/^\d{6}$/.test(b.confirm)) fail(400, 'invalid_code');
+    await limit(c.db, 'totp:' + a.id, 10);
+    const row = await c.db.prepare('SELECT novo FROM auth_totp WHERE userId=?1 AND novo IS NOT NULL AND novo_em>?2').bind(a.id, iso(Date.now() - SLOT_MS)).first();
+    if (!row) fail(409, 'too_late');
+    const step = await stepOf(c.env, row.novo, b.confirm);
+    if (step === null) fail(401, 'invalid_code');
+    const r = await c.db.prepare('UPDATE auth_totp SET secret=novo,novo=NULL,novo_em=NULL,lastStep=?2,confirmado_em=?3 WHERE userId=?1 AND novo=?4').bind(a.id, step, iso(), row.novo).run();
+    if (r.meta.changes !== 1) fail(409, 'too_late');
+    await c.db.prepare('DELETE FROM session WHERE userId=?1 AND id<>?2').bind(a.id, a.sessionId).run();
+    sendMail(c, a.email, 'factor');
+    return { ok: true };
+  },
   async 'totp-enroll'(c, b) {
     const a = await loadActor(c);
     if (!a) fail(401, 'authentication_required');
@@ -349,7 +480,7 @@ const routes = {
     const r = await c.db.prepare('INSERT INTO auth_totp(userId,secret) VALUES(?1,?2) ON CONFLICT(userId) DO UPDATE SET secret=excluded.secret,lastStep=0 WHERE confirmed=0').bind(a.id, await seal(c.env, secret)).run();
     if (r.meta.changes !== 1) fail(409, 'already_enrolled');
     const text = base32(secret);
-    return { secret: text, uri: 'otpauth://totp/Sprachio:' + encodeURIComponent(a.email) + '?secret=' + text + '&issuer=Sprachio' };
+    return { secret: text, uri: otpUri(a.email, text) };
   },
   async 'totp-verify'(c, b) {
     const a = await loadActor(c);
@@ -362,16 +493,15 @@ const routes = {
     }
     const row = await c.db.prepare('SELECT secret FROM auth_totp WHERE userId=?1').bind(a.id).first();
     if (!row) fail(409, 'not_enrolled');
-    const secret = await open(c.env, row.secret), now = Math.floor(Date.now() / 30000);
-    let step = null;
-    for (const s of [now - 1, now, now + 1]) if (await totpCode(secret, s) === b.code) step = s;
+    const step = await stepOf(c.env, row.secret, b.code);
     if (step === null) fail(401, 'invalid_code');
     const first = !await c.db.prepare('SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first();
-    const used = await c.db.prepare('UPDATE auth_totp SET lastStep=?2,confirmed=1 WHERE userId=?1 AND lastStep<?2 AND secret=?3').bind(a.id, step, row.secret).run();
+    const used = await c.db.prepare('UPDATE auth_totp SET lastStep=?2,confirmed=1,confirmado_em=coalesce(confirmado_em,?4) WHERE userId=?1 AND lastStep<?2 AND secret=?3').bind(a.id, step, row.secret, iso()).run();
     if (used.meta.changes !== 1) fail(401, 'invalid_code'); // replayed code
     await openSession(c, { id: a.id, email: a.email, name: a.name, emailVerified: true }, 2);
     await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();
     if (first) sendMail(c, a.email, 'factor');
+    c.waitUntil(seen(c, a.id));
     return { user: publicUser(a), aal: 2 };
   }
 };

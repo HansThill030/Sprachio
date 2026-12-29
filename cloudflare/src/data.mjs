@@ -48,7 +48,7 @@ const TABLES = {
   aufgabas_turma: {
     mfa: true,
     cols: ['id', 'turma_id', 'niveau', 'aufgabenstellung', 'created_at'],
-    read: a => a.staff ? '(' + ownsClass + ' OR ' + inClass + ')' : inClass,
+    read: a => a.staff ? '(' + ownsClass + ' OR ' + inClass + ')' : inClass + ' AND (t.so_para IS NULL OR t.so_para=?1)',
     insert: {
       fields: { id: uuid, turma_id: uuid, niveau: level, aufgabenstellung: text(20000) },
       stamps: ['created_at'],
@@ -67,7 +67,7 @@ const TABLES = {
       fields: { tarefa_id: uuid, turma_id: uuid, aluno_id: uuid, aluno_email: maybe(text(254)), texto: text(20000), status: v => v === 'enviada' ? v : bad() },
       stamps: ['enviado_em'],
       check: (a, r) => a.role === 'student' && r.aluno_id === a.id && (r.aluno_email === null || r.aluno_email === a.email),
-      where: 'EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id)'
+      where: "EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id AND k.so_para IS NULL AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1 OR k.prazo>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
     }
   },
   historico: {
@@ -148,7 +148,7 @@ function present(table, row) {
 }
 // One account must not use up the day's database writes for everybody. Weights follow the rows each write touches.
 const DAILY_WRITES = 1500;
-async function spend(db, user, cost) {
+export async function spend(db, user, cost) {
   const row = await db.prepare('INSERT INTO uso_diario(user_id,dia,contador) VALUES(?1,?2,?3) ON CONFLICT(user_id,dia) DO UPDATE SET contador=contador+excluded.contador WHERE contador+excluded.contador<=?4 RETURNING contador').bind(user, iso().slice(0, 10), cost, DAILY_WRITES).first();
   if (!row) fail(429, 'daily_limit_reached');
 }

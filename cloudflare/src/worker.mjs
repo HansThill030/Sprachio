@@ -7,6 +7,7 @@ import { generate, provider } from './ai.mjs';
 import { adminRoute, exportData } from './admin.mjs';
 import { deliver, sendMail } from './mail.mjs';
 import { care } from './care.mjs';
+import { appRoute } from './aula.mjs';
 
 const MAX_BODY = 256 * 1024;
 
@@ -27,7 +28,7 @@ function aiHandler(c, actor, requestId, images) {
       if (action === 'delete' && !again && out.state === 'requested') sendMail(c, actor.email, 'erasureAsked', c.url.origin + '/trainer-hub');
       return out;
     },
-    privacyGate: (id, operation, scope) => { if (operation !== 'practice') school.requireMfa(actor); return school.privacyGate(db, actor, operation, scope); },
+    privacyGate: (id, operation, scope) => { if (operation !== 'practice') school.requireMfa(actor); return school.privacyGate(db, actor, operation, scope, images.length > 0); },
     reserve: (...args) => school.reserveQuota(db, ...args),
     recordUsage: (...args) => school.recordUsage(db, provider(c.env), ...args),
     generate: input => generate(c, actor, { ...input, images, requestId })
@@ -59,8 +60,7 @@ const RPC = {
     return done;
   },
   sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
-  sprach_class_access: (c, a, b) => school.classAccess(c.db, a, b?.p_class, b?.p_action),
-  sprach_change_role: (c, a, b) => school.changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new)
+  sprach_class_access: (c, a, b) => school.classAccess(c.db, a, b?.p_class, b?.p_action)
 };
 
 async function route(c) {
@@ -85,6 +85,7 @@ async function route(c) {
   if (area === 'practice' && !name) return aiRoute(c, actor, true);
   if (area === 'export' && !name && request.method === 'GET') return exportData(c, actor);
   if (area === 'admin' && name) return adminRoute(c, actor, name, await read());
+  if (area === 'app' && name) return appRoute(c, actor, name, await read());
   if (area === 'rpc') {
     if (request.method !== 'POST' || !Object.hasOwn(RPC, name || '')) fail(404, 'not_found');
     return RPC[name](c, actor, await read());

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-const src = f => new URL('../src/' + f, import.meta.url).pathname, run = new URL('./run.mjs', import.meta.url).pathname;
+const src = f => new URL('../src/' + f, import.meta.url).pathname, run = new URL('./run.mjs', import.meta.url).pathname, aula = new URL('./aula.mjs', import.meta.url).pathname;
 const MUTANTS = [
   ['worker.mjs', "request.headers.get('origin') !== url.origin", 'false', 'CSRF origin check'],
   ['worker.mjs', "if (!actor) fail(401, 'authentication_required');", 'if (!actor) return [];', 'login required'],
@@ -38,7 +38,6 @@ const MUTANTS = [
   ['school.mjs', 'AND calls<40 AND', 'AND', 'user AI quota'],
   ['school.mjs', "publish: ['approved']", "publish: ['approved', 'draft', 'ai']", 'publish needs approval'],
   ['school.mjs', "AND t.professor_id=?2').bind(id, actor.id)", "AND ?2=?2').bind(id, actor.id)", 'review only own classes'],
-  ['school.mjs', "if (actor.role !== 'admin' || actor.aal < 2 ||", 'if (', 'role change is admin only'],
   ['school.mjs', 'WHERE attempts<20 ', '', 'join attempt limit'],
   ['school.mjs', "if (!d || !await allows(d.aluno_id, 'school_enabled')) return 'denied';", "if (!d) return 'denied';", 'student consent for school AI'],
   ['ai.mjs', ' AND neurons+?2<=?3', ' AND ?3=?3', 'free budget ceiling'],
@@ -53,20 +52,46 @@ const MUTANTS = [
   ['mail.mjs', 'WHERE sent<?2 ', 'WHERE ?2>0 ', 'mail kept for accounts'],
   ['admin.mjs', "if (erase) await c.env.STORAGE?.put('erased/' + r.user_id, at);", '', 'erased people stay erased'],
   ['school.mjs', "if (action === 'publish' && written.meta.changes === 1) await published();", 'await published();', 'pupil told only on publish'],
-  ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites']
+  ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites'],
+  ['admin.mjs', 'if (CONFIRM.has(name)) await confirmCode(c, actor, body?.code);', '', 'code again before serious actions'],
+  ['auth.mjs', "if (student && b.faixa === 'menor' && !i.autorizado_em) fail(403, 'guardian_required');", '', 'minor needs the guardian on record'],
+  ['auth.mjs', "    if (c.env.OPEN_SIGNUP !== 'yes') fail(403, 'invite_only');\n", '', 'accounts begin with an invitation'],
+  ['school.mjs', "photos ? 'photos_enabled' : 'practice_enabled'", "'practice_enabled'", 'photos have their own permission'],
+  // From here on: caught by aula.mjs.
+  ['aula.mjs', "if (actor.staff && actor.aal < 2) fail(403, 'mfa_required');", '', 'second factor for the new routes'],
+  ['aula.mjs', 'AND (k.so_para IS NULL OR k.so_para=?1)', '', 'own mock exam hidden from classmates'],
+  ['data.mjs', "+ ' AND (t.so_para IS NULL OR t.so_para=?1)'", '', 'the same through the older route', 1],
+  ['data.mjs', ' AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1', ' AND (1 OR k.prazo IS NULL', 'deadline through the older route', 1],
+  ['aula.mjs', "'SELECT * FROM turmas WHERE id=?1 AND professor_id=?2'", "'SELECT * FROM turmas WHERE id=?1 AND ?2=?2'", 'class of another teacher'],
+  ['aula.mjs', 'WHERE e.id=?1 AND t.professor_id=?2`', 'WHERE e.id=?1 AND ?2=?2`', 'text of another class'],
+  ['aula.mjs', 'WHERE k.id=?1 AND t.professor_id=?2 AND', 'WHERE k.id=?1 AND ?2=?2 AND', 'activity of another teacher'],
+  ['aula.mjs', "if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');", '', 'deadline'],
+  ['aula.mjs', "if (original.slice(inicio, inicio + trecho.length) !== trecho || ", 'if (', 'remark sits on its text'],
+  ['aula.mjs', "if (b.versao !== had) fail(409, 'conflict');", '', 'no publishing over another tab'],
+  ['aula.mjs', "ready ? fail(400, 'points_missing') : null", 'null', 'four points before publishing'],
+  ['aula.mjs', 'if (last?.action !== action || last.created_at < iso(Date.now() - 600000))', 'if (!last)', 'undo only the last own action'],
+  ['aula.mjs', "FROM historico WHERE id=?1 AND user_id=?2', uuid(b.texto)", "FROM historico WHERE id=?1 AND ?2=?2', uuid(b.texto)", 'send only own texts'],
+  ['aula.mjs', 'beispiel=excluded.beispiel WHERE user_id=excluded.user_id', 'beispiel=excluded.beispiel', 'cards of others'],
+  ['auth.mjs', "    await confirmCode(c, a, b.code);\n      const secret", '      const secret', 'new phone needs the present one', 1],
+  ['auth.mjs', "|| !await checkPassword(b.current, row?.password)) fail", ') fail', 'password change needs the present one', 1],
+  ['admin.mjs', "if (await c.db.prepare('SELECT 1 x FROM turmas WHERE professor_id=?1').bind(u.id).first()) return { state: 'blocked' };", '', 'teacher with classes stays', 1]
 ];
-if (spawnSync(process.execPath, [run]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
-let survived = 0;
-for (const [file, from, to, name] of MUTANTS) {
+const only = process.env.ONLY; // ONLY=aula: the second half alone
+if (!only && spawnSync(process.execPath, [run]).status !== 0 || spawnSync(process.execPath, [aula]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
+let survived = 0, count = 0;
+for (const [file, from, to, name, later] of MUTANTS) {
+  const test = later || file === 'aula.mjs' ? aula : run;
+  if (only && test !== aula) continue;
+  count++;
   const path = src(file), original = readFileSync(path, 'utf8');
   if (original.split(from).length !== 2) { console.log('STALE    ' + name); survived++; continue; }
   try {
     writeFileSync(path, original.replace(from, () => to));
-    const r = spawnSync(process.execPath, [run], { encoding: 'utf8', timeout: 120000 });
+    const r = spawnSync(process.execPath, [test], { encoding: 'utf8', timeout: 120000 });
     if (r.status === 0) survived++;
-    const first = r.stdout.match(/"failed": \[\s*\{\s*"name": "([^"]+)/)?.[1] || 'crashed: ' + r.stderr.split('\n').find(l => /Error/.test(l));
+    const first = r.stdout.match(/"failed": \[\s*\{\s*"name": "([^"]+)/)?.[1] || r.stdout.match(/^FAIL (.*)$/m)?.[1]?.slice(0, 90) || 'crashed: ' + r.stderr.split('\n').find(l => /Error/.test(l));
     console.log((r.status === 0 ? 'SURVIVED ' : 'caught   ') + name + (r.status ? '  <- ' + first : ''));
   } finally { writeFileSync(path, original); }
 }
-console.log(MUTANTS.length - survived + '/' + MUTANTS.length + ' caught');
+console.log(count - survived + '/' + count + ' caught');
 process.exit(survived ? 1 : 0);

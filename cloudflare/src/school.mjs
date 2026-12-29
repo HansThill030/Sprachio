@@ -5,7 +5,7 @@ import { fail } from './auth.mjs';
 import { iso } from './day.mjs';
 import { UUID } from './data.mjs';
 
-const POLICY = 'staging-v1';
+export const POLICY = 'staging-v1';
 const LEASE_MS = 3 * 60000;
 const today = () => iso().slice(0, 10);
 const unavailable = { state: 'unavailable' };
@@ -112,9 +112,9 @@ export async function recordUsage(db, provider, user, request, action, redaction
   return r.meta.changes === 1 ? 'recorded' : 'unconfirmed';
 }
 
-export async function privacyGate(db, actor, operation, scope) {
+export async function privacyGate(db, actor, operation, scope, photos = false) {
   const allows = async (user, field) => !!await db.prepare('SELECT 1 x FROM privacy_preferences WHERE user_id=?1 AND policy_version=?2 AND ' + field + '=1').bind(user, POLICY).first();
-  if (operation === 'practice') return scope === null && await allows(actor.id, 'practice_enabled') ? 'allowed' : 'denied';
+  if (operation === 'practice') return scope === null && await allows(actor.id, photos ? 'photos_enabled' : 'practice_enabled') ? 'allowed' : 'denied';
   if (!actor.staff || !await allows(actor.id, 'school_enabled')) return 'denied';
   let klass = scope;
   if (operation === 'school_correction') {
@@ -125,24 +125,24 @@ export async function privacyGate(db, actor, operation, scope) {
   return await db.prepare('SELECT 1 x FROM turmas t JOIN ai_class_allowlist l ON l.class_id=t.id WHERE t.id=?1 AND t.professor_id=?2 AND l.expires_at>?3').bind(klass, actor.id, iso()).first() ? 'allowed' : 'denied';
 }
 
-export async function privacyPreferences(db, user, request, action, policy, practice, school) {
+export async function privacyPreferences(db, user, request, action, policy, practice, school, photos = false) {
   if (action === 'set') {
     if (policy !== POLICY) return unavailable;
-    const p = practice ? 1 : 0, s = school ? 1 : 0;
+    const p = practice ? 1 : 0, s = school ? 1 : 0, f = photos ? 1 : 0;
     const ev = await db.prepare('SELECT * FROM privacy_events WHERE request_id=?1').bind(request).first();
-    if (ev && (ev.user_id !== user || ev.practice_enabled !== p || ev.school_enabled !== s)) return unavailable;
+    if (ev && (ev.user_id !== user || ev.practice_enabled !== p || ev.school_enabled !== s || ev.photos_enabled !== f)) return unavailable;
     if (!ev) await db.batch([
-      db.prepare('INSERT INTO privacy_events(request_id,user_id,policy_version,practice_enabled,school_enabled,created_at) VALUES(?1,?2,?3,?4,?5,?6)').bind(request, user, POLICY, p, s, iso()),
-      db.prepare('INSERT INTO privacy_preferences(user_id,policy_version,practice_enabled,school_enabled,changed_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(user_id) DO UPDATE SET policy_version=excluded.policy_version,practice_enabled=excluded.practice_enabled,school_enabled=excluded.school_enabled,changed_at=excluded.changed_at').bind(user, POLICY, p, s, iso())
+      db.prepare('INSERT INTO privacy_events(request_id,user_id,policy_version,practice_enabled,school_enabled,created_at,photos_enabled) VALUES(?1,?2,?3,?4,?5,?6,?7)').bind(request, user, POLICY, p, s, iso(), f),
+      db.prepare('INSERT INTO privacy_preferences(user_id,policy_version,practice_enabled,school_enabled,changed_at,photos_enabled) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(user_id) DO UPDATE SET photos_enabled=excluded.photos_enabled, policy_version=excluded.policy_version,practice_enabled=excluded.practice_enabled,school_enabled=excluded.school_enabled,changed_at=excluded.changed_at').bind(user, POLICY, p, s, iso(), f)
     ]);
   } else if (action !== 'read') {
     await db.prepare('INSERT INTO privacy_requests(request_id,user_id,kind,created_at) VALUES(?1,?2,?3,?4) ON CONFLICT DO NOTHING').bind(request, user, action, iso()).run();
     const ticket = await db.prepare("SELECT request_id FROM privacy_requests WHERE user_id=?1 AND kind=?2 AND state='pending'").bind(user, action).first();
     return ticket ? { state: 'requested', request_id: ticket.request_id } : unavailable;
   }
-  const pref = await db.prepare('SELECT practice_enabled,school_enabled FROM privacy_preferences WHERE user_id=?1 AND policy_version=?2').bind(user, POLICY).first();
+  const pref = await db.prepare('SELECT practice_enabled,school_enabled,photos_enabled FROM privacy_preferences WHERE user_id=?1 AND policy_version=?2').bind(user, POLICY).first();
   const { results } = await db.prepare('SELECT request_id,kind,state,created_at FROM privacy_requests WHERE user_id=?1 ORDER BY created_at DESC LIMIT 20').bind(user).all();
-  return { state: 'ready', policy_version: POLICY, practice_enabled: !!pref?.practice_enabled, school_enabled: !!pref?.school_enabled, requests: results };
+  return { state: 'ready', policy_version: POLICY, practice_enabled: !!pref?.practice_enabled, school_enabled: !!pref?.school_enabled, photos_enabled: !!pref?.photos_enabled, requests: results };
 }
 
 /* ---------- School correction and review ---------- */
