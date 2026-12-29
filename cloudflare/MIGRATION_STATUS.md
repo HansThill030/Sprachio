@@ -13,7 +13,7 @@
 | Google e Resend | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
-**Autorizado, esperando a cota gratuita da IA voltar para o teste com o modelo real:** versão `7276b431` (38), commit `8803bb2`, pacote `e93e807`. Segundo pedido quando o Gemma trava, um pedido por vez, texto guardado em qualquer falha, resposta incompleta recusada, soma de pontos conferida, código por e-mail no primeiro acesso da equipe. Não muda o banco. Volta: `4b6d04e6`.
+**Autorizado, esperando a cota gratuita da IA voltar para o teste com o modelo real:** versão `f6feef04` (39), commit `c7198aa`, pacote `022eec6`. Segundo pedido quando o Gemma trava, um pedido por vez, texto guardado em qualquer falha, resposta incompleta recusada, soma de pontos conferida, código por e-mail no primeiro acesso da equipe. Não muda o banco. Volta: `4b6d04e6`.
 
 **Ambiente definitivo:** banco e cópias criados na União Europeia, vazios, ensaiados com dados inventados. Ver [MIGRACAO.md](MIGRACAO.md).
 
