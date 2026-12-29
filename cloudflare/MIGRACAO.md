@@ -40,7 +40,7 @@ O ensaio usou a API da Cloudflare. No dia, o `wrangler` faz o mesmo. Falta só o
 
 ## No dia, cerca de uma hora
 
-1. Fechar o site atual para escrita. Sem isso, o que for escrito depois da exportação se perde.
+1. Fechar o site atual para escrita. Sem isso, o que for escrito depois da exportação se perde. O modo de fechar ainda precisa ser ensaiado numa cópia do Supabase.
 2. `migrate.mjs export` e `plan`. Seguir só com `report.json` sem problema.
 3. Guardar o marcador do D1. Importar. `verify` tem de dizer igual.
 4. `wrangler deploy --env producao`. Entrar com uma conta de cada papel.

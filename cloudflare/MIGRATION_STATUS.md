@@ -13,7 +13,9 @@
 | Google e Resend | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
-**Pronto e testado, ainda não publicado:** segundo pedido quando o Gemma trava e aviso quando a internet para (`src/ai.mjs`, `web/cf-client.js`, commit `259eb60`). Não muda o banco. Publicar espera o sim do dono. Os outros commits depois de `fe2c812` mudam só testes e documentos.
+**Autorizado, esperando a cota gratuita da IA voltar para o teste com o modelo real:** versão `252dbcb8`, commit `7b0804b`. Segundo pedido quando o Gemma trava, um pedido por vez, texto guardado em qualquer falha, aviso quando a internet para. Não muda o banco. Volta: `4b6d04e6`.
+
+**Ambiente definitivo:** banco e cópias criados na União Europeia, vazios, ensaiados com dados inventados. Ver [MIGRACAO.md](MIGRACAO.md).
 
 ## Pendências
 

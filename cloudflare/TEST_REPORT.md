@@ -95,3 +95,9 @@ A exclusão foi feita com os mesmos comandos do programa, não pela tela do admi
 **Prova:** com a resposta da turma atrasada em 4 s de propósito (`LATE=4000`), o teste antigo falhou em 3 de 3 e o novo passou. A falha repetida foi a segunda. A primeira eu deduzi do erro registrado e do código; não a repeti sozinha. Sem atraso, o novo passou 3 de 3 no Chromium; com atraso, também no Firefox. O teste novo espera o Hub acabar e sai da página antes de religar a internet.
 
 **Um defeito de verdade apareceu no caminho:** com a internet parada, o site esperava a sessão sem fim e sem dizer nada. A versão nova desiste em 10 s e mostra "Não foi possível verificar sua sessão", com o botão de tentar de novo. O teste cobre isso.
+
+**WebKit de mesa, mesma simulação, 29/12:** falhou uma vez (52 de 53) logo depois de religar a internet; iPhone e iPad passaram na mesma rodada. Causa provável, não provada: pedidos presos pelo servidor de teste por até 25 s. Agora ele os solta quando a internet volta, como numa rede de verdade.
+
+## Ensaio da migração no D1 definitivo, 29/12/2026
+
+Resultados em [MIGRACAO.md](MIGRACAO.md).
