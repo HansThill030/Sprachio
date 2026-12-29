@@ -1,5 +1,5 @@
 {
- "commit": "0d29fc493b71c5b1c47826d5f14f478262a3a487",
+ "commit": "e1684b29e0f7513080e8aec48c7d0083908c87c6",
  "files": {
   "assets/_headers": "ee95709495dcb8b19a592ecea217e92356c68499772245e437d4ba3ac60de7f9",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
@@ -22,8 +22,8 @@
   "assets/trainer-hub.html": "9c0abfbc4fb0ef973dbf423197cb14ed1ae900242648d5ff750ff59946bacdfe",
   "assets/trainer.html": "3d007b0f8f81cb6566a19dd786c517172a645234a54d3711adc7ae5c5be98934",
   "assets/vokabeln.html": "d73c87c9fbe6692dcfaf6ae88db52b23a65cec9cd2c899546782d5a5901915e1",
-  "contract/remote.js": "4ea91ad3a5aa1b9634bfd62c258ee06384ff126ac9b0a470bdbd30ee322c1244",
-  "worker/worker.js": "22dd295feafd65d9d49be51c1cbc1ca064e4c78089bd07d0fa8a2a86740fa5de",
+  "contract/remote.js": "b154cfc5b8f4f962a3119bb60814bb7072fc35f7186238937f71f80a1e7eadb5",
+  "worker/worker.js": "5c3dd1afb7bf01fa54166be6b38d00ef1bd25d4ec6b11659b4e11992eefaf251",
   "assets/assets/icon-192.png": "8d6db84f3657820eb1836dcb8762661edee5884eb9363329e16c3b7fb813f886",
   "assets/assets/icon-512.png": "cf5aacc8c39881cc0bab8511e361208f4dfe33150a63eb28bb23cdb20c86a342",
   "assets/assets/mark.png": "8e3bdf5ef4369e055694d75319ae44e9c2fe3ed98fc9f003e87ef0f91f5d8a89",

@@ -51637,6 +51637,81 @@ init_error_codes();
 init_id();
 init_json();
 
+// src/day.mjs
+var iso = /* @__PURE__ */ __name((ms = Date.now()) => new Date(ms).toISOString(), "iso");
+
+// src/mail.mjs
+var NOBODY = "N\xE3o foi voc\xEA? Pode apagar este e-mail. Nada muda.";
+var SCHOOL = "N\xE3o foi voc\xEA? Fale com a sua escola agora.";
+var MAILS = {
+  confirm: ["Confirme seu e-mail", "Falta um passo para a sua conta funcionar.", "Confirmar meu e-mail", "O link serve uma vez e vence logo.", NOBODY],
+  exists: ["Voc\xEA j\xE1 tem uma conta", "Algu\xE9m tentou criar uma conta com este e-mail. Se foi voc\xEA, \xE9 s\xF3 entrar ou trocar a senha.", "Entrar", "", NOBODY],
+  recover: ["Escolha uma senha nova", "Algu\xE9m pediu para trocar a senha desta conta. Se foi voc\xEA, continue.", "Escolher a senha", "O link serve uma vez e vence logo. A senha de agora vale at\xE9 voc\xEA trocar.", NOBODY],
+  invite: ["Sua escola convidou voc\xEA", "A escola criou um convite para este e-mail. Voc\xEA escolhe a senha.", "Aceitar o convite", "O link vale 3 dias. Se tem menos de 18 anos, a escola precisa da autoriza\xE7\xE3o do respons\xE1vel antes.", "N\xE3o esperava? Fale com a escola."],
+  newEmail: ["Confirme seu e-mail novo", "Voc\xEA pediu para usar este e-mail na sua conta.", "Confirmar o e-mail novo", "At\xE9 confirmar, vale o e-mail antigo.", NOBODY],
+  code: ["Seu c\xF3digo", "Digite este c\xF3digo na p\xE1gina que est\xE1 aberta.", "", "O c\xF3digo vence logo. Ningu\xE9m da escola pede este c\xF3digo por mensagem.", SCHOOL],
+  passwordChanged: ["Sua senha mudou", "A senha da sua conta foi trocada e a conta saiu dos outros aparelhos.", "", "Foi voc\xEA? N\xE3o precisa fazer nada.", SCHOOL],
+  emailChanged: ["O e-mail da sua conta mudou", "Sua conta usa outro e-mail agora.", "", "Foi voc\xEA? N\xE3o precisa fazer nada.", SCHOOL],
+  factor: ["O segundo passo da sua conta mudou", "O aplicativo autenticador da sua conta foi ligado ou desligado.", "", "Foi voc\xEA? N\xE3o precisa fazer nada.", SCHOOL],
+  feedback: ["Voc\xEA tem um retorno novo", "Seu professor ou sua professora publicou um retorno. Entre para ler.", "Abrir", "O texto e o retorno n\xE3o v\xE3o por e-mail.", "Aviso da sua turma."],
+  accepted: ["Voc\xEA entrou na turma", "Seu pedido foi aceito. As tarefas j\xE1 aparecem para voc\xEA.", "Ver as tarefas", "", "Aviso da sua turma."],
+  refused: ["Seu pedido n\xE3o foi aceito", "Confira o c\xF3digo com a escola. Voc\xEA pode pedir de novo.", "Digitar outro c\xF3digo", "", "Aviso da sua turma."],
+  erasureAsked: ["Recebemos seu pedido de exclus\xE3o", "A escola confere quem pediu e depois apaga a conta. At\xE9 l\xE1, tudo funciona.", "Ver a minha conta", "Quer guardar seus textos? Baixe antes.", SCHOOL],
+  erased: ["Sua conta foi exclu\xEDda", "Sua conta e seus textos foram apagados.", "", "Fica s\xF3 o registro de que o pedido foi atendido, sem o conte\xFAdo. As c\xF3pias de seguran\xE7a vencem sozinhas em 30 dias.", "Este \xE9 o \xFAltimo e-mail desta conta."]
+};
+var P = "margin:0 0 16px;font-size:16px;line-height:24px;color:#1d1f1e";
+var SMALL = "font-size:14px;line-height:20px;color:#4a4d4b";
+var esc2 = /* @__PURE__ */ __name((s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), "esc");
+function render(kind, value = "", name = "Sprachio") {
+  const [subject, first, button, more, footer] = MAILS[kind], safe = esc2(value);
+  const middle = kind === "code" ? `<p style="margin:0 0 16px;font-size:32px;line-height:40px;font-weight:700;letter-spacing:4px;color:#1d1f1e">${safe}</p>` : button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#1d1f1e;border-radius:6px"><a href="${safe}" style="display:inline-block;padding:14px 22px;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none">${button}</a></td></tr></table><p style="margin:16px 0;${SMALL}">O bot\xE3o n\xE3o abre? Copie o endere\xE7o:<br><span style="word-break:break-all">${safe}</span></p>` : "";
+  const html2 = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${subject}</title></head>
+<body style="margin:0;padding:0;background:#f2f3f2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #cfd2d0;border-radius:8px"><tr><td style="padding:28px 24px">
+<p style="margin:0 0 20px;font-weight:700;${SMALL}">${esc2(name)}</p>
+<h1 style="margin:0 0 12px;font-size:24px;line-height:32px;color:#1d1f1e">${subject}</h1>
+<p style="${P}">${first}</p>
+${middle}${more ? `<p style="${P}">${more}</p>` : ""}<p style="margin:0;padding-top:16px;border-top:1px solid #cfd2d0;${SMALL}">${footer}</p>
+</td></tr></table></td></tr></table></body></html>
+`;
+  return { subject, html: html2, text: [name, subject, first, kind === "code" ? value : button && `${button}:
+${value}`, more, footer].filter(Boolean).join("\n\n") + "\n" };
+}
+__name(render, "render");
+function mailer(env2) {
+  if (!env2.MAIL_FROM) return null;
+  if (env2.EMAIL) return env2.EMAIL;
+  if (!env2.RESEND_API_KEY) return null;
+  return {
+    async send({ id, from, to, subject, html: html2, text: text3 }) {
+      const res = await (env2.RESEND_FETCH || fetch)("https://api.resend.com/emails", {
+        method: "POST",
+        signal: AbortSignal.timeout(1e4),
+        headers: { Authorization: "Bearer " + env2.RESEND_API_KEY, "Content-Type": "application/json", "Idempotency-Key": id },
+        body: JSON.stringify({ from: "Sprachio <" + from + ">", to: [to], subject, html: html2, text: text3 })
+      });
+      if (!res.ok) throw new Error("mail " + res.status);
+    }
+  };
+}
+__name(mailer, "mailer");
+var MAIL_DAY = 100;
+var NOTICE_DAY = 60;
+var NOTICES = ["feedback", "accepted", "refused"];
+function sendMail(c, to, kind, value) {
+  const service = mailer(c.env);
+  if (!service) return false;
+  c.waitUntil((async () => {
+    const slot = await c.db.prepare("INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent").bind(iso().slice(0, 10), NOTICES.includes(kind) ? NOTICE_DAY : MAIL_DAY).first();
+    if (!slot) throw new Error("daily limit");
+    await service.send({ id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) });
+  })().catch((e) => console.log(JSON.stringify({ event: "mail_failed", id: c.id, kind, reason: String(e?.message).slice(0, 60) }))));
+  return true;
+}
+__name(sendMail, "sendMail");
+
 // src/auth.mjs
 var enc2 = new TextEncoder();
 var DAY2 = 864e5;
@@ -51646,7 +51721,6 @@ var STAFF_MS = 12 * 36e5;
 var fail2 = /* @__PURE__ */ __name((status, code) => {
   throw new ApiError(status, code);
 }, "fail");
-var iso = /* @__PURE__ */ __name((ms = Date.now()) => new Date(ms).toISOString(), "iso");
 var hex2 = /* @__PURE__ */ __name((bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join(""), "hex");
 var unhex = /* @__PURE__ */ __name((s) => Uint8Array.from(s.match(/../g) || [], (h) => parseInt(h, 16)), "unhex");
 var random = /* @__PURE__ */ __name((n) => crypto.getRandomValues(new Uint8Array(n)), "random");
@@ -51807,6 +51881,7 @@ var cleanup = /* @__PURE__ */ __name((db) => db.batch([
   db.prepare("DELETE FROM session WHERE expiresAt<?1").bind(iso()),
   db.prepare("DELETE FROM verification WHERE expiresAt<?1").bind(iso()),
   db.prepare("DELETE FROM auth_rate WHERE slot<?1").bind(Math.floor(Date.now() / SLOT_MS) - 1),
+  db.prepare("DELETE FROM mail_day WHERE day<?1").bind(iso(Date.now() - 30 * DAY2).slice(0, 10)),
   db.prepare("DELETE FROM uso_diario WHERE dia<?1").bind(iso(Date.now() - 7 * DAY2).slice(0, 10))
 ]), "cleanup");
 var publicUser = /* @__PURE__ */ __name((a) => ({ id: a.id, email: a.email, name: a.name, role: a.role }), "publicUser");
@@ -51826,33 +51901,9 @@ async function loadActor(c) {
   return { id: user.id, email: user.email, name: user.name, role: row.role, aal, staff, sessionId: session.id };
 }
 __name(loadActor, "loadActor");
-function mailer(env2) {
-  if (!env2.MAIL_FROM) return null;
-  if (env2.EMAIL) return env2.EMAIL;
-  if (!env2.BREVO_API_KEY) return null;
-  return {
-    async send({ from, to, subject, text: text3 }) {
-      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        signal: AbortSignal.timeout(1e4),
-        headers: { "api-key": env2.BREVO_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ sender: { email: from, name: "Sprachio" }, to: [{ email: to }], subject, textContent: text3 })
-      });
-      if (!res.ok) throw new Error("mail " + res.status);
-    }
-  };
-}
-__name(mailer, "mailer");
 var requireMail = /* @__PURE__ */ __name((env2) => {
   if (!mailer(env2)) fail2(503, "email_unavailable");
 }, "requireMail");
-function sendMail(c, to, subject, text3) {
-  const service = mailer(c.env);
-  if (!service) return false;
-  c.waitUntil(service.send({ from: c.env.MAIL_FROM, to, subject, text: text3 }).catch((e) => console.log(JSON.stringify({ event: "mail_failed", id: c.id, reason: String(e?.message).slice(0, 60) }))));
-  return true;
-}
-__name(sendMail, "sendMail");
 async function requireHuman(c, token) {
   if (!c.env.TURNSTILE_SECRET) return;
   if (typeof token !== "string" || !token || token.length > 2048) fail2(403, "human_check_failed");
@@ -51887,10 +51938,10 @@ var routes = {
     const hash = await hashPassword2(password);
     c.waitUntil((async () => {
       const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first();
-      if (exists) sendMail(c, email3, "Sprachio: voc\xEA j\xE1 tem uma conta", "Algu\xE9m tentou criar uma conta com este e-mail. Se foi voc\xEA, entre ou redefina a senha em " + c.url.origin + "/login");
+      if (exists) sendMail(c, email3, "exists", c.url.origin + "/login");
       else {
         const token = await putToken(c.db, "signup:" + email3, JSON.stringify({ email: email3, name, hash }), DAY2);
-        sendMail(c, email3, "Sprachio: confirme seu e-mail", "Confirme sua conta com a senha que voc\xEA escolheu (v\xE1lido por 24 horas): " + c.url.origin + "/login#verify=" + token);
+        sendMail(c, email3, "confirm", c.url.origin + "/login#verify=" + token);
       }
     })());
     return { ok: true };
@@ -51956,7 +52007,7 @@ var routes = {
       const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email3).first();
       if (row) {
         const token = await putToken(c.db, "reset:" + row.id, "", 36e5);
-        sendMail(c, email3, "Sprachio: redefinir senha", "Redefina sua senha (v\xE1lido por 1 hora): " + c.url.origin + "/reset-password#token=" + token);
+        sendMail(c, email3, "recover", c.url.origin + "/reset-password#token=" + token);
       }
     })());
     return { ok: true };
@@ -51977,7 +52028,7 @@ var routes = {
     ]);
     if (changed.meta.changes !== 1) fail2(400, "invalid_token");
     const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
-    sendMail(c, owner.email, "Sprachio: sua senha foi alterada", "A senha da sua conta foi alterada e todas as sess\xF5es foram encerradas. Se n\xE3o foi voc\xEA, redefina a senha em " + c.url.origin + "/login");
+    sendMail(c, owner.email, "passwordChanged");
     return { ok: true };
   },
   async "totp-enroll"(c) {
@@ -51995,17 +52046,24 @@ var routes = {
     if (!a) fail2(401, "authentication_required");
     if (!a.staff) fail2(403, "denied");
     if (typeof b.code !== "string" || !/^\d{6}$/.test(b.code)) fail2(400, "invalid_code");
-    await limit(c.db, "totp:" + a.id, 10);
+    try {
+      await limit(c.db, "totp:" + a.id, 10);
+    } catch (e) {
+      await c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'TOTP_LOCKED',?2,'{}',?3 WHERE NOT EXISTS(SELECT 1 FROM audit_logs WHERE actor_id=?2 AND action='TOTP_LOCKED' AND created_at>?4)").bind(crypto.randomUUID(), a.id, iso(), iso(Date.now() - 36e5)).run();
+      throw e;
+    }
     const row = await c.db.prepare("SELECT secret FROM auth_totp WHERE userId=?1").bind(a.id).first();
     if (!row) fail2(409, "not_enrolled");
     const secret = await open2(c.env, row.secret), now2 = Math.floor(Date.now() / 3e4);
     let step = null;
     for (const s of [now2 - 1, now2, now2 + 1]) if (await totpCode(secret, s) === b.code) step = s;
     if (step === null) fail2(401, "invalid_code");
+    const first = !await c.db.prepare("SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1").bind(a.id).first();
     const used = await c.db.prepare("UPDATE auth_totp SET lastStep=?2,confirmed=1 WHERE userId=?1 AND lastStep<?2 AND secret=?3").bind(a.id, step, row.secret).run();
     if (used.meta.changes !== 1) fail2(401, "invalid_code");
     await openSession(c, { id: a.id, email: a.email, name: a.name, emailVerified: true }, 2);
     await c.db.prepare("DELETE FROM session WHERE id=?1").bind(a.sessionId).run();
+    if (first) sendMail(c, a.email, "factor");
     return { user: publicUser(a), aal: 2 };
   }
 };
@@ -52450,7 +52508,8 @@ var canon = /* @__PURE__ */ __name((v) => Array.isArray(v) ? v.map(canon) : v &&
 var same = /* @__PURE__ */ __name((a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b)), "same");
 var NEXT = { save: "draft", approve: "approved", reject: "rejected", publish: "published" };
 var FROM = { save: ["ai", "draft", "rejected", "approved"], approve: ["draft"], reject: ["ai", "draft", "approved"], publish: ["approved"] };
-async function schoolReview(db, actor, id, request, action, version2, feedback, reason) {
+async function schoolReview(db, actor, id, request, action, version2, feedback, reason, published = () => {
+}) {
   const d = await delivery(db, actor, id);
   if (!d || !["A2", "B1", "C1"].includes(d.niveau)) return unavailable;
   const get = /* @__PURE__ */ __name((where, ...args) => db.prepare("SELECT * FROM ai_school_review_versions WHERE " + where).bind(...args).first(), "get");
@@ -52493,6 +52552,7 @@ async function schoolReview(db, actor, id, request, action, version2, feedback, 
   const statements = [db.prepare("INSERT INTO ai_school_review_versions(delivery_id,version,request_id,actor_id,state,origin,feedback,reason,created_at) SELECT ?1,?2+1,?3,?4,?5,?6,?7,?8,?9 WHERE (SELECT max(version) FROM ai_school_review_versions WHERE delivery_id=?1)=?2 AND EXISTS(SELECT 1 FROM entregas_turma WHERE id=?1 AND status=?10) ON CONFLICT DO NOTHING").bind(id, version2, request, actor.id, NEXT[action], v.origin, next, action === "reject" ? reason : null, now2, d.status)];
   if (action === "publish") statements.push(db.prepare("UPDATE entregas_turma SET feedback=?2,status='corrigida_professora',corrigido_em=?3 WHERE id=?1 AND changes()=1").bind(id, next, now2));
   const [written] = await db.batch(statements);
+  if (action === "publish" && written.meta.changes === 1) await published();
   return written.meta.changes === 1 ? { state: "committed", version: version2 + 1 } : { state: "conflict" };
 }
 __name(schoolReview, "schoolReview");
@@ -52540,7 +52600,7 @@ var PHOTO = "\nHandschrift ist mehrdeutig: Wenn Gro\xDF- oder Kleinschreibung od
 var provider = /* @__PURE__ */ __name((env2) => env2.AI_PROVIDER === "workers-ai" && env2.AI ? "workers-ai" : "mock", "provider");
 var text2 = /* @__PURE__ */ __name((max) => ({ type: "string", minLength: 1, maxLength: max }), "text");
 var object3 = /* @__PURE__ */ __name((properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties }), "object");
-var SCHOOL = object3({
+var SCHOOL2 = object3({
   niveau_einschaetzung: { type: "string", enum: ["A1", "A2", "B1", "B2", "C1"] },
   status: { type: "string", enum: ["erreicht", "knapp erreicht", "noch nicht erreicht", "\xFCbertroffen"] },
   erfuellung: text2(1500),
@@ -52599,7 +52659,7 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
       max_tokens: maxTokens,
       temperature: 0.3,
       chat_template_kwargs: { enable_thinking: false },
-      ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
+      ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
     });
   } catch (e) {
     await c.db.batch(settle2(c.db, actor, day2, worst, input));
@@ -52649,7 +52709,7 @@ var operations = {
       log(c.db, a.id, "ACCOUNT_INVITE", id, { role: b.role })
     ]);
     const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + id, "", 72 * 36e5);
-    const mailed = sendMail(c, email3, "Sprachio: convite", "Voc\xEA recebeu um convite para o Sprachio. Crie sua senha em at\xE9 72 horas: " + link);
+    const mailed = sendMail(c, email3, "invite", link);
     return mailed ? { state: "mailed" } : { state: "link", link };
   },
   // For an expired invite, or someone without a working mailbox. Never for another admin.
@@ -52658,7 +52718,7 @@ var operations = {
     if (!u) return { state: "unavailable" };
     await log(c.db, a.id, "PASSWORD_LINK", u.id, {}).run();
     const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + u.id, "", 72 * 36e5);
-    return sendMail(c, u.email, "Sprachio: crie sua senha", "Um administrador enviou este link para voc\xEA criar uma nova senha em at\xE9 72 horas: " + link) ? { state: "mailed" } : { state: "link", link };
+    return sendMail(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
   },
   async suspend(c, a, b) {
     if (!UUID2.test(b.id || "") || typeof b.on !== "boolean") fail2(400, "invalid_field");
@@ -52686,7 +52746,7 @@ var operations = {
   },
   async "close-request"(c, a, b) {
     if (!UUID2.test(b.id || "") || !["complete", "deny"].includes(b.action)) fail2(400, "invalid_field");
-    const r = await c.db.prepare("SELECT r.user_id,r.kind,p.role FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id WHERE r.request_id=?1 AND r.state='pending'").bind(b.id).first();
+    const r = await c.db.prepare(`SELECT r.user_id,r.kind,p.role,u.email FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id JOIN "user" u ON u.id=r.user_id WHERE r.request_id=?1 AND r.state='pending'`).bind(b.id).first();
     if (!r) return { state: "unavailable" };
     const erase = b.action === "complete" && r.kind === "delete";
     if (erase && r.role !== "student") return { state: "blocked" };
@@ -52705,6 +52765,7 @@ var operations = {
         // last: the condition reads it
       ].map((q) => c.db.prepare("DELETE FROM " + q + " AND " + won).bind(r.user_id, b.id, a.id, at)) : []
     ]);
+    if (erase && done[0].meta.changes === 1) sendMail(c, r.email, "erased");
     return { state: done[0].meta.changes === 1 ? erase ? "erased" : "closed" : "unavailable" };
   },
   async classes(c) {
@@ -52737,6 +52798,60 @@ async function adminRoute(c, actor, name, body) {
 }
 __name(adminRoute, "adminRoute");
 
+// src/care.mjs
+var KEEP_DAYS = 30;
+var DAY3 = 864e5;
+var SKIP = ["session", "verification", "auth_rate", "mail_day"];
+async function backup(env2, now2 = Date.now()) {
+  const { results } = await env2.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all();
+  const names = results.map((r) => r.name).filter((n) => !SKIP.includes(n));
+  const rows = await env2.DB.batch(names.map((n) => env2.DB.prepare(`SELECT * FROM "${n}"`)));
+  const tables = Object.fromEntries(names.map((n, i) => [n, rows[i].results]));
+  const key = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows[i].results.length])), tables });
+  await env2.STORAGE.put(key, body);
+  const old = "backup/" + iso(now2 - KEEP_DAYS * DAY3).slice(0, 10), list = await env2.STORAGE.list({ prefix: "backup/" });
+  const gone = list.objects.map((o) => o.key).filter((k) => k < old);
+  if (gone.length) await env2.STORAGE.delete(gone);
+  return { event: "backup", key, bytes: body.length, rows: rows.reduce((n, r) => n + r.results.length, 0), removed: gone.length };
+}
+__name(backup, "backup");
+async function warnings(env2, now2 = Date.now()) {
+  const since = iso(now2 - DAY3), day2 = since.slice(0, 10), today2 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
+  const [locked, mails, ai, failed, asked, size] = await env2.DB.batch([
+    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since),
+    one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
+    one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today2),
+    one("SELECT count(*) n,coalesce(sum(outcome='failure'),0) bad FROM ai_reservations WHERE day>=?1", day2),
+    one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
+    one("SELECT 1 n")
+  ]);
+  const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
+  if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
+  if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
+  else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
+  if (n(ai) >= 320) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400`);
+  if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
+  if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
+  if (mb >= 400) out.push(`Banco com ${mb} MB de 500`);
+  return out;
+}
+__name(warnings, "warnings");
+async function care(env2) {
+  let saved;
+  const found = await warnings(env2).catch((e) => ["Confer\xEAncia di\xE1ria falhou: " + String(e?.message).slice(0, 80)]);
+  try {
+    saved = await backup(env2);
+    console.log(JSON.stringify(saved));
+  } catch (e) {
+    found.push("C\xF3pia de seguran\xE7a falhou: " + String(e?.message).slice(0, 80));
+  }
+  if (!found.length) return;
+  console.error(JSON.stringify({ event: "alert", found }));
+  const service = env2.ALERT_EMAIL && mailer(env2);
+  if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") });
+}
+__name(care, "care");
+
 // src/worker.mjs
 var MAX_BODY = 256 * 1024;
 function aiHandler(c, actor, requestId, images) {
@@ -52749,8 +52864,16 @@ function aiHandler(c, actor, requestId, images) {
     authenticate: /* @__PURE__ */ __name(async () => ({ id: actor.id, is_anonymous: false, role: "authenticated" }), "authenticate"),
     authorizeClass: staffOnly(async (id, klass) => actor.staff && !!await db.prepare("SELECT 1 x FROM turmas WHERE id=?1 AND professor_id=?2").bind(klass, id).first()),
     schoolAttempt: staffOnly((id, delivery2, request, action, feedback) => schoolAttempt(db, actor, delivery2, request, action, feedback)),
-    schoolReview: staffOnly((id, delivery2, request, action, version2, feedback, reason) => schoolReview(db, actor, delivery2, request, action, version2, feedback, reason)),
-    privacyPreferences: /* @__PURE__ */ __name((...args) => privacyPreferences(db, ...args), "privacyPreferences"),
+    schoolReview: staffOnly((id, delivery2, request, action, version2, feedback, reason) => schoolReview(db, actor, delivery2, request, action, version2, feedback, reason, async () => {
+      const pupil = await db.prepare('SELECT u.email FROM entregas_turma d JOIN "user" u ON u.id=d.aluno_id WHERE d.id=?1').bind(delivery2).first();
+      sendMail(c, pupil.email, "feedback", c.url.origin + "/trainer-hub");
+    })),
+    privacyPreferences: /* @__PURE__ */ __name(async (user, request, action, ...rest) => {
+      const again = action === "delete" && await db.prepare("SELECT 1 x FROM privacy_requests WHERE user_id=?1 AND kind='delete' AND state='pending'").bind(user).first();
+      const out = await privacyPreferences(db, user, request, action, ...rest);
+      if (action === "delete" && !again && out.state === "requested") sendMail(c, actor.email, "erasureAsked", c.url.origin + "/trainer-hub");
+      return out;
+    }, "privacyPreferences"),
     privacyGate: /* @__PURE__ */ __name((id, operation, scope) => {
       if (operation !== "practice") requireMfa(actor);
       return privacyGate(db, actor, operation, scope);
@@ -52777,7 +52900,11 @@ __name(aiRoute, "aiRoute");
 var RPC = {
   sprach_join_class: /* @__PURE__ */ __name((c, a, b) => joinClass(c.db, a, b?.p_code), "sprach_join_class"),
   sprach_class_requests: /* @__PURE__ */ __name((c, a, b) => classRequests(c.db, a, b?.p_turma), "sprach_class_requests"),
-  sprach_answer_request: /* @__PURE__ */ __name((c, a, b) => answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept), "sprach_answer_request"),
+  async sprach_answer_request(c, a, b) {
+    const done = await answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept);
+    if (done) sendMail(c, (await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(b.p_user).first()).email, b.p_accept ? "accepted" : "refused", c.url.origin + "/trainer-hub");
+    return done;
+  },
   sprach_remove_member: /* @__PURE__ */ __name((c, a, b) => removeMember(c.db, a, b?.p_class, b?.p_member), "sprach_remove_member"),
   sprach_class_access: /* @__PURE__ */ __name((c, a, b) => classAccess(c.db, a, b?.p_class, b?.p_action), "sprach_class_access"),
   sprach_change_role: /* @__PURE__ */ __name((c, a, b) => changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new), "sprach_change_role")
@@ -52811,7 +52938,7 @@ async function route(c) {
 }
 __name(route, "route");
 var worker_default = {
-  scheduled: /* @__PURE__ */ __name((event, env2, ctx) => ctx.waitUntil(cleanup(env2.DB)), "scheduled"),
+  scheduled: /* @__PURE__ */ __name((event, env2, ctx) => ctx.waitUntil(Promise.allSettled([cleanup(env2.DB), care(env2)])), "scheduled"),
   async fetch(request, env2, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {
@@ -52853,7 +52980,7 @@ var uid = /* @__PURE__ */ __name(() => crypto.randomUUID(), "uid");
 async function runContract(app, env2, origin, part) {
   const results = [], mails = [], db = env2.DB, run = uid().slice(0, 8), PASS = "Teste-" + uid(), times = {};
   const jobs = [];
-  const testEnv = { ...env2, DB: db, AI: void 0, AI_PROVIDER: "mock", TURNSTILE_SECRET: void 0, GOOGLE_CLIENT_ID: void 0, GOOGLE_CLIENT_SECRET: void 0, BREVO_API_KEY: void 0, MAIL_FROM: "test@example.test", EMAIL: { send: /* @__PURE__ */ __name(async (m) => {
+  const testEnv = { ...env2, DB: db, AI: void 0, AI_PROVIDER: "mock", TURNSTILE_SECRET: void 0, GOOGLE_CLIENT_ID: void 0, GOOGLE_CLIENT_SECRET: void 0, RESEND_API_KEY: void 0, MAIL_FROM: "test@example.test", EMAIL: { send: /* @__PURE__ */ __name(async (m) => {
     mails.push(m);
   }, "send") } };
   const ctx = { waitUntil: /* @__PURE__ */ __name((p) => jobs.push(p), "waitUntil") };
@@ -52864,6 +52991,10 @@ async function runContract(app, env2, origin, part) {
     const m = mails.filter((x) => x.to === to && x.text.includes(part2)).pop();
     return m ? m.text.split(part2)[1].slice(0, 64) : null;
   }, "mail");
+  const told = /* @__PURE__ */ __name(async (to, kind) => {
+    await Promise.all(jobs);
+    return mails.filter((m) => m.to === to && m.subject === MAILS[kind][0]);
+  }, "told");
   let changes = {};
   async function call(who, method, path, body, extra = {}) {
     const headers = { "Content-Type": "application/json", Origin: origin, "cf-connecting-ip": "contract-" + run, "User-Agent": "contract", ...extra };
@@ -53114,6 +53245,7 @@ async function runContract(app, env2, origin, part) {
       const pubId = uid(), pub = { request_id: pubId, operation: "school_review", delivery_id: row.id, action: "publish", version: 4, confirm: true };
       ok2("teacher publishes", (r = await call(T, "POST", "ai", pub)).data.version === 5, r);
       ok2("retry of the same publish is recognised", (r = await call(T, "POST", "ai", pub)).data.version === 5 && (await sql2("SELECT count(*) n FROM ai_school_review_versions WHERE delivery_id=?1", row.id).first()).n === 6, r);
+      ok2("the pupil is told once, even when the publish is retried", (await told(A.email, "feedback")).length === 1);
       ok2("student now sees exactly the published feedback", (r = await studentView()).status === "corrigida_professora" && r.feedback.erfuellung === "gut" && !!r.corrigido_em && !("reason" in r.feedback), r);
       const task2 = { ...task, id: uid() };
       await call(T, "POST", "aufgabas_turma", task2);
@@ -53211,7 +53343,7 @@ async function runContract(app, env2, origin, part) {
       ok2("invite is mailed, not shown", (r = await admin(M, "invite", guest)).data.state === "mailed" && !r.data.link, r);
       ok2("second invite to the same address refused", (await admin(M, "invite", guest)).status === 409);
       ok2("guest sets a password and signs in", (await call(null, "POST", "auth/reset", { token: await mail(guest.email, "#token="), password: PASS })).status === 200 && (await call(guest, "POST", "auth/login", { email: guest.email, password: PASS })).status === 200);
-      ok2("password change is notified without a secret", mails.some((m) => m.to === guest.email && /alterada/.test(m.subject) && !m.text.includes(PASS)));
+      ok2("password change is notified without a secret", mails.some((m) => m.to === guest.email && m.subject === MAILS.passwordChanged[0] && !m.text.includes(PASS)));
       changes = { EMAIL: void 0 };
       ok2("without mail the admin gets the link once", /#token=[0-9a-f]{64}$/.test((await admin(M, "invite", { ...guest, email: "outra-" + run + "@example.test" })).data.link || ""));
       changes = {};
@@ -53230,6 +53362,7 @@ async function runContract(app, env2, origin, part) {
       ok2("staff account is not erased", (await admin(M, "close-request", { id: listed.find((x) => x.email === T.email).request_id, action: "complete" })).data.state === "blocked" && (await call(T, "GET", "turmas")).status === 200);
       ok2("erasing removes the account and its work", (await admin(M, "close-request", { id: ticket, action: "complete" })).data.state === "erased" && (await call(guest, "GET", "historico")).status === 401 && (await sql2('SELECT (SELECT count(*) FROM "user" WHERE id=?1)+(SELECT count(*) FROM entregas_turma WHERE aluno_id=?1)+(SELECT count(*) FROM turma_membros WHERE user_id=?1)+(SELECT count(*) FROM privacy_requests WHERE user_id=?1) n', guest.id).first()).n === 0);
       ok2("erasing is audited without naming the person", (r = await sql2("SELECT target_user_id,metadata FROM audit_logs WHERE actor_id=?1 AND action='ACCOUNT_ERASE'", M.id).first()) && r.target_user_id === null && !r.metadata.includes(guest.id));
+      ok2("erasure is confirmed when asked and when done", (await told(guest.email, "erasureAsked")).length === 1 && (await told(guest.email, "erased")).length === 1);
       ok2("closed request cannot run twice", (await admin(M, "close-request", { id: ticket, action: "complete" })).data.state === "unavailable");
       ok2("admin switches class AI off and on", (await admin(M, "class-ai", { id: klass.id, enabled: false })).data.state === "saved" && !await sql2("SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1", klass.id).first() && (await admin(M, "class-ai", { id: klass.id, enabled: true })).data.state === "saved" && (await admin(M, "classes")).data.find((x) => x.id === klass.id).active === true);
       const role = /* @__PURE__ */ __name((p, target, from2, to) => call(p, "POST", "rpc/sprach_change_role", { p_target: target, p_expected: from2, p_new: to }), "role");
@@ -53285,12 +53418,34 @@ async function runContract(app, env2, origin, part) {
       ok2("second factor is asked again after twelve hours", (await call(T, "GET", "turmas")).data.error === "mfa_required" && (await call(T, "GET", "historico")).status === 200);
       await sql2("UPDATE session SET createdAt=?2 WHERE userId=?1", T.id, iso()).run();
       await sql2("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?3,?3)", "velho-" + run, "reset:velho-" + run, iso(Date.now() - 1e3)).run();
+      const guess = [];
+      for (let i = 0; i < 12; i++) guess.push((await call(T, "POST", "auth/totp-verify", { code: "000000" })).status);
+      ok2("guessing the second factor locks and leaves one trace for the owner", guess.at(-1) === 429 && (await sql2("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", T.id).first()).n === 1 && (await warnings(testEnv)).some((w) => /Segundo fator bloqueado/.test(w)), guess);
       let nightly;
       app.scheduled({}, testEnv, { waitUntil: /* @__PURE__ */ __name((p) => {
         nightly = p;
       }, "waitUntil") });
       await nightly;
       ok2("nightly job removes expired links", !await sql2("SELECT 1 x FROM verification WHERE id=?1", "velho-" + run).first());
+      const day2 = iso().slice(0, 10), was = (await sql2("SELECT sent FROM mail_day WHERE day=?1", day2).first()).sent;
+      const accepted = (await told(A.email, "accepted")).length;
+      ok2("class answers are mailed, with no name in them", accepted >= 1 && mails.every((m) => m.html.includes("</html>") && !m.text.includes(A.name + " ") && !/<img|<script/.test(m.html)));
+      await sql2("UPDATE mail_day SET sent=?2 WHERE day=?1", day2, NOTICE_DAY).run();
+      await access(T, klass.id, "open");
+      await kick2(A, klass.id, A.id);
+      await join(A, fresh2);
+      await answer(T, klass, A, true);
+      await call(null, "POST", "auth/forgot", { email: A.email });
+      ok2("class notices stop before accounts run out of mail", (await told(A.email, "accepted")).length === accepted && (await sql2("SELECT sent FROM mail_day WHERE day=?1", day2).first()).sent === NOTICE_DAY + 1);
+      await sql2("UPDATE mail_day SET sent=?2 WHERE day=?1", day2, was).run();
+      let sent;
+      const viaResend = { MAIL_FROM: "aviso@mail.example.test", RESEND_API_KEY: "chave", RESEND_FETCH: /* @__PURE__ */ __name(async (u, o) => {
+        sent = [u, o];
+        return new Response("{}", { status: sent.bad || 200 });
+      }, "RESEND_FETCH") };
+      await mailer(viaResend).send({ id: "um-id", from: viaResend.MAIL_FROM, to: "x@example.test", subject: "s", html: "<p>h</p>", text: "t" });
+      ok2("Resend gets the right request", sent[0] === "https://api.resend.com/emails" && sent[1].headers.Authorization === "Bearer chave" && sent[1].headers["Idempotency-Key"] === "um-id" && JSON.parse(sent[1].body).to[0] === "x@example.test" && JSON.parse(sent[1].body).from === "Sprachio <aviso@mail.example.test>");
+      ok2("a refusal from Resend is an error, and no key means no mail", await mailer({ ...viaResend, RESEND_FETCH: /* @__PURE__ */ __name(async () => new Response("", { status: 429 }), "RESEND_FETCH") }).send({}).then(() => false, (e) => e.message === "mail 429") && mailer({ MAIL_FROM: "a@b.de" }) === null);
       let blocked = 0;
       for (let i = 0; i < 12; i++) if ((await call(null, "POST", "auth/login", { email: "alvo-" + run + "@example.test", password: "errada-123" })).status === 429) blocked++;
       ok2("login attempts are limited per account", blocked === 2, blocked);
