@@ -49,7 +49,10 @@ function headerRules() {
 export function serve(app, env, port = 0) {
   const headersFor = headerRules(), site = {};
   const server = createServer(async (req, res) => {
-    if (site.down === 'stalled') return void setTimeout(() => req.destroy(), 25000); // connected, but nothing arrives
+    if (site.down === 'stalled') { // connected, but nothing arrives; the held connections end when the network is back
+      const since = Date.now(), held = setInterval(() => { if (site.down !== 'stalled' || Date.now() - since > 25000) { clearInterval(held); req.destroy(); } }, 100);
+      return;
+    }
     if (site.down) return req.destroy(); // no connection at all
     const url = new URL(req.url, 'http://localhost:' + server.address().port);
     if (url.pathname.startsWith('/api/')) {

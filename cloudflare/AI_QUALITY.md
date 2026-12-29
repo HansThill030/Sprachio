@@ -136,9 +136,11 @@ Medi com um texto inventado de 40 palavras, sempre o mesmo.
 
 **O que a versão nova faz** (`src/ai.mjs`; testada, ainda não publicada na homologação):
 
-1. Sem resposta em 15 s, ou com erro, faz um segundo pedido. Vale o primeiro que responder.
-2. Em 60 s desiste e diz que demorou demais. O texto fica. A entrega volta para o professor corrigir à mão.
-3. Os dois pedidos contam no limite da pessoa e do dia.
+1. Sem resposta em 15 s nos pedidos curtos, ou 45 s nas correções longas de prática, faz um segundo pedido, e nunca um terceiro. Também quando a Cloudflare responde "ocupado". Outros erros não repetem.
+2. Antes do segundo pedido, reserva a cota da pessoa e do dia. Sem cota, não repete.
+3. Vale a primeira resposta; o outro pedido é cancelado.
+4. 45 s depois do ponto do segundo pedido, desiste e diz que demorou demais. O texto fica. A entrega volta para o professor corrigir à mão.
+5. Cada pessoa tem um só pedido de prática em andamento. Clique duplo não gera outro.
 
 | Contingência | Decisão |
 |---|---|

@@ -124,9 +124,4 @@ Só um lado grava. Até a troca, o Supabase é o único com dados de verdade, e 
 
 ### Ordem do dia
 
-1. Backup do Supabase com restauração testada.
-2. D1 novo na região escolhida (PRIVACY.md, parte 4).
-3. Ensaio com cópia dos dados reais, só com autorização e base legal.
-4. Avisar as pessoas sobre a senha nova.
-5. Janela curta com o Supabase só para leitura: exportar, importar, verificar, trocar o endereço.
-6. Desligar o Supabase só após 30 dias estáveis e ordem escrita do dono.
+Em [MIGRACAO.md](MIGRACAO.md).

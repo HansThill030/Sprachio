@@ -1,4 +1,4 @@
-// Isolated staging only. Never point this file at sprach-staging, a custom domain or production.
+// Without --env: staging only, never sprach-staging or a custom domain. --env producao: the future real site, only on the owner's order.
 // Secrets, set once and never committed (wrangler secret put NAME):
 //   AUTH_SECRET                            required, 32+ random characters
 //   TURNSTILE_SITE_KEY, TURNSTILE_SECRET   human check on sign-up, login and reset
@@ -23,6 +23,16 @@
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprach-staging-storage" }],
   "triggers": { "crons": ["17 3 * * *"] }, // removes expired rows, copies the database to R2, checks for trouble
   "placement": { "region": "aws:us-east-1" }, // next to the database (ENAM); change both together
+  // The real site. Database and copies in the European Union, no public address until the owner says so (MIGRACAO.md).
+  "env": { "producao": {
+    "name": "sprachio-producao", "workers_dev": false, "preview_urls": false,
+    "ai": { "binding": "AI" }, "vars": { "AI_PROVIDER": "workers-ai" },
+    "build": { "command": "SITE=production node build.mjs" },
+    "d1_databases": [{ "binding": "DB", "database_name": "sprachio-producao-db", "database_id": "c10fde01-db52-43e1-8f70-5c3d256738ca", "migrations_dir": "migrations" }],
+    "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprachio-producao-copias", "jurisdiction": "eu" }],
+    "triggers": { "crons": ["47 3 * * *"] },
+    "placement": { "region": "aws:eu-central-1" }
+  } },
   // Invocation logs and traces would store each visitor's IP address, city and browser. The Worker logs path and status itself.
   "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } }
 }

@@ -17,6 +17,8 @@ jobs:
       - working-directory: cloudflare
         run: npm ci
       - run: node cloudflare/build.mjs
+      - name: The real site carries no test notice
+        run: node cloudflare/test/live.mjs
       - name: Shared page tests
         run: for t in tests/*; do node "$t" || exit 1; done
       - name: API contract
@@ -58,6 +60,13 @@ jobs:
           cp -r cloudflare/dist /tmp/pack/assets
           rm -f /tmp/pack/*/README.md /tmp/pack/*/*.map
           node cloudflare/scripts/pack.mjs /tmp/pack "$GITHUB_SHA"
+      - name: Bundle check of the real site, with an invented owner
+        working-directory: cloudflare
+        run: |
+          echo '<p>Escola Inventada</p>' > web/responsavel.html
+          npx wrangler deploy --dry-run --env producao | tee /tmp/live.txt
+          grep -q sprachio-producao-db /tmp/live.txt
+          ! grep -q sprach-staging /tmp/live.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: pack, path: /tmp/pack, retention-days: 7 }
 

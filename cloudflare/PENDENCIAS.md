@@ -21,7 +21,7 @@
 | P1 | Enviar a carta à Cloudflare | D | dados de menores na IA |
 | P2 | Advogado: LGPD, ECA Digital, RGPD, AI Act, papéis entre escola e Sprachio | D | dados reais |
 | P3 | Relatório de impacto e avaliação de risco da IA, por escrito | D com T | dados reais |
-| P4 | Região do banco. Recomendação: Europa. Só dá para escolher na criação | D | criar o banco definitivo |
+| P4 | Região do banco. O banco definitivo está criado na União Europeia, **vazio**, e pode ser refeito em outro lugar até a importação. Confirmar | D | importar |
 | P5 | Quem autoriza alunos menores, e como conferir idade | D | abrir a alunos |
 | P6 | Prazos de guarda; hoje nada é apagado por idade | D, depois T | abrir a alunos |
 | P7 | Texto final da página de privacidade | D, depois T | abrir a alunos |
@@ -49,7 +49,8 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | N2 | Junto com N1, subir os tetos de IA e pôr alerta de gasto | T | N1 |
 | N3 | `main` está atrás da produção; decidir a branch oficial | D | a próxima publicação |
 | N4 | Repositório público e prévia da Vercel a cada envio: manter ou fechar | D | dados reais |
-| N5 | Rodar a ferramenta de migração contra uma cópia do Supabase | D autoriza, T | migração |
+| N5 | Rodar a ferramenta de migração contra o Supabase. Ensaiada no D1 definitivo com dados inventados do mesmo tamanho; contagens reais conferidas, nada fora das regras | D autoriza e tem a senha do banco | migração |
+| N9 | Escrever `web/responsavel.html`, quem responde pelos dados. Sem ele o site definitivo não é gerado, de propósito | D, com P2 | publicar o definitivo |
 | N6 | Medir o tempo de resposta a partir do Brasil | T, com ajuda do dono | escolher a região |
 | N7 | 500 pessoas no mesmo minuto é perto do limite de um banco | T, se crescer | várias escolas |
 | N8 | Auditoria humana externa e leitor de tela com uma pessoa | D | abrir ao público |

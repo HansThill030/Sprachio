@@ -1,5 +1,5 @@
 // Builds the Cloudflare site from the shared pages without editing them, so the Supabase deploy stays as it is.
-// Usage: node cloudflare/build.mjs   ->  cloudflare/dist
+// Usage: node cloudflare/build.mjs   ->  cloudflare/dist   (SITE=production: the real site, without test notices)
 // buildSite() has no Node dependency: the deploy helper runs the same function inside a Worker.
 const PAGES = ['index', 'login', 'auth-callback', 'reset-password', 'admin-access', 'trainer-hub', 'trainer', 'aufgabe-turma', 'freie-korrektur', 'historico', 'minhas-turmas', 'professor', 'vokabeln', 'datenschutz', 'nutzungsbedingungen'];
 const SCRIPTS = ['access-control', 'app', 'aufgabe-turma', 'auth-flow', 'privacy-settings', 'school-review', 'school-rubric', 'teacher-correction', 'teacher-correction-v2', 'theme'];
@@ -15,6 +15,14 @@ const once = (text, from, to, path) => {
   return text.split(from).join(to);
 };
 const PRACTICE_BLOCK = /if\(window\.SCHREIBTRAINER_CONFIG\?\.SPRACH_ACCESS_V2===true\)throw new Error\('IA de prática[^']*'\);/g;
+
+// The real site refuses to build until the owner has written who answers for the data (web/responsavel.html, after legal review).
+const TEST_WORDS = /ambiente de testes|homologação|dados fictícios|deste ambiente/i;
+const LIVE = {
+  'admin-access.html': ['Ambiente de homologação. Confirme', 'Confirme'],
+  'js/privacy-settings.js': ['Ambiente de testes: use apenas dados fictícios. Com', 'Com'],
+  'js/cf-client.js': [' ainda não estão disponíveis neste ambiente de testes.', ' não estão disponíveis agora.']
+};
 
 function transform(path, text) {
   let t = text
@@ -75,7 +83,7 @@ const FACES = `@font-face{font-family:'Inter';src:url(/assets/fonts/inter.woff2)
 @font-face{font-family:'Space Grotesk';src:url(/assets/fonts/space-grotesk.woff2) format('woff2');font-weight:500 700;font-display:swap;}
 `;
 
-export async function buildSite(read) {
+export async function buildSite(read, live = false) {
   const decode = b => new TextDecoder().decode(b), encode = s => new TextEncoder().encode(s);
   const out = new Map(), policies = [];
   const page = async (name, html) => {
@@ -86,29 +94,44 @@ export async function buildSite(read) {
     const bytes = await read(path);
     if (path.endsWith('.png')) { out.set(path, bytes); continue; }
     let text = transform(path, decode(bytes));
+    if (live && LIVE[path]) text = once(text, ...LIVE[path], path);
     if (path === 'datenschutz.html') { // the shared page describes Supabase, Gemini, Vercel and Analytics
       const start = text.indexOf('<div class="legal-disclaimer">'), end = text.indexOf('<div style="margin-top:40px;">');
       if (start < 0 || end < start) throw new Error('Privacy page layout changed');
-      text = once(text.slice(0, start) + decode(await read('cloudflare/web/privacy.html')) + text.slice(end), 'Datenschutzerklärung</h2>', 'Privacidade</h2>', path);
+      let privacy = decode(await read('cloudflare/web/privacy.html'));
+      if (live) {
+        const owner = await read('cloudflare/web/responsavel.html').then(decode, () => { throw new Error('web/responsavel.html is missing: who answers for the data, approved by the legal review'); });
+        privacy = privacy.slice(privacy.indexOf('<div class="legal-content">'));
+        privacy = once(privacy, '<p>O operador do Sprachio. Nome, endereço e contato do responsável ainda serão incluídos na revisão jurídica.</p>', owner, path);
+        privacy = once(privacy, 'O banco deste ambiente fica na América do Norte.', 'O banco e as cópias ficam na União Europeia.', path);
+        privacy = once(privacy, ' nem Gemini neste ambiente.', ' nem Gemini.', path);
+        privacy = once(privacy, ', quando ligada, a verificação', ' a verificação', path);
+        privacy = once(privacy, 'Resend, quando ligado: envia', 'Resend: envia', path);
+      }
+      text = once(text.slice(0, start) + privacy + text.slice(end), 'Datenschutzerklärung</h2>', 'Privacidade</h2>', path);
     }
     if (path.endsWith('.html')) await page(path.slice(0, -5), text);
     else out.set(path, encode(text));
   }
   out.set('js/config.js', encode(CONFIG));
-  out.set('js/cf-client.js', await read('cloudflare/web/cf-client.js'));
+  const client = decode(await read('cloudflare/web/cf-client.js'));
+  out.set('js/cf-client.js', encode(live ? once(client, ...LIVE['js/cf-client.js'], 'js/cf-client.js') : client));
   for (const f of FONTS) out.set('assets/fonts/' + f, await read('cloudflare/web/fonts/' + f));
   out.set('js/class-tools.js', await read('cloudflare/web/class-tools.js'));
   out.set('js/admin-tools.js', await read('cloudflare/web/admin-tools.js'));
   const factor = decode(await read('cloudflare/web/second-factor.html'));
   await page('email-verification', factor); // auth-flow.js sends staff here after login
   await page('mfa', factor);
-  out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
+  if (live) for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt', 'google82dfd5ccac07f907.html']) out.set(f, await read(f));
+  else out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
   for (const [path, bytes] of out) {
     if (/\.(png|woff2|txt)$/.test(path)) continue;
     const hit = decode(bytes).match(FORBIDDEN);
     if (hit) throw new Error('Old backend reference in ' + path + ': ' + hit[0]);
+    const test = live && decode(bytes).match(TEST_WORDS);
+    if (test) throw new Error('Test notice on the real site in ' + path + ': ' + test[0]);
   }
-  const headers = '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: same-origin\n  Permissions-Policy: geolocation=(), microphone=(), camera=(self)\n  Strict-Transport-Security: max-age=31536000\n  X-Robots-Tag: noindex, nofollow\n' + policies.join('\n') + '\n';
+  const headers = '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: same-origin\n  Permissions-Policy: geolocation=(), microphone=(), camera=(self)\n  Strict-Transport-Security: max-age=31536000\n' + (live ? '' : '  X-Robots-Tag: noindex, nofollow\n') + policies.join('\n') + '\n';
   for (const line of headers.split('\n')) if (line.length > 2000) throw new Error('_headers line over 2000 characters');
   return { files: out, headers };
 }
@@ -117,7 +140,7 @@ if (globalThis.process?.argv?.[1]?.endsWith('cloudflare/build.mjs')) {
   const { readFile, writeFile, mkdir, rm } = await import('node:fs/promises');
   const { dirname, join, resolve } = await import('node:path');
   const root = resolve(dirname(process.argv[1]), '..'), dist = join(root, 'cloudflare/dist');
-  const { files, headers } = await buildSite(p => readFile(join(root, p)));
+  const { files, headers } = await buildSite(p => readFile(join(root, p)), process.env.SITE === 'production');
   await rm(dist, { recursive: true, force: true });
   files.set('_headers', headers);
   for (const [path, bytes] of files) {
