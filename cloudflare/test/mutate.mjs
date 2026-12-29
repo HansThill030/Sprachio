@@ -42,6 +42,7 @@ const MUTANTS = [
   ['school.mjs', "if (!d || !await allows(d.aluno_id, 'school_enabled')) return 'denied';", "if (!d) return 'denied';", 'student consent for school AI'],
   ['ai.mjs', ' AND neurons+?2<=?3', ' AND ?3=?3', 'free budget ceiling'],
   ['ai.mjs', "choice?.finish_reason !== 'stop' || ", '', 'cut-off answers'],
+  ['ai.mjs', 'second = setTimeout(start, slow);', '', 'second request when the first is stuck'],
   ['ai.mjs', "{ role: 'system', content: RULES }, ", '', 'system rules'],
   ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],

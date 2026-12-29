@@ -18,7 +18,7 @@ console.log = () => {};
 if (!process.env.STAGING) setTimeout(() => { write('FAIL stuck\n'); process.exit(1); }, 9 * 60e3).unref();
 let dropped = null, forged = null; // a lost connection and a hostile model answer, made by the server because service workers bypass page routes in WebKit
 const staging = process.env.STAGING, DB = localD1(), mails = [];
-const site = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } }), { origin, close } = site;
+const site = staging ? { origin: staging, close() {} } : await serve({ fetch: (request, ...rest) => { const path = new URL(request.url).pathname; if (dropped && request.method === 'POST' && path.endsWith(dropped)) throw new Error('dropped'); if (forged && path.endsWith('/practice')) return Response.json({ text: forged }); if (process.env.LATE && /* LATE=4000 repeats the race that once failed on slow machines */ request.method === 'GET' && path.endsWith('/turma_membros')) return new Promise(r => setTimeout(r, +process.env.LATE)).then(() => app.fetch(request, ...rest)); return app.fetch(request, ...rest); } }, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } } }), { origin, close } = site;
 const link = async to => { for (let i = 0; i < 50; i++) { const m = mails.filter(x => x.to === to).pop(); if (m) return m.text.match(/http\S+/)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail to ' + to); };
 const confirm = async (page, url, email) => { await page.goto(url); await page.waitForFunction(() => /Falta um passo/.test(document.querySelector('#authSub').textContent)); await page.fill('#inputEmail', email); await page.fill('#inputPassword', PASS); await page.click('#btnSubmit'); await page.waitForURL('**/trainer-hub'); };
 const PASS = staging ? 'T-' + crypto.randomUUID() : 'Teste-local-123', WAIT = staging ? 180000 : 30000, problems = [], results = [], calls = [], answers = [];
@@ -130,7 +130,7 @@ async function accessible(page, path) {
 }
 try {
   const S = await device(phone), T = await device();
-  await S.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
+  await S.addInitScript(() => location.protocol === 'about:' || localStorage.setItem('sprachio_onboarding_visto', '1'));
   await T.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   // The seed is inserted while this waits: a staff login works once it is there.
   for (let i = 0; staging && i < 60; i++) {
@@ -352,14 +352,15 @@ try {
   if (await S.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration()))) {
     leaving = true;
     if (staging) await S.context().setOffline(true); else site.down = true;
-    const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForFunction(() => /conex|internet|sess/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {})).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
+    const shell = await S.goto(origin + '/trainer-hub').then(() => S.waitForFunction(() => /conex|internet|sess/i.test(document.body.innerText), null, { timeout: 25000 }).catch(() => {})).then(() => S.evaluate(() => document.body.innerText.trim())).catch(e => 'no page: ' + e.message.split('\n')[0]);
     check('offline shows a readable page: ' + JSON.stringify(shell.slice(0, 90)), /conex|internet|sess/i.test(shell) && !/^no page/.test(shell));
     if (!staging) {
       site.down = 'stalled';
       const text = await S.goto(origin + '/trainer-hub', { waitUntil: 'commit' }).then(() => S.waitForFunction(() => /SPRACHIO/.test(document.body?.innerText || ''), null, { timeout: 12000 })).then(() => 'open', e => e.message.split('\n')[0]);
       check('stalled connection opens the stored page: ' + text, text === 'open');
-      await S.waitForTimeout(26000); // the hanging requests end
+      check('stalled connection ends in a message', await S.waitForFunction(() => /verificar sua sess/.test(document.body.innerText), null, { timeout: 25000 }).then(() => true, () => false));
     }
+    await S.goto('about:blank'); // leaving ends every hanging request; waiting a fixed time did not always
     if (staging) await S.context().setOffline(false); else site.down = false;
     leaving = false;
     await S.goto(origin + '/historico'); await S.waitForSelector('.hist-card');
@@ -368,7 +369,7 @@ try {
 
   const second = await S.context().newPage();
   await second.goto(origin + '/historico'); await second.waitForSelector('.hist-card');
-  await S.goto(origin + '/trainer-hub'); leaving = true; await S.click('#btnSair');
+  await S.goto(origin + '/trainer-hub'); await S.waitForLoadState('networkidle'); leaving = true; await S.click('#btnSair'); // the hub must finish loading, or its late answers look like errors
   await second.waitForURL('**/login**'); await S.waitForTimeout(1500); leaving = false; // answers of the closed session still arrive
   check('signing out in one tab closes the other', true);
   await S.goto(origin + '/historico'); await S.waitForURL('**/login?next=%2Fhistorico');
