@@ -176,10 +176,31 @@ Em aberto: regra para menores; código no e-mail antes do primeiro autenticador,
 ## 10. Ordem e paradas
 
 1. Dono aprova as seções 3 a 5. Feito em 27/12.
-2. Lotes 1 a 3 no Penpot, em cinza, clicáveis. **Dono avalia: estamos aqui.**
+2. Lotes 1 a 3 no Penpot, em cinza, clicáveis. Feito.
 3. Validar o arquivo no Penpot real.
 4. Pesquisa com pessoas, com os lotes na mão. Ajustes.
 5. Sistema visual Verde Europeu. Dono aprova.
-6. Código, tela por tela, só na homologação, com ordem do dono.
+6. Código, tela por tela, só na homologação. Ordem do dono em 29/12; ver seção 11.
 
 Os testes de navegador usam textos e identificadores das telas atuais: mudam junto com cada tela, sem perder o que verificam.
+
+## 11. Implementação, 29/12/2026
+
+Direção: **Estufa com a margem de correção do Caderno**. O que se escreve é igual aos wireframes; o que se vê é igual às 14 telas de alta fidelidade do Penpot. As outras telas usam os mesmos componentes.
+
+**Comparação com o Penpot.** Medida sobre as 14 telas claras: para cada texto que existe nos dois lados, tamanho, peso, letra, cor, entrelinha e posição. Cores: 97 de 97 iguais, no claro e no escuro. A primeira medida achou diferenças que a vista não pegou, e foram corrigidas: letra e altura dos botões, altura do cabeçalho, tela de entrada, fundo do enunciado, números da margem, cartão de estudo, conta em duas colunas.
+
+**Diferenças que ficaram, de propósito:**
+
+| Onde | Penpot | Site | Porquê |
+|---|---|---|---|
+| Título da página | 16 px para dentro da borda | alinhado com o conteúdo | alinhamento |
+| Conta no computador | sem menu ao lado | com menu | não perder a navegação |
+| Turma no computador | pedidos, alunos e erros juntos | atividades primeiro; alunos e erros a um toque | os wireframes são posteriores e mais completos |
+| Rever cartão | dois botões | três | wireframes |
+| Administração em tela pequena | só um aviso | aviso e "Continuar nesta tela" | quem amplia a página a 400% cairia no aviso (WCAG 1.4.10) |
+| Nomes | professora, aluna | professor, aluno, ou frase sem gênero | não sabemos o gênero de ninguém |
+
+**O que não foi feito:** pedido de correção de nome (M20): a pessoa muda o próprio nome na hora.
+
+**Precisa de gente:** professor de alemão rever os 30 enunciados, os 6 simulados e as listas de conferência; o dono olhar o ícone novo.

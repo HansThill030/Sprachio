@@ -56,6 +56,8 @@ const menuDe = c => (MENU[eu.papel] || []).map(m => m[0]).filter(r => r !== '/' 
 const inicio = () => botao('Ir para o Início', eu.id ? '#/' : '/', { cheio: true });
 export const naoExiste = () => ({ titulo: 'Não achamos esta página', corpo: [paragrafo('O endereço pode ter mudado. Seus textos não foram afetados.'), acoes(inicio())] });
 export function problema(e, caminho = aqui()) {
+  const parte = e instanceof TypeError && /module/i.test(e.message); // a piece of the page did not arrive; only a reload asks for it again
+  if (parte) e = new Falha(0, 'sem_rede');
   if (e instanceof Falha) {
     if (e.status === 401) { location.replace('/login#/sessao'); return null; }
     if (e.codigo === 'mfa_required') { location.replace('/login#/segundo-passo'); return null; }
@@ -63,7 +65,7 @@ export function problema(e, caminho = aqui()) {
     if (e.status === 404) return naoExiste();
   }
   const [t, x] = explica(e), guardados = local.chaves().filter(k => k.startsWith('texto:'));
-  return { titulo: e.rede ? 'Sem internet' : 'Algo deu errado', corpo: [aviso('erro', t, x, { i: e.rede ? 'offline' : undefined }), acoes(botao('Tentar de novo', () => abre(caminho), { cheio: true })),
+  return { titulo: e.rede ? 'Sem internet' : 'Algo deu errado', corpo: [aviso('erro', t, x, { i: e.rede ? 'offline' : undefined }), acoes(botao('Tentar de novo', () => parte ? location.reload() : abre(caminho), { cheio: true })),
     guardados.length ? pilha(h('h2', { class: 've-secao' }, 'Enquanto isso'), h('ul', { class: 've-lista' }, guardados.map(k => { const r = local.ler(k), c = k.slice(6); return h('li', null, h('a', { class: 've-cartao', href: '#/escrever/' + encodeURIComponent(c) }, h('span', { class: 've-corpo' }, h('b', { lang: 'de', class: 've-nome' }, r?.titulo || 'Texto'), h('span', { class: 've-apoio' }, 'Guardado neste aparelho')), icone('abrir'))); }))) : null] };
 }
 // Leaves nothing readable behind on a school computer, but never drops a text that has not reached the server.

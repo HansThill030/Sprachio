@@ -25,11 +25,24 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST rpc/sprach_class_requests` | dono da turma, segundo fator | RPC |
 | `POST rpc/sprach_answer_request` | dono da turma, segundo fator; aceita ou recusa | RPC |
 | `POST rpc/sprach_remove_member` (2F) | dono, ou o próprio aluno | RPC |
-| `POST rpc/sprach_change_role` (2F) | admin, só aluno e professor | RPC |
 | `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |
-| `POST practice` | com consentimento, texto ou foto | `gemini-proxy` |
+| `POST practice` | com consentimento. `{nivel, enunciado, texto}` ou `{images}`; as instruções para o modelo ficam no servidor, e um `prompt` é recusado | `gemini-proxy` |
 | `GET export` | o próprio | pedido manual |
-| `POST admin/{users,invite,requests,close-request,classes,class-ai,report}` (2F) | admin | SQL manual |
+| `POST admin/*` (2F) | admin | SQL manual |
+
+## Telas novas: `POST app/<nome>`
+
+| Quem | Nomes |
+|---|---|
+| todos com sessão | `avisos`, `avisos-vistos`, `conta`, `perfil-guardar`, `ia-guardar`, `exclusao-pedir`, `exclusao-cancelar` |
+| aluno | `painel`, `tarefa`, `entregar`, `pedir-retorno`, `escrito`, `escrito-guardar`, `escrito-apagar`, `pratica-guardar`, `pratica-avaliar`, `progresso`, `texto`, `cartoes`, `cartao-*`, `turma-pedir`, `turma-cancelar`, `turma-sair` |
+| professor (2F), só as próprias turmas | `painel`, `entrega`, `correcao-guardar`, `publicar`, `devolver`, `turma-criar`, `turma`, `turma-codigo`, `responder`, `desfazer`, `aluno`, `aluno-tirar`, `aluno-senha`, `atividade-*`, `analise` |
+
+`entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo.
+
+**Entrada:** `auth/invite-check`, `invite-accept`, `password-change`, `sessions-close`, `email-change`, `email-confirm`, `totp-change`. Cadastro aberto e entrada nova pelo Google ficam fechados, a não ser com `OPEN_SIGNUP=yes`.
+
+**Administração:** `users`, `user`, `invite`, `invites`, `invite-resend`, `invite-cancel`, `invite-guardian`, `link`, `suspend`, `factor-reset`, `role`, `email`, `close-account`, `teachers`, `classes`, `class`, `class-ai`, `class-archive`, `class-reopen`, `class-transfer`, `log`, `requests`, `close-request`, `report`. Ação sem volta pede de novo o código de 6 números.
 
 `GET /api/health` responde `{"ok":true}` e nada mais.
 

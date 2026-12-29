@@ -15,11 +15,13 @@ O GitHub Actions roda tudo a cada push, em Chromium, Firefox, WebKit, Safari de 
 
 `contract/remote.js` do pacote roda o contrato dentro do Worker, no D1 real, em `/<TEST_KEY>/1` e `/<TEST_KEY>/2`. Publicar de novo entre as duas metades: a primeira gasta a folga de CPU do plano grátis. Depois, publicar o aplicativo.
 
-### Jornadas no site publicado
+### Jornadas
 
-Com o Turnstile desligado, fazer um commit com `[journey]` na mensagem. O GitHub inventa contas e mostra só os hashes, como status do commit (`journey/password`, `journey/links`). O operador insere em `user`, `account`, `perfis` e `verification`: professor `prof@example.test`, admin `admin-jornada@example.test`, link de cadastro de `aluna@example.test` (primeiros 64 caracteres) e, depois que ela entrar, o link `reset:<id>` (últimos 64). Apagar as contas no fim.
+`test/e2e.mjs` faz tudo que uma pessoa faz, em navegador de verdade, com o servidor local. No site publicado não dá: o Turnstile fica ligado e recusa robôs.
 
 ### Carga
+
+Só num site separado, sem Turnstile. Não desligar o da homologação.
 
 Commit com `[load]` (30, 100, 300 e 500) ou `500 pupils [load]`. O operador insere `carga1@` a `carga500@example.test` com o hash mostrado. Gasta perto de 30 mil linhas escritas do limite diário. Apagar no fim.
 

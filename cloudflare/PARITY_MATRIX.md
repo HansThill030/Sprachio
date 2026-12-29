@@ -1,5 +1,7 @@
 # Paridade com a versão Supabase
 
+**29/12/2026:** as telas mudaram. Os geradores de tarefa e simulado por IA saíram: entrou um acervo de 30 enunciados e 6 simulados próprios, que funciona sem IA. A correção de 5 a 8 critérios virou quatro pontos de estudo, de 0 a 4. A tabela abaixo é da versão anterior, que segue disponível para voltar.
+
 Atualizado em 27/12/2026. "No ar" = jornada automática no site publicado, com IA real.
 
 | Função | No ar | Observação |

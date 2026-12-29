@@ -224,11 +224,12 @@ await steps('accessibility', async () => {
         if (!process.env.DEVICE && !adminPage) await page.setViewportSize({ width: 320, height: 640 }); // 1280 px at 400 %
         await page.goto('about:blank'); await page.at(path); await settle(page); await page.waitForTimeout(150);
         if (!adminPage && await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(path);
-        if (was && !process.env.DEVICE) await page.setViewportSize(was);
+        if (was) await page.setViewportSize({ width: was.width, height: 3000 }); // all of the page at once: what lies under the bottom menu only waits to be scrolled
         if (axe) { await page.evaluate(axe + ';0'); const r = await page.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })); for (const v of r.violations) bad.push(scheme + ' ' + path + ' ' + v.id + ' ' + v.nodes[0].html.slice(0, 120)); }
       }
     }
   }
+  for (const p of [L, T, A]) await p.setViewportSize(p === L ? phone.viewport : desk.viewport);
   check('no sideways scrolling at 320 px', !wide.length, wide);
   if (axe) check('axe finds nothing on ' + PAGES.reduce((n, p) => n + p[1].length, 0) + ' pages in both themes', !bad.length, bad.slice(0, 12)); else write('SKIP axe-core is not installed\n');
   if (engine === 'chromium' && !process.env.DEVICE) {

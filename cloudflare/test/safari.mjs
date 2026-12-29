@@ -61,7 +61,9 @@ try {
   await go('/#/conta/privacidade'); await title('Privacidade e IA');
   await js('[...document.querySelectorAll("[role=switch]")].find(e => /Na minha prática/.test(e.closest("label").textContent)).click()');
   await until('return [...document.querySelectorAll("label")].some(l => /Na minha prática/.test(l.textContent) && /Ligado/.test(l.textContent))');
-  check('a switch is saved', (await DB.prepare("SELECT practice_enabled FROM privacy_preferences WHERE user_id=?1").bind(ID).first())?.practice_enabled === 1);
+  const kept = async () => (await DB.prepare('SELECT practice_enabled FROM privacy_preferences WHERE user_id=?1').bind(ID).first())?.practice_enabled === 1;
+  for (let i = 0; i < 20 && !await kept(); i++) await pause(250);
+  check('a switch is saved', await kept());
   await go('/#/escrever/livre'); await title('Escrever livre');
   await type('textarea', 'Mein Hund ist lieb. Er spielt gern im Park.');
   check('writing does not zoom the page', Math.abs(await zoom() - 1) < 0.02);

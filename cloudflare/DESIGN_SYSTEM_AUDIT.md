@@ -1,5 +1,7 @@
 # Auditoria do design system
 
+**Vale para as páginas antigas, que seguem na produção.** As telas novas da homologação não usam `css/styles.css`; ver ETAPA_3_REDESIGN.md, seção 11.
+
 Medida sobre `css/styles.css`, as páginas HTML e `js/`. Nada foi redesenhado: a migração não mistura mudança visual.
 
 ## Resumo
