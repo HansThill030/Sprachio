@@ -434,9 +434,8 @@ export async function runContract(app, env, origin, part) {
     ok('second factor is asked again after twelve hours', (await call(T, 'GET', 'turmas')).data.error === 'mfa_required' && (await call(T, 'GET', 'historico')).status === 200);
     await sql('UPDATE session SET createdAt=?2 WHERE userId=?1', T.id, iso()).run();
     await sql("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?3,?3)", 'velho-' + run, 'reset:velho-' + run, iso(Date.now() - 1000)).run();
-    const guess = [], guesser = {}; await call(guesser, 'POST', 'auth/login', { email: B.email, password: PASS }, { 'cf-connecting-ip': '198.51.100.7' });
-    for (let i = 0; i < 12; i++) guess.push((await call(guesser, 'POST', 'auth/totp-verify', { code: '000000' })).status);
-    ok('guessing the second factor locks and leaves one trace for the owner', guess.at(-1) === 429 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", (await sql('SELECT id FROM "user" WHERE email=?1', B.email).first()).id).first()).n === 1 && (await warnings(testEnv)).some(w => /Segundo fator bloqueado/.test(w)), guess);
+    const guess = []; for (let i = 0; i < 12; i++) guess.push((await call(T, 'POST', 'auth/totp-verify', { code: '000000' })).status);
+    ok('guessing the second factor locks and leaves one trace for the owner', guess.at(-1) === 429 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", T.id).first()).n === 1 && (await warnings(testEnv)).some(w => /Segundo fator bloqueado/.test(w)), guess);
     let nightly; app.scheduled({}, testEnv, { waitUntil: p => { nightly = p; } }); await nightly;
     ok('nightly job removes expired links', !await sql('SELECT 1 x FROM verification WHERE id=?1', 'velho-' + run).first());
 
