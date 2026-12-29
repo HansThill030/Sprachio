@@ -1,0 +1,47 @@
+# Publishes a commit whose tests are green. Started only by a tag: homologacao-N or producao-N.
+#   git tag homologacao-38 <commit> && git push origin homologacao-38
+# Needs CLOUDFLARE_API_TOKEN (Workers Scripts, D1, R2: edit; this account only) as a secret of the GitHub environment with the same
+# name. Give `producao` a required reviewer. Without the secret nothing is published. See cloudflare/DEPLOYMENT.md.
+name: publicar
+on:
+  push:
+    tags: ['homologacao-*', 'producao-*']
+permissions: { contents: read, actions: read }
+concurrency: { group: 'publicar-${{ startsWith(github.ref_name, ''producao-'') }}', cancel-in-progress: false }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ startsWith(github.ref_name, 'producao-') && 'producao' || 'homologacao' }}
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 29452a9d0f5724d2f2419a93c584b01f
+      TARGET: ${{ startsWith(github.ref_name, 'producao-') && '--env producao' || '' }}
+      DB: ${{ startsWith(github.ref_name, 'producao-') && 'sprachio-producao-db' || 'sprach-staging-db' }}
+    defaults: { run: { working-directory: cloudflare } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Tests of this commit are green
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloudflare.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')
+          echo "tests: ${state:-none}"; [ "$state" = success ]
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - name: Publish
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo '::error::No CLOUDFLARE_API_TOKEN in this environment. Nothing was published.'; exit 1; }
+          npx wrangler deploy $TARGET --dry-run
+          echo 'Before this publication (to go back, see ROLLBACK.md):'
+          npx wrangler deployments status $TARGET || true
+          npx wrangler d1 time-travel info "$DB" $TARGET
+          npx wrangler d1 migrations apply "$DB" $TARGET --remote
+          npx wrangler deploy $TARGET --keep-vars --message "$GITHUB_REF_NAME $GITHUB_SHA"
+      - name: The published site answers and keeps its human check
+        if: ${{ startsWith(github.ref_name, 'homologacao-') }}
+        run: |
+          site=https://sprach-cloudflare-staging.hanspro-030.workers.dev
+          curl -fsS --retry 5 "$site/api/health" | grep -q '"ok":true'
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$site/api/v1/auth/login" -H "Origin: $site" -H 'Content-Type: application/json' -d '{"email":"ninguem@example.test","password":"x"}')" = 403 ]
