@@ -69,3 +69,20 @@ Login de uma pessoa com Turnstile ligado, Google e e-mail reais, leitor de tela,
 Revisão independente do código novo: 13 falhas achadas e corrigidas antes de publicar. As principais: cópia antiga trazia de volta conta excluída; retenção de 31 dias em vez de 30; cadastro falso podia gastar a cota de senhas; convite dizia "enviado" sem ter saído.
 
 **Falta:** Resend de verdade, em Gmail e Outlook.
+
+## Ensaio de cópia, exclusão e volta no ambiente real, 29/12/2026
+
+Homologação, com duas pessoas inventadas. O agendador da Cloudflare fez a rotina sozinho às 12:18 UTC.
+
+| Pergunta | Resultado |
+|---|---|
+| A cópia sai? | sim, 23 linhas, 30 tabelas |
+| Guarda 30 dias? | cópias de mentira com 31 e 30 dias sumiram; a de 29 ficou |
+| O aviso sai quando falta cópia? | sim: "Falta a cópia de segurança de ontem", no registro da Cloudflare |
+| Dá para voltar? | sim, num D1 novo: 30 tabelas, contagens e linhas iguais, 0 ligação quebrada. O programa `restore.mjs` leu o mesmo arquivo e aprovou |
+| Quem foi apagado volta? | **não.** A cópia tinha 5 linhas da pessoa; depois da volta, 0. A outra pessoa ficou inteira, com acentos |
+| O banco restaurado bate com o vivo? | sim, tabela por tabela |
+
+A exclusão foi feita com os mesmos comandos do programa, não pela tela do administrador. A tela é coberta pelo teste de contrato. O banco temporário, as pessoas e as cópias de mentira foram removidos.
+
+**Limite:** o aviso só chega por e-mail quando o Resend e `ALERT_EMAIL` existirem. Até lá, fica no registro da Cloudflare, por poucos dias.

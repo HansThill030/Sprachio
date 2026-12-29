@@ -14,7 +14,8 @@ export async function bench({ ask, texts, pages, models, rounds = 2, parallel = 
     const user = t ? 'Korrigiere höchstens sechs echte Fehler und schätze das Niveau. Daten: ' + JSON.stringify({ zielniveau: t.level, schuelertext: t.text })
       : [{ type: 'text', text: 'Schreibe den deutschen Text auf diesem Blatt genau ab, mit allen Fehlern.' }, { type: 'image_url', image_url: { url: p.url } }];
     try {
-      const a = await ask(m, body(user, t ? GRAMMAR : READ)); R.ms.push(now() - at); R.neurons += a.neurons || 0; R.tokens += a.tokens || 0;
+      const a = await ask(m, { ...body(user, t ? GRAMMAR : READ), ...(/^@cf.*(gemma-4|qwen3)/.test(m) && { chat_template_kwargs: { enable_thinking: false } }) }); // as the product calls it; thinking costs five times more
+      R.ms.push(now() - at); R.neurons += a.neurons || 0; R.tokens += a.tokens || 0;
       const j = JSON.parse(a.text.replace(/^```(json)?|```$/g, '')); let mark;
       if (p) { const w = words(p.text), d = distance(w, words(j.text)); R.read += w.length; R.misread += d; mark = d; }
       else {
