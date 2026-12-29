@@ -13,14 +13,14 @@ export const sino = { n: 0 };
 export function novidades(n) { sino.n = n; const s = document.querySelector('.ve-sino'); if (s) { s.classList.toggle('tem', n > 0); s.setAttribute('aria-label', n ? 'Notificações, ' + n + ' novas' : 'Notificações'); } }
 
 function moldura(p, menuDe) {
-  const itens = MENU[eu.papel] || [];
+  const itens = MENU[eu.papel] || [], grande = !eu.id && p.titulo !== 'Sprachio'; // at the door the name of the site stands above
   const topo = h('header', { class: 've-cabecalho' },
     p.voltar ? h('a', { class: 've-so-icone', href: p.voltar.startsWith('/') ? p.voltar : '#' + p.voltar, 'aria-label': 'Voltar' }, icone('voltar')) : null,
-    h('h1', { class: 've-secao', tabindex: '-1', id: 'titulo' }, p.titulo),
+    grande ? h('p', { class: 've-secao' }, 'Sprachio') : h('h1', { class: 've-secao', tabindex: '-1', id: 'titulo' }, p.titulo),
     eu.id && !p.prova ? [
       eu.papel === 'admin' ? null : h('a', { class: 've-so-icone ve-sino' + (sino.n ? ' tem' : ''), href: '#/avisos', 'aria-label': sino.n ? 'Notificações, ' + sino.n + ' novas' : 'Notificações' }, icone('sino')),
       h('a', { class: 've-so-icone', href: '#/conta', 'aria-label': 'Conta' }, icone('conta'))] : null);
-  const corpo = h('main', { class: 've-pagina', id: 'conteudo' }, p.corpo);
+  const corpo = h('main', { class: 've-pagina', id: 'conteudo' }, grande ? h('h1', { class: 've-titulo' + (p.corpo?.classList?.contains('ve-estreito') ? ' ve-estreito' : ''), tabindex: '-1', id: 'titulo' }, p.titulo) : null, p.corpo);
   const semMenu = !eu.id || p.prova || p.semMenu;
   return h('div', { class: semMenu ? 've-sem-menu' : 've-com-menu' }, h('div', { class: 've-tela' }, topo, corpo),
     semMenu ? null : h('nav', { class: 've-menu', 'aria-label': 'Principal' }, itens.map(([r, i, t]) => h('a', { href: '#' + r, 'aria-current': menuDe === r ? 'page' : undefined }, icone(i), h('span', null, t)))));

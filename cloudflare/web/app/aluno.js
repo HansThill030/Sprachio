@@ -46,8 +46,8 @@ rota('/', async () => {
   const rasc = p.escritos.filter(r => r.palavras && r.chave !== 'tarefa:' + primeira?.id);
   if (rasc.length) corpo.push(bloco('Continuar de onde parou', lista(rasc.slice(0, 2).map(cartaoRascunho))));
   lado.push(bloco('Praticar', lista([
-    cartao({ href: '#/vocabulario', titulo: 'Vocabulário', detalhe: p.cartoes.hoje ? plural(p.cartoes.hoje, 'palavra', 'palavras') + ' para hoje, uns ' + Math.max(1, Math.ceil(p.cartoes.hoje * 0.6)) + ' minutos' : p.cartoes.total ? 'Nada para rever hoje' : 'Crie seu primeiro cartão', i: 'cartoes' }),
-    p.turmas.length ? cartao({ href: '#/acervo', titulo: 'Um enunciado do acervo', detalhe: 'Sem prazo', i: 'texto' }) : null].filter(Boolean))));
+    cartao({ href: '#/vocabulario', titulo: 'Vocabulário', detalhe: p.cartoes.hoje ? plural(p.cartoes.hoje, 'palavra', 'palavras') + ' para hoje, uns ' + Math.max(1, Math.ceil(p.cartoes.hoje * 0.6)) + ' minutos' : p.cartoes.total ? 'Nada para rever hoje' : 'Crie seu primeiro cartão' }),
+    p.turmas.length ? cartao({ href: '#/acervo', titulo: 'Um enunciado do acervo', detalhe: 'Sem prazo' }) : null].filter(Boolean))));
   return { titulo: 'Olá, ' + eu.nome.split(' ')[0], corpo: colunas(corpo, lado) };
 });
 
@@ -90,7 +90,7 @@ rota('/escrever/:chave', async ({ chave }) => {
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: t.titulo, texto: r?.texto ?? t.texto ?? '', min: t.min_palavras || 0 });
   const segue = botao('Conferir e entregar', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/entregar/' + id); }, { cheio: true });
   return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
-    h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); })))) };
+    h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })))) };
 });
 rota('/entregar/:id', async ({ id }) => {
   const chave = 'tarefa:' + id, r = await busca(chave), t = await app('tarefa', { id }).catch(e => { if (e.rede) return local.ler('tarefa:' + id); throw e; });

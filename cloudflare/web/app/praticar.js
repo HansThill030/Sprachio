@@ -56,7 +56,7 @@ async function escreverPratica(chave) {
   if (!x) throw new Falha(404, 'not_found');
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto || '', min: x.min });
   return { titulo: x.livre ? 'Escrever livre' : 'Escrever', voltar: x.livre ? '/praticar' : '/enunciado/' + x.id, menu: '/praticar', corpo: h('div', { class: x.livre ? 've-texto ve-pilha' : 've-escrever' }, x.livre ? null : h('div', { class: 've-pilha' }, h('h2', { class: 've-secao' }, nome(x.titulo)), caixaEnunciado(x.texto)),
-    h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); })))) };
+    h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); }, { texto: true })))) };
 }
 const abreEditor = chave => chave.startsWith('prova') ? fazProva(chave) : escreverPratica(chave);
 export { abreEditor as escrever };

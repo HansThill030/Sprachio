@@ -1,6 +1,6 @@
 // Notices and account, for pupils and staff.
 import { h, eu, app, api, rota, vai, quando, dia, prazo, plural, NIVEL, troca, Falha } from './nucleo.js';
-import { aviso, botao, acoes, bloco, cartao, etiqueta, vazio, paragrafo, apoio, lista, campo, codigo6, chave, formulario, reclama, escolha, confirma, diz, titulo, alemao } from './pecas.js';
+import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, lista, campo, codigo6, chave, formulario, reclama, escolha, confirma, diz, titulo, alemao } from './pecas.js';
 import { mostra, novidades, sair } from './main.js';
 import { chavesIA, chaveQR, pedeTurma } from './entrada.js';
 
@@ -23,12 +23,12 @@ rota('/avisos', async () => {
 rota('/conta', async () => {
   const c = await app('conta'), ligadas = Object.values(c.ia).filter(Boolean).length;
   const item = (rotaDe, i, t, d) => cartao({ href: '#/conta/' + rotaDe, i, titulo: t, detalhe: d });
-  return { titulo: 'Conta', voltar: '/', menu: '', corpo: texto(h('p', null, h('b', null, c.nome), ' · ' + { student: 'conta de aluno', teacher: 'conta de professor', admin: 'administração' }[c.papel]), lista([
+  return { titulo: 'Conta', voltar: '/', menu: '', corpo: [h('div', null, h('h2', { class: 've-titulo' }, c.nome), apoio({ student: 'Conta de aluno', teacher: 'Conta de professor', admin: 'Administração' }[c.papel])), colunas(lista([
     item('perfil', 'perfil', 'Perfil', aluno() ? 'Nome, e-mail, nível' : 'Nome, e-mail'),
     aluno() ? item('turmas', 'turma', 'Turmas', [c.turmas.map(t => t.nome).join(', ') || 'Nenhuma turma', c.pedidos.length ? plural(c.pedidos.length, 'pedido', 'pedidos') : null].filter(Boolean).join(' · ')) : null,
-    eu.papel === 'admin' ? null : item('privacidade', 'privado', 'Privacidade e IA', aluno() ? 'Correção automática ' + (ligadas ? 'ligada em ' + ligadas + ' de 3' : 'desligada') : 'Rascunho automático ' + (c.ia.escola ? 'ligado' : 'desligado')),
+    eu.papel === 'admin' ? null : item('privacidade', 'esconder', 'Privacidade e IA', aluno() ? 'Correção automática ' + (ligadas ? 'ligada em ' + ligadas + ' de 3' : 'desligada') : 'Rascunho automático ' + (c.ia.escola ? 'ligado' : 'desligado'))].filter(Boolean)), lista([
     item('seguranca', 'seguro', 'Segurança', aluno() ? 'Senha e onde está aberta' : 'Autenticador ligado, senha'), item('aparencia', 'tema', 'Aparência e leitura', 'Tema, letra, movimento'),
-    item('dados', 'baixar', 'Meus dados', c.exclusao ? 'Exclusão pedida em ' + dia(c.exclusao) : aluno() ? 'Baixar ou excluir' : 'Baixar uma cópia')].filter(Boolean)), acoes(botao('Sair da conta', sair, { icone: 'sair' }))) };
+    item('dados', 'baixar', 'Meus dados', c.exclusao ? 'Exclusão pedida em ' + dia(c.exclusao) : aluno() ? 'Baixar ou excluir' : 'Baixar uma cópia')])), acoes(botao('Sair da conta', sair, { icone: 'sair' }))] };
 });
 rota('/conta/perfil', async () => {
   const c = await app('conta'); let nivel = c.nivel || c.turmas[0]?.nivel || 'A2';

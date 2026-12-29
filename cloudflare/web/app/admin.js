@@ -1,4 +1,4 @@
-// Administration: accounts, invitations, classes, privacy requests, record. Only on a wide screen.
+// Administration: accounts, invitations, classes, privacy requests, record. Made for a wide screen.
 import { h, eu, admin, rota, vai, quando, dia, faz, plural, NIVEL, troca, Falha, explica } from './nucleo.js';
 import { aviso, botao, acoes, bloco, colunas, etiqueta, paragrafo, apoio, campo, codigo6, chave, formulario, marca, escolha, filtros, tabela, diz } from './pecas.js';
 import { mostra, abre } from './main.js';
@@ -9,10 +9,11 @@ const SEU = () => codigo6('Seu código de 6 números', 'Do seu autenticador.', '
 const num = d => d.codigo.replace(/\D/g, '');
 const situacao = u => u.suspended || u.suspended_at ? etiqueta('Suspensa', 'erro', 'privado') : etiqueta('Ativa' + (u.factor ? ', com autenticador' : ''), 'sucesso', 'certo');
 
-// Tables and actions without return do not belong on a small screen.
-const larga = matchMedia('(min-width: 60rem)');
-larga.addEventListener('change', () => abre());
-const pag = (molde, f) => rota(molde, async a => larga.matches ? f(a) : { titulo: 'Administração', semMenu: true, corpo: texto(aviso('info', 'Use um computador', 'A administração tem tabelas e ações sem volta. Em tela pequena o risco de tocar errado é grande.'), acoes(botao('Conta e sair', '#/conta', { cheio: true }))) });
+// Tables and actions without return do not belong on a small screen. But a page zoomed to 400% is a small screen too, so this only warns.
+const larga = matchMedia('(min-width: 47rem)');
+let seguir = false;
+larga.addEventListener('change', () => { if (!seguir) abre(); });
+const pag = (molde, f) => rota(molde, async a => larga.matches || seguir ? f(a) : { titulo: 'Administração', semMenu: true, corpo: texto(aviso('info', 'Use um computador', 'A administração tem tabelas e ações sem volta. Em tela pequena o risco de tocar errado é grande.'), acoes(botao('Conta e sair', '#/conta', { cheio: true }), botao('Continuar nesta tela', () => { seguir = true; abre(); }, { texto: true }))) });
 const feito = (t, x) => mostra({ titulo: 'Feito', corpo: texto(aviso('sucesso', t || 'A mudança já vale', x || 'Ficou no registro, com seu nome e a hora.', { fala: true }), acoes(botao('Voltar para Contas', '#/', { cheio: true }), botao('Voltar para Turmas', '#/turmas'), botao('Ver o registro', '#/registro'))) });
 const nao = () => { throw new Falha(409, 'conflict'); };
 // Every serious action has the same page: what happens, the fields, the code, two buttons.
