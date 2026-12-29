@@ -52404,19 +52404,20 @@ async function changeRole(db, actor, target, expected, next) {
 __name(changeRole, "changeRole");
 async function reserveQuota(db, user, request, operation, tokens) {
   const day2 = today();
+  const running = "SELECT 1 FROM ai_reservations WHERE user_id=?1 AND ?4<>'school_correction' AND operation=?4 AND completed_at IS NULL AND dispatch_at>?7";
   const done = await db.batch([
     db.prepare("INSERT INTO ai_global_day(day,calls,tokens) VALUES(?1,0,0) ON CONFLICT DO NOTHING").bind(day2),
     db.prepare("INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING").bind(user, day2),
-    db.prepare("INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING").bind(user, request, day2, operation, tokens),
+    db.prepare("INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens,dispatch_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS(" + running + ") AND EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING").bind(user, request, day2, operation, tokens, iso(), iso(Date.now() - 1e5)),
     db.prepare("UPDATE ai_global_day SET calls=calls+1,tokens=tokens+?2 WHERE day=?1 AND changes()=1").bind(day2, tokens),
     db.prepare("UPDATE ai_user_day SET calls=calls+1,tokens=tokens+?3 WHERE user_id=?1 AND day=?2 AND changes()=1").bind(user, day2, tokens)
   ]);
   if (done[2].meta.changes === 1) return "reserved";
-  return await db.prepare("SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2").bind(user, request).first() ? "duplicate" : "limit";
+  return await db.prepare("SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2 UNION " + running.replace("?4", "?3").replace("?4", "?3").replace("?7", "?4")).bind(user, request, operation, iso(Date.now() - 1e5)).first() ? "duplicate" : "limit";
 }
 __name(reserveQuota, "reserveQuota");
 async function recordUsage(db, provider2, user, request, action, redactions) {
-  const r = action === "dispatch" ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NULL").bind(user, request, iso(), redactions, provider2).run() : await db.prepare("UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL").bind(user, request, iso(), action).run();
+  const r = action === "dispatch" ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND provider IS NULL").bind(user, request, iso(), redactions, provider2).run() : await db.prepare("UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL").bind(user, request, iso(), action).run();
   return r.meta.changes === 1 ? "recorded" : "unconfirmed";
 }
 __name(recordUsage, "recordUsage");
@@ -52650,28 +52651,39 @@ var settle2 = /* @__PURE__ */ __name((db, actor, day2, reserved, spent) => [
   db.prepare("UPDATE ai_neurons_day SET neurons=min(?3,max(0,neurons+?2)) WHERE day=?1").bind(day2, spent - reserved, DAILY_NEURONS),
   db.prepare("UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2").bind(actor.id, day2, spent - reserved)
 ], "settle");
-var answer = /* @__PURE__ */ __name((run, slow = 15e3, limit2 = 6e4) => new Promise((resolve, reject) => {
+var BUSY = /\b(3007|3008|3040|3043)\b/;
+var answer = /* @__PURE__ */ __name((run, again, slow, limit2) => new Promise((resolve, reject) => {
   const stop = new AbortController();
-  let calls = 0, open3 = 0, second;
+  let open3 = 0, asked = false, waiting = false, over = false, problem;
   const end = /* @__PURE__ */ __name((settle3, value) => {
+    if (over) return;
+    over = true;
     clearTimeout(second);
     clearTimeout(last);
     settle3(value);
     stop.abort();
   }, "end");
   const start = /* @__PURE__ */ __name(() => {
-    calls++;
     open3++;
-    run(stop.signal).then((out) => end(resolve, { out, calls }), (e) => {
+    run(stop.signal).then((out) => end(resolve, out), (e) => {
       open3--;
-      if (calls < 2) {
-        clearTimeout(second);
-        start();
-      } else if (!open3) end(reject, e);
+      problem = e;
+      if (!asked && BUSY.test(e?.message)) more();
+      else if (!open3 && !waiting) end(reject, e);
     });
   }, "start");
+  const more = /* @__PURE__ */ __name(async () => {
+    if (over || asked) return;
+    asked = waiting = true;
+    clearTimeout(second);
+    const booked = await again().then(() => true, () => false);
+    waiting = false;
+    if (over) return;
+    if (booked) start();
+    else if (!open3) end(reject, problem);
+  }, "more");
   const last = setTimeout(() => end(reject, new ApiError(504, "model_timeout")), limit2);
-  second = setTimeout(start, slow);
+  const second = setTimeout(more, slow);
   start();
 }), "answer");
 async function generate2(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
@@ -52681,23 +52693,26 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day2, worst);
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
-  let out, calls;
+  const slow = operation === "school_correction" || maxTokens <= 3e3 ? 15e3 : 45e3;
+  let out, calls = 0, booked = Promise.resolve(worst);
+  const again = /* @__PURE__ */ __name(() => booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2), "again");
+  const held = /* @__PURE__ */ __name(() => booked.catch(() => worst), "held");
   try {
-    ({ out, calls } = await answer((signal) => c.env.AI.run(MODEL, {
+    out = await answer((signal) => (calls++, c.env.AI.run(MODEL, {
       messages: [{ role: "system", content: RULES }, { role: "user", content }],
       max_tokens: maxTokens,
       temperature: 0.3,
       chat_template_kwargs: { enable_thinking: false },
       ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
-    }, { signal })));
+    }, { signal })), again, slow, slow + 45e3);
   } catch (e) {
-    await c.db.batch(settle2(c.db, actor, day2, worst, input * 2));
+    await c.db.batch(settle2(c.db, actor, day2, await held(), input * calls));
     throw e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
   await c.db.batch([
-    ...settle2(c.db, actor, day2, worst, spent),
+    ...settle2(c.db, actor, day2, await held(), spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
   const reply = choice?.message?.content;

@@ -22,7 +22,7 @@
 /aufgabe-turma
   Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-/BFeoX75+7/PhO7bHk9SxT16IfMx9Byd2RelAFkQQEY='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 /freie-korrektur
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-0llbfDr10LIIEnaaRap0H9u9Z8Dtk/h7wRYiV0cMhGE=' 'sha256-EpKr9W2mxejxyPfJW99t66YgOWO3ZvU/NVCCxf8joNo='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-u/jA4W289ObFxgYkC/boaPepvn8hE2q/dLHW6+dFYtQ=' 'sha256-EpKr9W2mxejxyPfJW99t66YgOWO3ZvU/NVCCxf8joNo='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 /historico
   Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-nT+vkuRKo2R/K2FAj+YZZ1ko9SPqVZKy5lIQrvAJMUI=' 'sha256-EpKr9W2mxejxyPfJW99t66YgOWO3ZvU/NVCCxf8joNo='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 /minhas-turmas

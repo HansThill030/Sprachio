@@ -52410,19 +52410,20 @@ async function changeRole(db, actor, target, expected, next) {
 __name(changeRole, "changeRole");
 async function reserveQuota(db, user, request, operation, tokens) {
   const day2 = today();
+  const running = "SELECT 1 FROM ai_reservations WHERE user_id=?1 AND ?4<>'school_correction' AND operation=?4 AND completed_at IS NULL AND dispatch_at>?7";
   const done = await db.batch([
     db.prepare("INSERT INTO ai_global_day(day,calls,tokens) VALUES(?1,0,0) ON CONFLICT DO NOTHING").bind(day2),
     db.prepare("INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING").bind(user, day2),
-    db.prepare("INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING").bind(user, request, day2, operation, tokens),
+    db.prepare("INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens,dispatch_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS(" + running + ") AND EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING").bind(user, request, day2, operation, tokens, iso(), iso(Date.now() - 1e5)),
     db.prepare("UPDATE ai_global_day SET calls=calls+1,tokens=tokens+?2 WHERE day=?1 AND changes()=1").bind(day2, tokens),
     db.prepare("UPDATE ai_user_day SET calls=calls+1,tokens=tokens+?3 WHERE user_id=?1 AND day=?2 AND changes()=1").bind(user, day2, tokens)
   ]);
   if (done[2].meta.changes === 1) return "reserved";
-  return await db.prepare("SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2").bind(user, request).first() ? "duplicate" : "limit";
+  return await db.prepare("SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2 UNION " + running.replace("?4", "?3").replace("?4", "?3").replace("?7", "?4")).bind(user, request, operation, iso(Date.now() - 1e5)).first() ? "duplicate" : "limit";
 }
 __name(reserveQuota, "reserveQuota");
 async function recordUsage(db, provider2, user, request, action, redactions) {
-  const r = action === "dispatch" ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NULL").bind(user, request, iso(), redactions, provider2).run() : await db.prepare("UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL").bind(user, request, iso(), action).run();
+  const r = action === "dispatch" ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND provider IS NULL").bind(user, request, iso(), redactions, provider2).run() : await db.prepare("UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL").bind(user, request, iso(), action).run();
   return r.meta.changes === 1 ? "recorded" : "unconfirmed";
 }
 __name(recordUsage, "recordUsage");
@@ -52656,28 +52657,39 @@ var settle2 = /* @__PURE__ */ __name((db, actor, day2, reserved, spent) => [
   db.prepare("UPDATE ai_neurons_day SET neurons=min(?3,max(0,neurons+?2)) WHERE day=?1").bind(day2, spent - reserved, DAILY_NEURONS),
   db.prepare("UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2").bind(actor.id, day2, spent - reserved)
 ], "settle");
-var answer = /* @__PURE__ */ __name((run, slow = 15e3, limit2 = 6e4) => new Promise((resolve, reject) => {
+var BUSY = /\b(3007|3008|3040|3043)\b/;
+var answer = /* @__PURE__ */ __name((run, again, slow, limit2) => new Promise((resolve, reject) => {
   const stop = new AbortController();
-  let calls = 0, open3 = 0, second;
+  let open3 = 0, asked = false, waiting = false, over = false, problem;
   const end = /* @__PURE__ */ __name((settle3, value) => {
+    if (over) return;
+    over = true;
     clearTimeout(second);
     clearTimeout(last);
     settle3(value);
     stop.abort();
   }, "end");
   const start = /* @__PURE__ */ __name(() => {
-    calls++;
     open3++;
-    run(stop.signal).then((out) => end(resolve, { out, calls }), (e) => {
+    run(stop.signal).then((out) => end(resolve, out), (e) => {
       open3--;
-      if (calls < 2) {
-        clearTimeout(second);
-        start();
-      } else if (!open3) end(reject, e);
+      problem = e;
+      if (!asked && BUSY.test(e?.message)) more();
+      else if (!open3 && !waiting) end(reject, e);
     });
   }, "start");
+  const more = /* @__PURE__ */ __name(async () => {
+    if (over || asked) return;
+    asked = waiting = true;
+    clearTimeout(second);
+    const booked = await again().then(() => true, () => false);
+    waiting = false;
+    if (over) return;
+    if (booked) start();
+    else if (!open3) end(reject, problem);
+  }, "more");
   const last = setTimeout(() => end(reject, new ApiError(504, "model_timeout")), limit2);
-  second = setTimeout(start, slow);
+  const second = setTimeout(more, slow);
   start();
 }), "answer");
 async function generate2(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
@@ -52687,23 +52699,26 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day2, worst);
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
-  let out, calls;
+  const slow = operation === "school_correction" || maxTokens <= 3e3 ? 15e3 : 45e3;
+  let out, calls = 0, booked = Promise.resolve(worst);
+  const again = /* @__PURE__ */ __name(() => booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2), "again");
+  const held = /* @__PURE__ */ __name(() => booked.catch(() => worst), "held");
   try {
-    ({ out, calls } = await answer((signal) => c.env.AI.run(MODEL, {
+    out = await answer((signal) => (calls++, c.env.AI.run(MODEL, {
       messages: [{ role: "system", content: RULES }, { role: "user", content }],
       max_tokens: maxTokens,
       temperature: 0.3,
       chat_template_kwargs: { enable_thinking: false },
       ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
-    }, { signal })));
+    }, { signal })), again, slow, slow + 45e3);
   } catch (e) {
-    await c.db.batch(settle2(c.db, actor, day2, worst, input * 2));
+    await c.db.batch(settle2(c.db, actor, day2, await held(), input * calls));
     throw e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
   await c.db.batch([
-    ...settle2(c.db, actor, day2, worst, spent),
+    ...settle2(c.db, actor, day2, await held(), spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
   const reply = choice?.message?.content;
@@ -53362,6 +53377,11 @@ async function runContract(app, env2, origin, part) {
       const seen = [], reply = { text: "{}", finish: "stop", neurons: 20 };
       changes = { AI_PROVIDER: "workers-ai", AI: { run: /* @__PURE__ */ __name(async (model, input) => {
         seen.push({ model, input });
+        if (reply.wait) await new Promise((y) => setTimeout(y, reply.wait));
+        if (reply.busy) {
+          reply.busy--;
+          throw new Error("3040: Capacity temporarily exceeded, please try again.");
+        }
         if (reply.fail) throw new Error("down");
         return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } };
       }, "run") } };
@@ -53387,25 +53407,44 @@ async function runContract(app, env2, origin, part) {
       reply.finish = "stop";
       reply.fail = true;
       ok2("model outage is reported and closed as failure", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 500 })).status === 503 && (await sql2("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);
-      ok2("a failed request is asked once more", seen.length === sofar + 3);
-      const wait = /* @__PURE__ */ __name((ms, v) => (signal) => new Promise((y, n) => {
+      ok2("an error that would only repeat is not asked again", seen.length === sofar + 2);
+      reply.fail = false;
+      reply.busy = 1;
+      const cost = await used();
+      r = await call(B, "POST", "practice", { prompt: "x", max_tokens: 500 });
+      ok2("a busy service is asked once more, and both requests count", r.status === 200 && seen.length === sofar + 4 && Math.abs(await used() - cost - 40) < 0.01, [r, seen.length - sofar, await used() - cost]);
+      reply.busy = 9;
+      ok2("two requests are the limit", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 500 })).status === 503 && seen.length === sofar + 6 && reply.busy === 7);
+      reply.busy = 0;
+      reply.wait = 300;
+      const twins = await Promise.all([1, 2, 3].map(() => call(B, "POST", "practice", { prompt: "x", max_tokens: 500 })));
+      ok2("a double click or second tab reaches the model once", twins.filter((t) => t.status === 200).length === 1 && twins.filter((t) => t.status === 409 && t.data.error === "request_already_reserved").length === 2 && seen.length === sofar + 7, twins);
+      reply.wait = 0;
+      ok2("afterwards the next request is accepted", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 500 })).status === 200 && seen.length === sofar + 8);
+      const slowly = /* @__PURE__ */ __name((ms, v) => (signal) => new Promise((y, n) => {
         setTimeout(v instanceof Error ? n : y, ms, v);
         signal.addEventListener("abort", () => dropped++);
-      }), "wait");
-      let dropped = 0, turn = 0;
-      const race = await answer((s) => turn++ ? wait(5, "new")(s) : wait(300, "old")(s), 20, 400);
-      ok2("a stuck request loses against a second one", race.out === "new" && race.calls === 2 && dropped === 2, race);
-      const quick = await answer(wait(5, "one"), 50, 400);
-      ok2("a normal answer costs one request", quick.calls === 1 && quick.out === "one", quick);
+      }), "slowly");
+      let dropped = 0, turn = 0, booked = 0;
+      const book = /* @__PURE__ */ __name(async () => {
+        booked++;
+      }, "book"), full = /* @__PURE__ */ __name(async () => {
+        booked++;
+        throw new Error("limit");
+      }, "full");
+      ok2("a stuck request loses against a second one", await answer((s) => turn++ ? slowly(5, "new")(s) : slowly(300, "old")(s), book, 20, 400) === "new" && turn === 2 && dropped === 2 && booked === 1);
+      turn = booked = 0;
+      ok2("a normal answer costs one request", await answer((s) => (turn++, slowly(5, "one")(s)), book, 50, 400) === "one" && turn === 1 && booked === 0);
       turn = 0;
-      ok2("no answer at all ends as a timeout", await answer((s) => (turn++, wait(500, "late")(s)), 20, 60).then(() => 0, (e) => e.status === 504 && e.code === "model_timeout" && turn === 2));
-      reply.fail = false;
+      ok2("without quota there is no second request", await answer((s) => (turn++, slowly(60, "late")(s)), full, 20, 400) === "late" && turn === 1 && booked === 1);
+      turn = 0;
+      ok2("no answer at all ends as a timeout", await answer((s) => (turn++, slowly(500, "late")(s)), book, 20, 60).then(() => 0, (e) => e.status === 504 && e.code === "model_timeout" && turn === 2));
       const keep = await used();
       await sql2("UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1", dayKey).run();
-      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 8e3 })).status === 429 && seen.length === sofar + 3);
+      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 8e3 })).status === 429 && seen.length === sofar + 8);
       await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, keep).run();
       await sql2("UPDATE ai_user_day SET neurons=890 WHERE user_id=?1", B.id).run();
-      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 1e3 })).status === 429 && seen.length === sofar + 3 && Math.abs(await used() - keep) < 0.01);
+      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 1e3 })).status === 429 && seen.length === sofar + 8 && Math.abs(await used() - keep) < 0.01);
       await sql2("UPDATE ai_user_day SET neurons=0 WHERE user_id=?1", B.id).run();
       const task4 = { ...task, id: uid() };
       await call(T, "POST", "aufgabas_turma", task4);
@@ -53414,7 +53453,12 @@ async function runContract(app, env2, origin, part) {
       r = await ai(T, { operation: "school_correction", delivery_id: row4.id, max_tokens: 5e3 });
       ok2("invalid model grade is refused and the delivery is released", r.data.state === "failed" && (await call(A, "GET", "entregas_turma?id=eq." + row4.id)).data[0].status === "enviada", r);
       reply.text = '{"niveau_einschatzung":"B1","status":"erreicht","erf\xFCllung":"x","aufbau":"x","sprache":"x","tipp":"x","korrekturen":' + JSON.stringify([{ original: "gleich", korrektur: "gleich ", erkl\u00E4rung: "c" }, ...Array(8).fill({ original: "a", korrektur: "b", erkl\u00E4rung: "c" })]) + "}";
-      r = await ai(T, { operation: "school_correction", delivery_id: row4.id, max_tokens: 5e3 });
+      const asked2 = seen.length;
+      reply.wait = 200;
+      const both4 = await Promise.all([1, 2].map(() => ai(T, { operation: "school_correction", delivery_id: row4.id, max_tokens: 5e3 })));
+      reply.wait = 0;
+      r = both4.find((x) => x.data.state === "completed") || both4[0];
+      ok2("two corrections of one delivery at once: one runs, one is stored", both4.filter((x) => x.data.state === "completed").length === 1 && seen.length === asked2 + 1 && (await sql2("SELECT count(*) n FROM ai_school_review_versions WHERE delivery_id=?1", row4.id).first()).n === 1, both4);
       ok2("real correction is stored as a private draft", r.data.state === "completed" && (await call(A, "GET", "entregas_turma?id=eq." + row4.id)).data[0].feedback === null && (await ai(T, { operation: "school_review", delivery_id: row4.id, action: "read" })).data.feedback.korrekturen.every((k, i, all2) => all2.length === 6 && k.original === "a"), r);
       ok2("school correction asks the model for the exact fields", seen.at(-1).input.response_format.json_schema?.schema.required.length === 7 && seen[0].input.response_format.type === "json_object");
       changes = {};

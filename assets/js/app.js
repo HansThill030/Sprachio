@@ -30,8 +30,9 @@ function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 /* Traduz erros técnicos em mensagens compreensíveis pro usuário */
 function mensagemErroAmigavel(e){
   const msg = (e?.message || String(e) || '').toLowerCase();
+  if (msg.includes('request_already_reserved')) return '⏳ Já há um pedido seu em andamento. Espere um minuto e tente de novo.';
   if (msg.includes('tageslimit')) return '⏳ Limite diário atingido. Tente novamente amanhã.';
-  if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
+  if (msg.includes('failed to fetch') || msg.includes('load failed') || msg.includes('networkerror') || msg.includes('network')) return '📡 A conexão caiu. Confira a internet e tente de novo.';
   if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ A resposta demorou demais. A foto pode ser grande ou o serviço está ocupado. Tente de novo.';
   if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Não foi possível ler a resposta da IA. Tente de novo.';
   if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 O serviço de IA está ocupado. Tente de novo em alguns minutos.';
@@ -1019,6 +1020,8 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
       await limparRascunhoConfirmado(ctx, textoOriginal);
     } else {
       // A prática livre mantém seu rascunho até A-04 validar a gravação de feedback.
+      state.textoGuardado = false;
+      salvarRascunhoNuvem(); // sem esperar: a cópia local já existe
       pararCronometro();
       state._textoEnviado = text;
       state.maxPage = Math.max(state.maxPage, 3);
@@ -1042,6 +1045,16 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
 });
 
 /* ---------- Page: korrektur ---------- */
+function mostrarFalhaCorrecao(e){
+  console.error(e);
+  $('loadingResult').style.display = 'none';
+  $('feedback').style.display = 'block';
+  $('stampNiveau').textContent = '—'; // sem isto, a página mostraria um nível que ninguém avaliou
+  $('stampTag').textContent = '';
+  $('fbErfuellung').textContent = mensagemErroAmigavel(e) + ' Seu texto continua guardado: toque em "Escrever novamente".';
+  iniciarSalvamentoNuvemPeriodico();
+}
+
 async function runKorrektur(text){
   if (state.niveau === 'B1') {
     await runKorrekturDSD1(text);
@@ -1143,10 +1156,7 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
     };
     await salvarHistorico(state._textoEnviado || '', feedbackSimples, json.vokabelkarten);
   } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
+    mostrarFalhaCorrecao(e);
   }
 }
 
@@ -1294,10 +1304,7 @@ Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträ
     };
     await salvarHistorico(state._textoEnviado || '', feedbackSimples, json.vokabelkarten);
   } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
+    mostrarFalhaCorrecao(e);
   }
 }
 
@@ -1336,10 +1343,7 @@ Maximal 6 Korrekturen, wichtigste zuerst.`;
     mostrarEstadoPersistencia('Confirmando gravação…');
     await salvarHistorico(state._textoEnviado || '', json, json.vokabelkarten);
   } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
+    mostrarFalhaCorrecao(e);
   }
 }
 
@@ -1489,7 +1493,8 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Niveau s
 
 if ($('btnNeueTextsorte')) $('btnNeueTextsorte').addEventListener('click', () => { state.maxPage = 0; goToPage('config'); });
 if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
-  $('textInput').value=''; updateWordCount(); renderAufgabeInline(); goToPage('schreiben'); iniciarCronometro();
+  if (state.textoGuardado) $('textInput').value=''; // depois de uma falha, o texto fica para tentar de novo
+  updateWordCount(); renderAufgabeInline(); goToPage('schreiben'); iniciarCronometro();
   iniciarSalvamentoNuvemPeriodico();
   if ($('musterloesungResult')) $('musterloesungResult').innerHTML = '';
   if ($('btnMusterloesung')) $('btnMusterloesung').textContent = '📄 Ver texto-modelo';
@@ -1635,7 +1640,7 @@ async function salvarHistorico(texto, feedback, vokabelkarten){
       })
     });
     if (!response.ok) throw new Error('Histórico não confirmado');
-    historyConfirmed = true;
+    historyConfirmed = state.textoGuardado = true;
     if (!active()) return;
     await salvarVocabulario(vokabelkarten, saveLevel);
   } catch(e) {
