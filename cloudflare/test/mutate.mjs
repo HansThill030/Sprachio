@@ -27,6 +27,7 @@ const MUTANTS = [
   ['data.mjs', 'WHERE contador+excluded.contador<=?4 ', 'WHERE ?4>0 ', 'daily write limit'],
   ['data.mjs', 'read: a => a.staff && a.aal === 2 ?', 'read: a => a.staff ?', 'names need the second factor'],
   ['ai.mjs', 'AND neurons+?3<=?4', 'AND ?4>0', 'AI budget per person'],
+  ['worker.mjs', "else if (body?.operation === 'practice') fail(400, 'invalid_practice_request');", '', 'no free instructions for the model'],
   ['auth.mjs', ', ipAddress: null, userAgent: null', '', 'no address or browser in sessions'],
   ['auth.mjs', "if (rows.some((r, i) => r.results[0].hits > max[i])) fail(429, 'too_many_attempts');", '', 'login rate limit'],
   ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],

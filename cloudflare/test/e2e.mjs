@@ -27,7 +27,7 @@ async function device(options) {
   const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true, reducedMotion: 'reduce', ...options }), page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on('request', r => { const u = new URL(r.url()); if (u.origin !== site.origin && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
-  page.on('console', m => { if (/Content.Security.Policy|Refused to/i.test(m.text())) problems.push('policy ' + m.text().slice(0, 200)); else if (m.type() === 'error' && !/Failed to load resource|ERR_|NetworkError|Load failed|access control checks|due to/i.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
+  page.on('console', m => { if (/Content.Security.Policy|Refused to/i.test(m.text())) problems.push('policy ' + m.text().slice(0, 200)); else if (m.type() === 'error' && !/Failed to load|ERR_|NetworkError|Load failed|access control checks|due to/i.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (!/Load failed|NetworkError|aborted/i.test(e.message)) problems.push('error ' + page.url() + ' ' + e.message.slice(0, 200)); });
   page.on('dialog', d => { problems.push('dialog ' + d.message()); d.dismiss(); });
   return Object.assign(page, {

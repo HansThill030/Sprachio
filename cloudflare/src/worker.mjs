@@ -3,7 +3,7 @@ import { createHandler, boundedJson, validateInput, ApiError } from '../../supab
 import { authRoute, googleCallback, loadActor, cleanup, patient, fail } from './auth.mjs';
 import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
-import { generate, provider } from './ai.mjs';
+import { practiceRequest, generate, provider } from './ai.mjs';
 import { adminRoute, exportData } from './admin.mjs';
 import { deliver, sendMail } from './mail.mjs';
 import { care } from './care.mjs';
@@ -38,8 +38,8 @@ async function aiRoute(c, actor, practice) {
   if (c.request.method !== 'POST') fail(405, 'method_not_allowed');
   const headers = { 'Content-Type': 'application/json', Origin: c.url.origin, Authorization: 'Bearer cookie-session' };
   let body = await boundedJson(c.request, 6 * 1024 * 1024), images = [];
-  // The practice pages send {prompt,max_tokens,images} with no request id and never retry.
-  if (practice) body = { request_id: crypto.randomUUID(), operation: 'practice', prompt: body?.prompt, max_tokens: body?.max_tokens, ...(body?.images ? { images: body.images } : {}) };
+  if (practice) body = { request_id: body?.request_id ?? crypto.randomUUID(), operation: 'practice', ...practiceRequest(body) };
+  else if (body?.operation === 'practice') fail(400, 'invalid_practice_request');
   if (body?.operation === 'practice' && body.images) {
     // The shared handler refuses photos. Check them with its own validator, then pass them beside it.
     images = validateInput(body).images;

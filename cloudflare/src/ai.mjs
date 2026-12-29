@@ -18,6 +18,25 @@ const RULES = 'Du unterstützt eine Lernplattform für Deutsch als Fremdsprache 
   'Wenn JSON verlangt ist, antworte nur mit gültigem JSON und genau den verlangten Feldnamen.';
 const PHOTO = '\nHandschrift ist mehrdeutig: Wenn Groß- oder Kleinschreibung oder ein einzelner Buchstabe auch nur an der Schriftform liegen kann, nimm die richtige Schreibweise an und melde dafür keinen Fehler.';
 
+// What the pupil's page may ask for: remarks on one text, or one photo read. The page sends the material, never the instructions.
+const LEVEL = { A2: 'IVA 2 (A2)', B1: 'DSD I (B1)', C1: 'DSD II (B2/C1)' };
+const READ = 'Schreibe den handschriftlichen Text auf dem Foto wortgetreu ab. Keine sprachliche, grammatische oder orthografische Korrektur: Fehler bleiben genau so stehen. Zeilenumbrüche nur bei neuen Absätzen. Unsichere Wörter: [?]. Durchgestrichenes weglassen. Antworte nur mit dem abgeschriebenen Text, ohne Einleitung.';
+export function practiceRequest(b) {
+  if (b?.images) return { prompt: READ, max_tokens: 1500, images: b.images };
+  const plain = (v, max) => typeof v === 'string' && v.length <= max ? v.replaceAll('"""', "'''").trim() : '';
+  const pupil = plain(b?.texto, 20000);
+  if (!pupil) fail(400, 'invalid_practice_request');
+  return { max_tokens: 2000, prompt: `Du hilfst einer jugendlichen Person, die Deutsch lernt (Zielniveau ${LEVEL[b.nivel] || 'A2'}). Gib Hinweise zum folgenden Schülertext. Vergib keine Note und keine Punkte. Schreibe den Text nicht neu.
+Aufgabe: ${plain(b.enunciado, 4000) || 'freies Schreiben ohne Aufgabe'}
+Schülertext:
+"""
+${pupil}
+"""
+Antworte NUR mit einem JSON-Objekt, auf Portugiesisch (Brasilien), kurz und konkret. Format:
+{"erfuellung": "1-2 frases: o texto responde ao enunciado?", "aufbau": "1-2 frases sobre a organização", "sprache": "1-2 frases sobre vocabulário e gramática", "korrekturen": [{"original":"trecho copiado exatamente do texto","korrektur":"trecho certo","erklaerung":"regra curta em português"}], "tipp": "um próximo passo"}
+Höchstens 6 korrekturen, die wichtigsten zuerst. "original" muss wörtlich im Schülertext stehen.` };
+}
+
 export const provider = env => env.AI_PROVIDER === 'workers-ai' && env.AI ? 'workers-ai' : 'mock';
 
 // Constrains the answer to what schoolFeedback() in the shared handler accepts; free JSON failed most of the time.

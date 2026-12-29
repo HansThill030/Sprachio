@@ -83,15 +83,6 @@ function resultado({ id, x, chave, texto: t, n, pontos, feitos }) {
 }
 
 /* ---------- Optional automatic help: only after permission, never a mark ---------- */
-const PEDIDO = (x, t) => `Du hilfst einer jugendlichen Person, die Deutsch lernt (Zielniveau ${NIVEL[x.nivel] || 'A2'}). Gib Hinweise zum folgenden Schülertext. Vergib keine Note und keine Punkte. Schreibe den Text nicht neu.
-Aufgabe: ${x.texto || 'freies Schreiben ohne Aufgabe'}
-Schülertext:
-"""
-${t}
-"""
-Antworte NUR mit einem JSON-Objekt, auf Portugiesisch (Brasilien), kurz und konkret. Format:
-{"erfuellung": "1-2 frases: o texto responde ao enunciado?", "aufbau": "1-2 frases sobre a organização", "sprache": "1-2 frases sobre vocabulário e gramática", "korrekturen": [{"original":"trecho copiado exatamente do texto","korrektur":"trecho certo","erklaerung":"regra curta em português"}], "tipp": "um próximo passo"}
-Höchstens 6 korrekturen, die wichtigsten zuerst. "original" muss wörtlich im Schülertext stehen.`;
 export function leSugestao(bruto, t) {
   const s = String(bruto), a = s.indexOf('{'), b = s.lastIndexOf('}');
   const j = JSON.parse(s.slice(a, b + 1)), ok = v => typeof v === 'string' && v.trim() ? v.trim().slice(0, 1500) : '';
@@ -106,7 +97,7 @@ function ajudaIA(x, t) {
     const pede = botao('Pedir sugestões automáticas', async () => {
       troca(caixa, espera('Lendo seu texto… pode levar até 40 segundos.'));
       let r;
-      try { const d = await api('practice', { prompt: PEDIDO(x, t), max_tokens: 2000 }, 110000); r = leSugestao(d.text ?? d.content?.[0]?.text ?? '', t); }
+      try { const d = await api('practice', { nivel: x.nivel, enunciado: x.texto, texto: t }, 110000); r = leSugestao(d.text ?? d.content?.[0]?.text ?? '', t); }
       catch (e) { const limite = e.codigo === 'daily_limit_reached'; troca(caixa, aviso('atencao', limite ? 'As sugestões de hoje acabaram' : 'As sugestões não vieram', limite ? 'Amanhã tem mais. Seu texto está guardado.' : 'Seu texto está guardado. Tente de novo daqui a pouco.', { fala: true }), limite ? null : pede); return; }
       const papelada = h('div', null, folha(t, r.frases)), fica = new Set(r.frases);
       const errada = h('details', { class: 've-enunciado' }, h('summary', null, 'Uma sugestão está errada'), h('div', { class: 've-pilha' }, apoio('Desmarque e ela sai da folha. Seu texto não muda.'), r.frases.map(f => marca([h('span', { lang: 'de' }, f.trecho), ' → ', h('span', { lang: 'de' }, f.melhor)], true, on => { fica[on ? 'add' : 'delete'](f); troca(papelada, folha(t, r.frases.filter(x => fica.has(x)))); }))));
@@ -152,7 +143,6 @@ rota('/digitar/:chave', async ({ chave }) => {
 });
 rota('/permitir-leitura/:chave', ({ chave }) => ({ titulo: 'Leitura automática', voltar: '/folha', menu: '/praticar', corpo: texto(aviso('ia', 'As fotos saem do site', 'Um serviço externo recebe as fotos e devolve o texto. Cubra seu nome e outros dados pessoais antes.', { i: 'info' }), paragrafo('Aqui você permite só a leitura de fotos. A correção automática é outra escolha. Você desliga quando quiser, em Conta.'),
   acoes(botao('Prefiro digitar', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), botao('Permitir e ler', async () => { const { ia } = await app('conta'); await app('ia-guardar', { ...ia, fotos: true }); vai('/lendo/' + encodeURIComponent(chave)); }))) }));
-const LEITURA = 'Schreibe den handschriftlichen Text auf dem Foto wortgetreu ab. Keine sprachliche, grammatische oder orthografische Korrektur: Fehler bleiben genau so stehen. Zeilenumbrüche nur bei neuen Absätzen. Unsichere Wörter: [?]. Durchgestrichenes weglassen. Antworte nur mit dem abgeschriebenen Text, ohne Einleitung.';
 const base64 = b => new Promise((ok, nao) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = nao; r.readAsDataURL(b); });
 rota('/lendo/:chave', async ({ chave }) => {
   if (!fotos.length) { vai('/folha'); return null; }
@@ -163,7 +153,7 @@ rota('/lendo/:chave', async ({ chave }) => {
     for (let i = 0; i < n; i++) {
       if (fotos[i].texto) continue;
       troca(caixa, espera('Lendo a página ' + (i + 1) + ' de ' + n + '. Leva até 40 segundos.'), acoes(botao('Cancelar', '#/folha')));
-      try { const d = await api('practice', { prompt: LEITURA, max_tokens: 1500, images: [{ mimeType: 'image/jpeg', data: await base64(fotos[i].blob) }] }, 110000); fotos[i].texto = String(d.text ?? d.content?.[0]?.text ?? '').trim(); if (!fotos[i].texto) throw new Error('empty'); }
+      try { const d = await api('practice', { images: [{ mimeType: 'image/jpeg', data: await base64(fotos[i].blob) }] }, 110000); fotos[i].texto = String(d.text ?? d.content?.[0]?.text ?? '').trim(); if (!fotos[i].texto) throw new Error('empty'); }
       catch (e) { if (vivo) troca(caixa, aviso('erro', e.codigo === 'daily_limit_reached' ? 'As leituras de hoje acabaram' : 'Não deu para ler a página ' + (i + 1), i ? 'As páginas antes dela foram lidas e estão guardadas aqui.' : 'Ela pode estar escura ou tremida, ou o serviço não respondeu.', { fala: true }), paginas(), acoes(botao('Digitar olhando a folha', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), botao('Tirar a página de novo', '#/folha'), e.codigo === 'daily_limit_reached' ? null : botao('Tentar de novo', le))); return; }
     }
     if (!vivo) return;

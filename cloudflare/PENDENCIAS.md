@@ -38,7 +38,6 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |
 | I6 | Fotos e nomes vão ao modelo | D, com P2 | dados reais |
-| I7 | A prática monta o pedido à IA no navegador; levar ao servidor. São 12 pedidos nas páginas que a produção também usa: fazer junto com as telas novas. Até lá, cota por pessoa e um pedido por vez seguram o abuso | T | abrir a alunos |
 
 ## Infraestrutura
 
@@ -49,7 +48,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | N3 | `main` está atrás da produção; decidir a branch oficial | D | a próxima publicação |
 | N4 | Repositório público e prévia da Vercel a cada envio: manter ou fechar | D | dados reais |
 | N5 | Rodar a ferramenta de migração contra o Supabase. Ensaiada no D1 definitivo com dados inventados do mesmo tamanho; contagens reais conferidas, nada fora das regras | D autoriza e tem a senha do banco | migração |
-| N9 | Escrever `web/responsavel.html`, quem responde pelos dados. Sem ele o site definitivo não é gerado, de propósito | D, com P2 | publicar o definitivo |
+| N9 | Escrever `web/responsavel.txt`, quem responde pelos dados. Sem ele o site definitivo não é gerado, de propósito | D, com P2 | publicar o definitivo |
 | N10 | Publicação pelo GitHub (`publicar.yml`): criar o token da Cloudflare e guardar no ambiente `homologacao`; depois em `producao`, com revisor obrigatório | D | publicar sem o Claude |
 | N6 | Medir o tempo de resposta a partir do Brasil | T, com ajuda do dono | escolher a região |
 | N7 | 500 pessoas no mesmo minuto é perto do limite de um banco | T, se crescer | várias escolas |
