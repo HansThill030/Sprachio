@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sprachio-v5';
+const CACHE_NAME = 'sprachio-v6-drafts';
 const SHELL_FILES = [
   '/',
   '/trainer-hub',

@@ -517,37 +517,37 @@ ${entrega.texto}
 Bewerte kurz Atividadeserfüllung, Aufbau sowie Sprache/Grammatik und nenne maximal 6 konkrete Correções.
 Antworte ausschließlich als JSON:
 {"niveau_einschaetzung":"...","status":"erreicht|knapp erreicht|noch nicht erreicht","erfuellung":"...","aufbau":"...","sprache":"...","korrekturen":[{"original":"...","korrektur":"...","erklaerung":"..."}],"tipp":"..." }`;
-          await sbFetch(`entregas_turma?id=eq.${encodeURIComponent(entrega.id)}`, {
-            method:'PATCH',
-            headers:{Prefer:'return=minimal'},
-            body:JSON.stringify({status:'em_correcao_ia'})
-          });
           const response = await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
             method:'POST',
             headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+session.access_token},
-            body:JSON.stringify({prompt,max_tokens:5000})
+            body:JSON.stringify({prompt,max_tokens:5000}),
+            signal: AbortSignal.timeout(25000)
           });
           const data = await response.json();
-          if (!response.ok || data.error) throw new Error(data.error || 'KI-Erro');
+          if (data.paused === true) throw Object.assign(new Error('IA em pausa.'), { code: 'AI_PAUSED' });
+          if (!response.ok || data.error) throw new Error('A correção por IA falhou.');
           let raw = String(data.text || '').trim().replace(/^\`\`\`json\s*/,'').replace(/^\`\`\`\s*/,'').replace(/\s*\`\`\`$/,'');
           const feedback = JSON.parse(raw);
-          const update = await sbFetch(`entregas_turma?id=eq.${encodeURIComponent(entrega.id)}`, {
+          if (!feedback || typeof feedback.erfuellung !== 'string' || !feedback.erfuellung.trim()) {
+            throw new Error('A correção por IA retornou feedback inválido.');
+          }
+          const update = await sbFetch(`entregas_turma?id=eq.${encodeURIComponent(entrega.id)}&status=eq.enviada`, {
             method:'PATCH',
-            headers:{Prefer:'return=minimal'},
+            headers:{Prefer:'return=representation'},
             body:JSON.stringify({status:'corrigida_ia',feedback,corrigido_em:new Date().toISOString()})
           });
-          if (!update.ok) throw new Error(await update.text());
-          abrirTurma(turmaId);
+          const rows = update.ok ? await update.json() : [];
+          if (!Array.isArray(rows) || rows.length !== 1 || rows[0].id !== entrega.id || rows[0].status !== 'corrigida_ia') {
+            throw new Error('Gravação da correção não confirmada.');
+          }
+          await abrirTurma(turmaId);
         } catch(e) {
-          console.error(e);
-          await sbFetch(`entregas_turma?id=eq.${encodeURIComponent(entrega.id)}`, {
-            method:'PATCH',
-            headers:{Prefer:'return=minimal'},
-            body:JSON.stringify({status:'enviada'})
-          });
-          alert('Die KI-Correção konnte nicht durchgeführt werden. Der Text bleibt zur manuellen Entscheidung offen.');
+          alert(e?.code === 'AI_PAUSED'
+            ? 'A correção por IA está em pausa. A entrega continua disponível.'
+            : 'A correção por IA não foi confirmada. Atualize a turma antes de tentar novamente.');
+        } finally {
           btn.disabled = false;
-          btn.textContent = 'Correção mit KI';
+          btn.textContent = 'Correção com IA';
         }
       });
     });

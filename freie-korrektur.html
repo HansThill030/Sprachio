@@ -88,6 +88,8 @@ textarea.big.small{min-height:220px;}
   <h2 class="screen-title" style="margin-bottom:6px;">Correção livre</h2>
   <p style="color:var(--ink-soft);font-size:0.92rem;margin:0 0 26px;max-width:520px;">Corrija textos da aula — fotografe uma folha manuscrita ou digite o texto. Você não precisa usar uma atividade gerada pelo Sprachio.</p>
 
+  <p id="correctionStatus" role="status" hidden></p>
+
   <div id="formArea">
     <span class="field-label">Nível</span>
     <div class="niveau-row" id="niveauRow"></div>
@@ -175,6 +177,7 @@ const NIVEAUS = ['A2','B1','C1'];
 const NIVEAU_LABELS = { A2:'IVA 2', B1:'DSD I', C1:'DSD II' };
 function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 function mensagemErroAmigavel(e){
+  if (e?.code === 'AI_PAUSED') return 'A correção por IA está em pausa.';
   const msg = (e?.message || String(e) || '').toLowerCase();
   if (msg.includes('tageslimit')) return '⏳ Tageslimit erreicht. Bitte versuche es morgen erneut.';
   if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
@@ -194,6 +197,44 @@ function wortlisteHinweis(niveau){
 
 const state = { niveau:'B1', modo:'foto', imagens:[] }; // imagens: [{mimeType, data(base64), previewUrl}]
 let ultimaAufgabenstellung = '';
+let historicoConfirmado = false;
+const draftKey = session?.user?.id ? 'sprachio_free_draft:' + encodeURIComponent(session.user.id) : null;
+
+function correctionStatus(message){
+  const status = $('correctionStatus');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function salvarRascunhoLivre(){
+  if (!draftKey) return false;
+  const atividade = $('aufgabenstellung').value;
+  const texto = $('textoDigitado').value;
+  try {
+    if (atividade.trim() || texto.trim()) {
+      localStorage.setItem(draftKey, JSON.stringify({ atividade, texto, niveau: state.niveau, modo: state.modo }));
+    } else {
+      localStorage.removeItem(draftKey);
+    }
+    return true;
+  } catch(e) { return false; }
+}
+
+function restaurarRascunhoLivre(){
+  if (!draftKey) return;
+  try {
+    const draft = JSON.parse(localStorage.getItem(draftKey));
+    if (!draft || typeof draft.atividade !== 'string' || typeof draft.texto !== 'string') return;
+    $('aufgabenstellung').value = draft.atividade;
+    $('textoDigitado').value = draft.texto;
+    if (NIVEAUS.includes(draft.niveau)) state.niveau = draft.niveau;
+    if (draft.modo === 'text') document.querySelector('.mode-tab[data-mode="text"]').click();
+    renderNívelRow();
+    atualizarBotao();
+    correctionStatus('Rascunho restaurado neste dispositivo.');
+  } catch(e) { /* o armazenamento pode estar indisponível neste dispositivo */ }
+}
+
 
 /* ---------- Nível ---------- */
 function renderNívelRow(){
@@ -203,7 +244,7 @@ function renderNívelRow(){
     const btn = document.createElement('button');
     btn.className = 'niveau-btn' + (n === state.niveau ? ' active' : '');
     btn.textContent = niveauLabel(n);
-    btn.addEventListener('click', () => { state.niveau = n; renderNívelRow(); atualizarBotao(); });
+    btn.addEventListener('click', () => { state.niveau = n; renderNívelRow(); atualizarBotao(); salvarRascunhoLivre(); });
     row.appendChild(btn);
   });
 }
@@ -234,6 +275,7 @@ async function carregarAufgabenTurma(){
         state.niveau = a.niveau;
         renderNívelRow();
         atualizarBotao();
+        salvarRascunhoLivre();
         document.querySelectorAll('.turma-aufgabe-item').forEach(e => e.style.borderColor = '');
         el.style.borderColor = 'var(--indigo)';
       });
@@ -250,6 +292,7 @@ document.querySelectorAll('.mode-tab').forEach(tab => {
     $('modoFoto').style.display = state.modo === 'foto' ? 'block' : 'none';
     $('modoText').style.display = state.modo === 'text' ? 'block' : 'none';
     atualizarBotao();
+    salvarRascunhoLivre();
   });
 });
 
@@ -328,8 +371,23 @@ function atualizarBotao(){
   const temConteudo = state.modo === 'foto' ? state.imagens.length > 0 : $('textoDigitado').value.trim().length > 0;
   $('btnKorrigieren').disabled = !(temAufgabe && temConteudo);
 }
-$('aufgabenstellung').addEventListener('input', atualizarBotao);
-$('textoDigitado').addEventListener('input', atualizarBotao);
+for (const id of ['aufgabenstellung', 'textoDigitado']) {
+  $(id).addEventListener('input', () => {
+    atualizarBotao();
+    if (!salvarRascunhoLivre()) correctionStatus('O navegador não conseguiu salvar o rascunho. Copie seu texto antes de sair.');
+    else correctionStatus('');
+  });
+}
+restaurarRascunhoLivre();
+
+supabase.auth.onAuthStateChange((_event, currentSession) => {
+  if (currentSession?.user.id === session?.user.id) return;
+  $('textoDigitado').value = '';
+  $('aufgabenstellung').value = '';
+  state.imagens = [];
+  renderGaleria();
+  location.replace('/login');
+});
 
 /* ---------- Gemini call ---------- */
 async function callGemini(prompt, maxTokens, images){
@@ -338,9 +396,11 @@ async function callGemini(prompt, maxTokens, images){
   const response = await fetch(`${SUPABASE_URL}/functions/v1/gemini-proxy`, {
     method: 'POST',
     headers: { 'Content-Type':'application/json', 'apikey': SUPABASE_KEY, 'Authorization':'Bearer '+(session?.access_token || SUPABASE_KEY) },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000)
   });
   const data = await response.json().catch(() => ({}));
+  if (data.paused === true) throw Object.assign(new Error("IA em pausa."), { code: "AI_PAUSED" });
   if (response.status === 429 || data.limitReached) {
     throw new Error('Tageslimit erreicht. Bitte versuche es morgen erneut.');
   }
@@ -399,6 +459,11 @@ function extractJson(text){
 
 /* ---------- Correção ---------- */
 $('btnKorrigieren').addEventListener('click', async () => {
+  if ($('btnKorrigieren').disabled) return;
+  $('btnKorrigieren').disabled = true;
+  const localSalvo = salvarRascunhoLivre();
+  historicoConfirmado = false;
+  correctionStatus('');
   const aufgabenstellung = $('aufgabenstellung').value.trim();
   ultimaAufgabenstellung = aufgabenstellung;
   const textoTyped = $('textoDigitado').value.trim();
@@ -416,13 +481,19 @@ $('btnKorrigieren').addEventListener('click', async () => {
     } else {
       await runKorrekturGenerico(aufgabenstellung, temFoto ? null : textoTyped, temFoto ? state.imagens : null);
     }
+    $('btnNovaKorrektur').textContent = historicoConfirmado ? '← Nova correção' : '← Voltar ao texto';
+    $('navNovaCorrekturWrap').style.display = 'flex';
   } catch(e) {
-    console.error(e);
+    $('feedback').style.display = 'none';
+    $('formArea').style.display = 'block';
+    const preservado = localSalvo ? 'O texto continua no editor e no rascunho deste dispositivo.' : 'O texto continua no editor. Copie antes de sair.';
+    const fotos = temFoto ? ' As fotos continuam selecionadas nesta página.' : '';
+    correctionStatus(mensagemErroAmigavel(e) + ' ' + preservado + fotos);
+    requestAnimationFrame(() => $('btnKorrigieren').focus());
+  } finally {
     $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
+    atualizarBotao();
   }
-  $('navNovaCorrekturWrap').style.display = 'flex';
 });
 
 $('btnNovaKorrektur').addEventListener('click', () => {
@@ -431,10 +502,14 @@ $('btnNovaKorrektur').addEventListener('click', () => {
   $('feedback').style.display = 'none';
   $('navNovaCorrekturWrap').style.display = 'none';
   $('formArea').style.display = 'block';
-  $('aufgabenstellung').value = '';
-  $('textoDigitado').value = '';
-  state.imagens = [];
-  $('fileInput').value = '';
+  if (historicoConfirmado) {
+    $('aufgabenstellung').value = '';
+    $('textoDigitado').value = '';
+    state.imagens = [];
+    $('fileInput').value = '';
+    salvarRascunhoLivre();
+    correctionStatus('');
+  }
   renderGaleria();
   atualizarBotao();
 });
@@ -508,6 +583,7 @@ Punkte pro Kategorie: 0-3. Gesamt: max 24 Punkte. Halte "begruendung" und "beleg
 
   const raw = await callGemini(prompt, temFoto ? 8000 : 6500, imagens);
   const json = extractJson(raw);
+  if (typeof json?.schritt3_belegsammlung?.niveaueinschaetzung !== 'string' || !json?.schritt3_belegsammlung?.niveaueinschaetzung.trim()) throw new Error('JSON de correção incompleto.');
   renderFeedbackDSD1(json);
 
   const textoTranscrito = (json.schritt1_transkription || []).map(l => l.text).join(' ') || textoDigitado || '';
@@ -585,6 +661,7 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
 
   const raw = await callGemini(prompt, 5500, imagens);
   const json = extractJson(raw);
+  if (typeof json?.schritt3_belegsammlung?.niveaueinschaetzung !== 'string' || !json?.schritt3_belegsammlung?.niveaueinschaetzung.trim()) throw new Error('JSON de correção incompleto.');
   renderFeedbackIVA2(json);
 
   const feedbackSimples = {
@@ -682,6 +759,7 @@ Maximal 6 Korrekturen, wichtigste zuerst.`;
 
   const raw = await callGemini(prompt, 4800, imagens);
   const json = extractJson(raw);
+  if (typeof json?.erfuellung !== 'string' || !json?.erfuellung.trim()) throw new Error('JSON de correção incompleto.');
   renderFeedbackGenerico(json);
   await salvarHistorico(aufgabenstellung, json.transkription || textoDigitado || '', json);
 }
@@ -795,7 +873,7 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Nível s
 
 async function salvarHistorico(aufgabenstellung, texto, feedback){
   try {
-    await sbFetch('historico', {
+    const saved = await sbFetch('historico', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({
@@ -814,8 +892,12 @@ async function salvarHistorico(aufgabenstellung, texto, feedback){
         korrekturen: JSON.stringify(feedback.korrekturen || []),
       })
     });
+    if (!saved.ok) throw new Error('Gravação do histórico recusada.');
+    historicoConfirmado = true;
     await salvarVocabulario(feedback.vokabelkarten, state.niveau);
-  } catch(e) { console.warn('Histórico não salvo:', e); }
+  } catch(e) {
+    correctionStatus('A correção está visível, mas a gravação no histórico não foi confirmada. O rascunho foi mantido.');
+  }
 }
 
 async function salvarVocabulario(cartas, niveau){

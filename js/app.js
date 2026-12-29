@@ -29,6 +29,7 @@ function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 
 /* Traduz erros técnicos em mensagens compreensíveis pro usuário */
 function mensagemErroAmigavel(e){
+  if (e?.code === 'AI_PAUSED') return 'A correção e a criação por IA estão em pausa.';
   const msg = (e?.message || String(e) || '').toLowerCase();
   if (msg.includes('tageslimit')) return '⏳ Tageslimit erreicht. Bitte versuche es morgen erneut.';
   if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
@@ -82,7 +83,6 @@ async function initAuth(){
     const anterior = _session?.user?.id;
     _session = session;
     if (anterior && anterior !== session?.user?.id) {
-      clearTimeout(draftSaveTimer);
       pararSalvamentoNuvemPeriodico();
       pararCronometro();
       if ($('textInput')) $('textInput').value = '';
@@ -118,7 +118,7 @@ function rowToBankItem(r) {
 }
 async function loadBank(){
   try {
-    const res = await sbFetch('modellsaetze?select=*&order=created_at.desc');
+    const res = await fetchEnvio('modellsaetze?select=*&order=created_at.desc');
     const data = await res.json();
     if (!Array.isArray(data)) throw new Error('unexpected response');
     state.bank = data.map(rowToBankItem);
@@ -173,9 +173,11 @@ async function callGemini(userPrompt, maxTokens, images){
       "apikey": SUPABASE_KEY,
       "Authorization": "Bearer " + (_session?.access_token || SUPABASE_KEY)
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000)
   });
   const data = await response.json().catch(() => ({}));
+  if (data.paused === true) throw Object.assign(new Error("IA em pausa."), { code: "AI_PAUSED" });
   if (response.status === 429 || data.limitReached) {
     throw new Error('Tageslimit erreicht. Bitte versuche es morgen erneut.');
   }
@@ -341,7 +343,9 @@ async function gerarComIA(){
     $('btnToSchreiben').disabled = false;
   } catch(e) {
     console.error(e);
-    $('aufgabeText').textContent = 'Fehler beim Erstellen der Aufgabe. Bitte nochmal versuchen.';
+    $('aufgabeText').textContent = e?.code === 'AI_PAUSED'
+      ? 'A criação por IA está em pausa. Volte e escolha um modelo de prova para praticar.'
+      : 'Fehler beim Erstellen der Aufgabe. Bitte nochmal versuchen.';
     $('btnToSchreiben').disabled = true;
   }
   $('loadingIA').style.display = 'none';
@@ -652,7 +656,6 @@ if ($('btnToSchreiben')) $('btnToSchreiben').addEventListener('click', () => {
 /* ---------- Page: schreiben ---------- */
 /* ---------- Rascunho automático (localStorage) ---------- */
 const DRAFT_KEY = 'sprachio_draft';
-let draftSaveTimer = null;
 
 function draftIdFrom(niveau, tipo, tarefa){
   if (tarefa?.classroom || tarefa?.aufgabe_id) {
@@ -663,46 +666,69 @@ function draftIdFrom(niveau, tipo, tarefa){
 function draftIdAtual(){
   return draftIdFrom(state.niveau, state.tipoKey, state.aufgabaObj);
 }
-function draftKeyAtual(){
-  return _session?.user?.id ? DRAFT_KEY + ':' + encodeURIComponent(_session.user.id) : null;
+function draftKeyPrefix(){
+  const user = _session?.user?.id;
+  return user ? DRAFT_KEY + ':' + encodeURIComponent(user) + ':' : null;
+}
+
+function draftKeyAtual(id = draftIdAtual()){
+  const prefix = draftKeyPrefix();
+  return prefix ? prefix + encodeURIComponent(id) : null;
 }
 
 function salvarRascunho(){
   const key = draftKeyAtual();
-  const text = $('textInput').value;
-  if (!key) return false;
-  if (!text.trim()) { limparRascunho(); return true; }
+  if (!key || !state.aufgabaObj) return false;
+  const texto = $('textInput').value;
   try {
+    if (!texto.trim()) {
+      localStorage.removeItem(key);
+      return true;
+    }
+    const savedAt = new Date().toISOString();
     localStorage.setItem(key, JSON.stringify({
-      id: draftIdAtual(), text, savedAt: new Date().toISOString()
+      user_id: _session.user.id,
+      niveau: state.niveau,
+      tipo_key: state.tipoKey,
+      schwierigkeit: state.schwierigkeit,
+      aufgaba_obj: state.aufgabaObj,
+      segundos_restantes: timerSeconds,
+      atualizado_em: savedAt,
+      texto
     }));
     return true;
   } catch(e) { return false; }
 }
 
-function restaurarRascunho(){
-  const key = draftKeyAtual();
-  if (!key) return;
+function lerRascunhoLocal(key){
   try {
-    // O formato legado não tinha dono verificável: não restaurar em outra conta.
-    const raw = localStorage.getItem(key);
-    if (!raw) return;
-    const draft = JSON.parse(raw);
-    if (draft.id === draftIdAtual() && draft.text && !$('textInput').value.trim()) {
-      $('textInput').value = draft.text;
-      updateWordCount();
-      mostrarAvisoRascunho();
-    }
-  } catch(e) { /* rascunho indisponível */ }
+    const row = JSON.parse(localStorage.getItem(key));
+    if (row?.user_id !== _session?.user?.id || !row?.aufgaba_obj || typeof row.texto !== 'string' || !row.texto.trim()) return null;
+    return row;
+  } catch(e) { return null; }
 }
 
-function limparRascunho(){
-  const key = draftKeyAtual();
-  if (!key) return;
+function restaurarRascunho(){
+  const row = lerRascunhoLocal(draftKeyAtual());
+  if (!row || $('textInput').value.trim()) return;
+  $('textInput').value = row.texto;
+  updateWordCount();
+  mostrarAvisoRascunho();
+}
+
+function rascunhosLocais(){
+  const prefix = draftKeyPrefix();
+  if (!prefix) return [];
+  const drafts = [];
   try {
-    const raw = localStorage.getItem(key);
-    if (raw && JSON.parse(raw).id === draftIdAtual()) localStorage.removeItem(key);
-  } catch(e) { /* não apagar rascunho de outro contexto */ }
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const row = lerRascunhoLocal(key);
+      if (row) drafts.push({ row, key });
+    }
+  } catch(e) { /* o armazenamento pode estar indisponível neste dispositivo */ }
+  return drafts;
 }
 
 function mostrarAvisoRascunho(){
@@ -718,7 +744,8 @@ function mostrarAvisoRascunho(){
 let cloudDraftInterval = null;
 
 async function salvarRascunhoNuvem(){
-  if (!_session?.user?.id) { console.warn('[Rascunho-Nuvem] sem sessão de usuário — não salva.'); return; }
+  if (!_session?.user?.id || state.page !== 'schreiben' || envioEmAndamento) return;
+  const ctx = contextoEnvio();
   const texto = $('textInput')?.value || '';
   if (!texto.trim() || !state.aufgabaObj) return;
   try {
@@ -741,7 +768,7 @@ async function salvarRascunhoNuvem(){
       console.error('[Rascunho-Nuvem] Fehler beim Speichern — Tabelle "rascunhos" existiert? RLS korrekt?', res.status, detalhe);
       return;
     }
-    mostrarIndicadorSalvo();
+    if (contextoAindaAtivo(ctx) && $('textInput').value === texto) mostrarIndicadorSalvo();
   } catch(e) { console.error('[Rascunho-Nuvem] Netzwerkfehler beim Speichern:', e); }
 }
 
@@ -757,13 +784,6 @@ function mostrarIndicadorSalvo(){
   ind.classList.add('show');
   clearTimeout(ind._timeout);
   ind._timeout = setTimeout(() => ind.classList.remove('show'), 1800);
-}
-
-async function apagarRascunhoNuvem(){
-  if (!_session?.user?.id) return;
-  try {
-    await sbFetch(`rascunhos?user_id=eq.${_session.user.id}`, { method: 'DELETE' });
-  } catch(e) { /* ignora */ }
 }
 
 function iniciarSalvamentoNuvemPeriodico(){
@@ -785,7 +805,7 @@ function salvarAoTrocarAba(){
 async function verificarRascunhoNuvem(){
   if (!_session?.user?.id) return null;
   try {
-    const res = await sbFetch(`rascunhos?user_id=eq.${_session.user.id}&select=*&limit=1`);
+    const res = await fetchEnvio(`rascunhos?user_id=eq.${encodeURIComponent(_session.user.id)}&select=*&limit=1`);
     if (!res.ok) {
       const detalhe = await res.text().catch(() => '');
       console.error('[Rascunho-Nuvem] Fehler beim Laden — Tabelle "rascunhos" existiert? RLS korrekt?', res.status, detalhe);
@@ -796,33 +816,62 @@ async function verificarRascunhoNuvem(){
   } catch(e) { console.error('[Rascunho-Nuvem] Netzwerkfehler beim Laden:', e); return null; }
 }
 
-function renderAvisoRascunhoNuvem(rascunho){
+function renderAvisosRascunhos(cloud){
   const box = $('rascunhoNuvemBox');
   if (!box) return;
-  if (!rascunho) { box.style.display = 'none'; return; }
+  const drafts = rascunhosLocais();
+  if (cloud?.texto?.trim() && cloud.user_id === _session?.user?.id) {
+    const id = draftIdFrom(cloud.niveau, cloud.tipo_key, cloud.aufgaba_obj);
+    const matching = drafts.find(({key, row}) => key === draftKeyAtual(id) && row.texto === cloud.texto);
+    if (matching) matching.cloud = cloud;
+    else drafts.push({ row: cloud, cloud });
+  }
+  drafts.sort((a, b) => Date.parse(b.row.atualizado_em) - Date.parse(a.row.atualizado_em));
+  box.replaceChildren();
+  box.style.display = drafts.length ? 'block' : 'none';
+  for (const {row, key, cloud: remote} of drafts) {
+    const card = document.createElement('div');
+    card.className = 'rascunho-nuvem-card';
+    const titulo = document.createElement('div');
+    titulo.className = 'rascunho-nuvem-txt';
+    const tema = row.aufgaba_obj?.thema || row.aufgaba_obj?.aufgabe?.slice(0, 60) || 'Atividade';
+    titulo.textContent = niveauLabel(row.niveau) + ' · ' + tema + ' · ' + (key ? 'Neste dispositivo' : 'Na nuvem');
+    const actions = document.createElement('div');
+    actions.className = 'rascunho-nuvem-btns';
+    const retomar = document.createElement('button');
+    retomar.className = 'primary';
+    retomar.textContent = 'Continuar rascunho';
+    retomar.addEventListener('click', () => retomarRascunhoNuvem(row));
+    const descartar = document.createElement('button');
+    descartar.className = 'ghost';
+    descartar.textContent = 'Descartar';
+    descartar.addEventListener('click', async () => {
+      if (row.user_id !== _session?.user?.id) return;
+      descartar.disabled = true;
+      try {
+        if (remote) {
+          const res = await apagarVersaoRascunhoNuvem(remote);
+          if (!res.ok) throw new Error('Rascunho na nuvem não removido.');
+          if (!(await res.json()).length) throw new Error('O rascunho na nuvem mudou. Recarregue para verificar.');
+        }
+        if (key && lerRascunhoLocal(key)?.atualizado_em === row.atualizado_em) localStorage.removeItem(key);
+        card.remove();
+        if (!box.childElementCount) box.style.display = 'none';
+      } catch(e) {
+        descartar.disabled = false;
+        titulo.textContent = 'Não foi possível confirmar o descarte. Recarregue para verificar.';
+      }
+    });
+    actions.append(descartar, retomar);
+    card.append(titulo, actions);
+    box.append(card);
+  }
+}
 
-  const tema = rascunho.aufgaba_obj?.thema || (rascunho.aufgaba_obj?.aufgabe || '').slice(0, 60) || '—';
-  const minutosAtras = Math.max(0, Math.round((Date.now() - new Date(rascunho.atualizado_em).getTime()) / 60000));
-  const tempoTexto = minutosAtras < 60 ? `vor ${minutosAtras} Min.` : `vor ${Math.round(minutosAtras/60)} Std.`;
-
-  box.style.display = 'block';
-  box.innerHTML = `
-    <div class="rascunho-nuvem-card">
-      <div class="rascunho-nuvem-txt">
-        <strong>📝 Unfertiger Text gefunden</strong>
-        <span>${escapeHtml(niveauLabel(rascunho.niveau))} · ${escapeHtml(tema)} · ${tempoTexto}</span>
-      </div>
-      <div class="rascunho-nuvem-btns">
-        <button class="ghost" id="btnDescartarRascunho">Verwerfen</button>
-        <button class="primary" id="btnFortsetzenRascunho">Fortsetzen →</button>
-      </div>
-    </div>`;
-
-  $('btnFortsetzenRascunho').addEventListener('click', () => retomarRascunhoNuvem(rascunho));
-  $('btnDescartarRascunho').addEventListener('click', async () => {
-    await apagarRascunhoNuvem();
-    box.style.display = 'none';
-  });
+function apagarVersaoRascunhoNuvem(row){
+  return fetchEnvio('rascunhos?user_id=eq.' + encodeURIComponent(row.user_id)
+    + '&atualizado_em=eq.' + encodeURIComponent(row.atualizado_em),
+    { method: 'DELETE', headers: { Prefer: 'return=representation' } });
 }
 
 function retomarRascunhoNuvem(rascunho){
@@ -874,8 +923,11 @@ function updateWordCount(){
 }
 if ($('textInput')) $('textInput').addEventListener('input', () => {
   updateWordCount();
-  clearTimeout(draftSaveTimer);
-  draftSaveTimer = setTimeout(salvarRascunho, 800);
+  if (!salvarRascunho() && $('textInput').value.trim()) {
+    statusEnvio('O navegador não conseguiu salvar o rascunho local. Copie seu texto antes de sair.');
+  } else {
+    statusEnvio('');
+  }
 });
 if ($('btnBackToAtividade')) $('btnBackToAtividade').addEventListener('click', () => { pararSalvamentoNuvemPeriodico(); goToPage('aufgabe'); });
 let envioEmAndamento = false;
@@ -944,13 +996,9 @@ async function enviarEntregaTurma(text, ctx = contextoEnvio()) {
 
 async function limparRascunhoConfirmado(ctx, textoOriginal){
   if (!contextoAindaAtivo(ctx)) return;
-  const key = draftKeyAtual();
+  const key = draftKeyAtual(ctx.draft);
   try {
-    const raw = key && localStorage.getItem(key);
-    if (raw) {
-      const draft = JSON.parse(raw);
-      if (draft.id === ctx.draft && draft.text === textoOriginal) localStorage.removeItem(key);
-    }
+    if (lerRascunhoLocal(key)?.texto === textoOriginal) localStorage.removeItem(key);
   } catch(e) { /* preservar em caso de dúvida */ }
   try {
     // Não excluir outro rascunho gravado por um segundo dispositivo.
@@ -960,8 +1008,7 @@ async function limparRascunhoConfirmado(ctx, textoOriginal){
     const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
     if (!contextoAindaAtivo(ctx) || !row || row.user_id !== ctx.user || row.texto !== textoOriginal
         || !row.atualizado_em || draftIdFrom(row.niveau,row.tipo_key,row.aufgaba_obj) !== ctx.draft) return;
-    const res = await fetchEnvio('rascunhos?user_id=eq.' + encodeURIComponent(ctx.user)
-      + '&atualizado_em=eq.' + encodeURIComponent(row.atualizado_em), {method:'DELETE'});
+    const res = await apagarVersaoRascunhoNuvem(row);
     if (!res.ok) console.warn('Rascunho original mantido após confirmação.');
   } catch(e) { /* entrega confirmada; manter rascunho é mais seguro */ }
 }
@@ -995,7 +1042,6 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
   const btn = $('btnSenden');
   btn.disabled = true;
   entrada.readOnly = true;
-  clearTimeout(draftSaveTimer);
   const localSalvo = salvarRascunho();
   pararSalvamentoNuvemPeriodico();
   try {
@@ -1011,18 +1057,21 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
       statusEnvio('Entrega confirmada.');
       await limparRascunhoConfirmado(ctx, textoOriginal);
     } else {
-      // A prática livre mantém seu rascunho até A-04 validar a gravação de feedback.
-      pararCronometro();
+      $('feedbackPersistence').textContent = '';
+      $('entregaEnviada').style.display = 'none';
+      statusEnvio('Solicitando correção…');
+      await runKorrektur(text, ctx);
+      if (!contextoAindaAtivo(ctx)) return;
       state._textoEnviado = text;
+      pararCronometro();
       state.maxPage = Math.max(state.maxPage, 3);
       goToPage('korrektur');
-      $('loadingResult').style.display = 'block';
-      $('feedback').style.display = 'none';
-      await runKorrektur(text);
+      statusEnvio('');
     }
   } catch(e) {
     if (contextoAindaAtivo(ctx)) {
-      statusEnvio((e?.message || 'Não foi possível confirmar a operação.') +
+      const mensagem = state.classroomSubmission ? e?.message : mensagemErroAmigavel(e);
+      statusEnvio((mensagem || 'Não foi possível confirmar a operação.') +
         (localSalvo ? ' Rascunho local mantido.' : ' Texto mantido no editor; copie antes de recarregar.'));
       iniciarSalvamentoNuvemPeriodico();
     }
@@ -1034,13 +1083,13 @@ if ($('btnSenden')) $('btnSenden').addEventListener('click', async () => {
 });
 
 /* ---------- Page: korrektur ---------- */
-async function runKorrektur(text){
+async function runKorrektur(text, ctx){
   if (state.niveau === 'B1') {
-    await runKorrekturDSD1(text);
+    await runKorrekturDSD1(text, ctx);
   } else if (state.niveau === 'A2') {
-    await runKorrekturIVA2(text);
+    await runKorrekturIVA2(text, ctx);
   } else {
-    await runKorrekturGenerico(text);
+    await runKorrekturGenerico(text, ctx);
   }
 }
 
@@ -1052,7 +1101,7 @@ async function runKorrektur(text){
    5 Kriterien, Skala 4-3-2-1-0 pro Kriterium, max. 20 Punkte.
    A2 nach GER gilt als erreicht ab 12 Punkten.
    ============================================================ */
-async function runKorrekturIVA2(text){
+async function runKorrekturIVA2(text, ctx){
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext ? `\nAusgangstext: ${state.aufgabaObj.quelltext}` : '';
 
@@ -1115,28 +1164,23 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
 }
 "vokabelkarten": maximal 5 nützliche Vokabeln zum Wiederholen. Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträge (wichtigste zuerst). Halte "begruendung" kurz und prägnant.`;
 
-  try {
-    const raw = await callGemini(prompt, 6000);
-    const json = extractJson(raw);
-    renderFeedbackIVA2(json);
-    const feedbackSimples = {
-      niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
-      status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
-      erfuellung: json.schritt2_bewertung?.inhalt?.begruendung || '',
-      aufbau: json.schritt2_bewertung?.textaufbau?.begruendung || '',
-      sprache: json.schritt2_bewertung?.grammatik?.begruendung || '',
-      tipp: json.schritt5_feedback?.naechstes_lernziel || '',
-      korrekturen: (json.schritt4_sprachanalyse?.grammatikfehler || []).map(f => ({
-        original: f.original, korrektur: f.zielstruktur, erklaerung: f.kategorie
-      }))
-    };
-    await salvarHistorico(state._textoEnviado || '', feedbackSimples, json.vokabelkarten);
-  } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
-  }
+  const raw = await callGemini(prompt, 6000);
+  const json = extractJson(raw);
+  if (!contextoAindaAtivo(ctx)) return;
+  if (typeof json?.schritt3_belegsammlung?.niveaueinschaetzung !== 'string' || !json?.schritt3_belegsammlung?.niveaueinschaetzung.trim()) throw new Error('JSON de correção incompleto.');
+  renderFeedbackIVA2(json);
+  const feedbackSimples = {
+    niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
+    status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
+    erfuellung: json.schritt2_bewertung?.inhalt?.begruendung || '',
+    aufbau: json.schritt2_bewertung?.textaufbau?.begruendung || '',
+    sprache: json.schritt2_bewertung?.grammatik?.begruendung || '',
+    tipp: json.schritt5_feedback?.naechstes_lernziel || '',
+    korrekturen: (json.schritt4_sprachanalyse?.grammatikfehler || []).map(f => ({
+      original: f.original, korrektur: f.zielstruktur, erklaerung: f.kategorie
+    }))
+  };
+  await salvarHistorico(text, feedbackSimples, json.vokabelkarten);
 }
 
 function renderFeedbackIVA2(json){
@@ -1198,7 +1242,7 @@ function renderFeedbackIVA2(json){
 /* ============================================================
    DSD I (B1) — Superprompt oficial, 5 Schritte, 8 Kategorien
    ============================================================ */
-async function runKorrekturDSD1(text){
+async function runKorrekturDSD1(text, ctx){
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext
     ? `\nForum-Aussagen/Ausgangstext:\n${state.aufgabaObj.quelltext}` : '';
@@ -1263,28 +1307,23 @@ Punkte pro Kategorie: 0-3. Gesamt: max 24 Punkte. Halte "begruendung" und die "b
 "vokabelkarten": maximal 5 nützliche Vokabeln zum Wiederholen — entweder falsch verwendete Wörter (korrigiert) oder thematisch passende neue Wörter, die der Schüler noch lernen sollte.
 Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträge (wichtigste zuerst), um die Antwort nicht zu lang werden zu lassen.`;
 
-  try {
-    const raw = await callGemini(prompt, 8000);
-    const json = extractJson(raw);
-    renderFeedbackDSD1(json);
-    const feedbackSimples = {
-      niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
-      status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
-      erfuellung: json.schritt2_bewertung?.gesamteindruck?.begruendung || '',
-      aufbau: json.schritt2_bewertung?.strukturen?.begruendung || '',
-      sprache: json.schritt2_bewertung?.grammatik?.begruendung || '',
-      tipp: json.schritt5_feedback?.naechstes_lernziel || '',
-      korrekturen: (json.schritt4_sprachanalyse?.grammatikfehler || []).map(f => ({
-        original: f.original, korrektur: f.zielstruktur, erklaerung: f.kategorie
-      }))
-    };
-    await salvarHistorico(state._textoEnviado || '', feedbackSimples, json.vokabelkarten);
-  } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
-  }
+  const raw = await callGemini(prompt, 8000);
+  const json = extractJson(raw);
+  if (!contextoAindaAtivo(ctx)) return;
+  if (typeof json?.schritt3_belegsammlung?.niveaueinschaetzung !== 'string' || !json?.schritt3_belegsammlung?.niveaueinschaetzung.trim()) throw new Error('JSON de correção incompleto.');
+  renderFeedbackDSD1(json);
+  const feedbackSimples = {
+    niveau_einschaetzung: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
+    status: json.schritt3_belegsammlung?.niveaueinschaetzung || '—',
+    erfuellung: json.schritt2_bewertung?.gesamteindruck?.begruendung || '',
+    aufbau: json.schritt2_bewertung?.strukturen?.begruendung || '',
+    sprache: json.schritt2_bewertung?.grammatik?.begruendung || '',
+    tipp: json.schritt5_feedback?.naechstes_lernziel || '',
+    korrekturen: (json.schritt4_sprachanalyse?.grammatikfehler || []).map(f => ({
+      original: f.original, korrektur: f.zielstruktur, erklaerung: f.kategorie
+    }))
+  };
+  await salvarHistorico(text, feedbackSimples, json.vokabelkarten);
 }
 
 /* ============================================================
@@ -1293,7 +1332,7 @@ Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträ
    (mesmo modelo do superprompt DSD I, mas com os critérios corretos
    para IVA 2 e DSD II).
    ============================================================ */
-async function runKorrekturGenerico(text){
+async function runKorrekturGenerico(text, ctx){
   const meta = currentMeta();
   const quelltextInfo = state.aufgabaObj.quelltext ? `\nAusgangstext/Grafikbeschreibung: ${state.aufgabaObj.quelltext}` : '';
 
@@ -1313,17 +1352,12 @@ Antworte NUR mit einem JSON-Objekt, keine Einleitung, keine Markdown-Backticks, 
 "vokabelkarten": 3-5 nützliche Vokabeln zum Wiederholen — entweder falsch verwendete Wörter (korrigiert) oder thematisch passende neue Wörter.
 Maximal 6 Korrekturen, wichtigste zuerst.`;
 
-  try {
-    const raw = await callGemini(prompt, 3800);
-    const json = extractJson(raw);
-    renderFeedbackGenerico(json);
-    await salvarHistorico(state._textoEnviado || '', json, json.vokabelkarten);
-  } catch(e) {
-    console.error(e);
-    $('loadingResult').style.display = 'none';
-    $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
-  }
+  const raw = await callGemini(prompt, 3800);
+  const json = extractJson(raw);
+  if (!contextoAindaAtivo(ctx)) return;
+  if (typeof json?.erfuellung !== 'string' || !json?.erfuellung.trim()) throw new Error('JSON de correção incompleto.');
+  renderFeedbackGenerico(json);
+  await salvarHistorico(text, json, json.vokabelkarten);
 }
 
 function renderFeedbackGenerico(json){
@@ -1470,9 +1504,13 @@ Der Text soll ein realistisches, gut geschriebenes Beispiel für dieses Niveau s
   btn.textContent = '📄 Musterlösung anzeigen';
 });
 
-if ($('btnNeueTextsorte')) $('btnNeueTextsorte').addEventListener('click', () => { state.maxPage = 0; goToPage('config'); });
+if ($('btnNeueTextsorte')) $('btnNeueTextsorte').addEventListener('click', async () => {
+  state.maxPage = 0;
+  goToPage('config');
+  renderAvisosRascunhos(await verificarRascunhoNuvem());
+});
 if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
-  $('textInput').value=''; updateWordCount(); renderAufgabeInline(); goToPage('schreiben'); iniciarCronometro();
+  $('textInput').value=''; restaurarRascunho(); updateWordCount(); renderAufgabeInline(); goToPage('schreiben'); iniciarCronometro();
   iniciarSalvamentoNuvemPeriodico();
   if ($('musterloesungResult')) $('musterloesungResult').innerHTML = '';
   if ($('btnMusterloesung')) $('btnMusterloesung').textContent = '📄 Musterlösung anzeigen';
@@ -1482,7 +1520,7 @@ if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
 (async function init(){
   const authed = await initAuth();
   if (!authed) return;
-  await loadBank();
+  const bankReady = loadBank();
   renderNiveauRow();
   renderTeileRow();
   renderNiveauRowReal();
@@ -1497,7 +1535,7 @@ if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
     const params = new URLSearchParams(location.search);
     const taskId = params.get('aufgabe_id') || params.get('id');
     if (taskId) {
-      const resTask = await sbFetch(
+      const resTask = await fetchEnvio(
         `aufgabas_turma?id=eq.${encodeURIComponent(taskId)}&select=id,turma_id,niveau,aufgabenstellung,created_at&limit=1`
       );
       if (resTask.ok) {
@@ -1558,14 +1596,23 @@ if ($('btnNochmal')) $('btnNochmal').addEventListener('click', () => {
     console.warn('[Klassenaufgabe] localStorage-Übergabe konnte nicht gelesen werden:', e);
   }
 
-  const rascunhoNuvem = classroomDraft || await verificarRascunhoNuvem();
-  if (rascunhoNuvem) {
-    if (classroomDraft) {
-      retomarRascunhoNuvem(rascunhoNuvem);
-    } else {
-      renderAvisoRascunhoNuvem(rascunhoNuvem);
+  if (classroomDraft) {
+    retomarRascunhoNuvem(classroomDraft);
+    if (!$('textInput').value.trim()) {
+      const ctx = contextoEnvio();
+      const cloud = await verificarRascunhoNuvem();
+      if (cloud?.texto?.trim() && cloud.user_id === ctx.user && contextoAindaAtivo(ctx)
+          && !$('textInput').value.trim() && ctx.draft === draftIdFrom(cloud.niveau, cloud.tipo_key, cloud.aufgaba_obj)) {
+        retomarRascunhoNuvem(cloud);
+      }
     }
+  } else {
+    renderAvisosRascunhos(null);
+    const cloud = await verificarRascunhoNuvem();
+    if (state.page === 'config') renderAvisosRascunhos(cloud);
   }
+  await bankReady;
+  if (modusAtual === 'real') renderMsPicker();
 })();
 
 /* ================================================================
@@ -1616,7 +1663,7 @@ function renderCronometro(){
 async function salvarHistorico(texto, feedback, vokabelkarten){
   try {
     const meta = currentMeta();
-    await sbFetch('historico', {
+    const saved = await sbFetch('historico', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({
@@ -1635,9 +1682,10 @@ async function salvarHistorico(texto, feedback, vokabelkarten){
         korrekturen: JSON.stringify(feedback.korrekturen || []),
       })
     });
+    if (!saved.ok) throw new Error('Gravação do histórico recusada.');
     await salvarVocabulario(vokabelkarten, state.niveau);
   } catch(e) {
-    console.warn('Histórico não salvo:', e);
+    $('feedbackPersistence').textContent = 'A correção está visível, mas a gravação no histórico não foi confirmada. O rascunho foi mantido.';
   }
 }
 
