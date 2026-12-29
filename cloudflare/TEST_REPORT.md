@@ -64,7 +64,7 @@ Login de uma pessoa com Turnstile ligado, Google e e-mail reais, leitor de tela,
 | Regras quebradas de propósito | GitHub | 44/44 pegas |
 | Pontuação do teste de IA | GitHub | passou |
 | Cópia diária no site publicado, pelo agendador da Cloudflare | homologação, 29/12 11:12 UTC | arquivo no R2, 30 tabelas, contagens iguais às do banco |
-| Safari, neste commit | GitHub, macOS | **não rodou**: a máquina ficou na fila e foi cancelada. Último Safari aprovado: 28/12, commit `486e9e3` |
+| Safari de verdade, simuladores de iPhone e iPad, WebKit | GitHub, macOS | passaram no commit `b2887d9`, que só muda documentos |
 
 Revisão independente do código novo: 13 falhas achadas e corrigidas antes de publicar. As principais: cópia antiga trazia de volta conta excluída; retenção de 31 dias em vez de 30; cadastro falso podia gastar a cota de senhas; convite dizia "enviado" sem ter saído.
 
