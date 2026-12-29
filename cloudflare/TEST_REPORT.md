@@ -101,3 +101,14 @@ A exclusão foi feita com os mesmos comandos do programa, não pela tela do admi
 ## Ensaio da migração no D1 definitivo, 29/12/2026
 
 Resultados em [MIGRACAO.md](MIGRACAO.md).
+
+## Rodada de 29/12/2026, noite, commit `8803bb2`
+
+| O quê | Resultado |
+|---|---|
+| Regras quebradas de propósito | 49 de 49 percebidas |
+| Migração: carga parcial, cortes, bloqueio com 8 conexões gravando, volta | todas; ver MIGRACAO.md |
+| Chromium, Firefox, Pixel 7 | tudo passou, com acessibilidade nos dois temas |
+| WebKit de mesa, iPhone e iPad; Safari no Mac e nos simuladores | 60 de 60 em cada um dos três; 10 de 10 em cada um dos três, no commit `1426687` |
+
+**Defeitos achados e consertados:** a correção mostrava o total que a IA dizia, sem conferir a soma; uma resposta sem nível ou sem pontos virava correção no histórico; na correção livre, recarregar a página perdia o texto, e "Nova correção" limpava mesmo sem o histórico confirmar.
