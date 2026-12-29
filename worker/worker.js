@@ -51699,18 +51699,29 @@ function mailer(env2) {
 __name(mailer, "mailer");
 var MAIL_DAY = 100;
 var NOTICE_DAY = 60;
-var NOTICES = ["feedback", "accepted", "refused"];
-function sendMail(c, to, kind, value) {
+var SIGNUP_DAY = 70;
+var LIMIT = { feedback: NOTICE_DAY, accepted: NOTICE_DAY, refused: NOTICE_DAY, confirm: SIGNUP_DAY, exists: SIGNUP_DAY };
+async function deliver(c, to, kind, value) {
   const service = mailer(c.env);
   if (!service) return false;
-  c.waitUntil((async () => {
-    const slot = await c.db.prepare("INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent").bind(iso().slice(0, 10), NOTICES.includes(kind) ? NOTICE_DAY : MAIL_DAY).first();
+  try {
+    const slot = await c.db.prepare("INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent").bind(iso().slice(0, 10), LIMIT[kind] || MAIL_DAY).first();
     if (!slot) throw new Error("daily limit");
-    await service.send({ id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) });
-  })().catch((e) => console.log(JSON.stringify({ event: "mail_failed", id: c.id, kind, reason: String(e?.message).slice(0, 60) }))));
-  return true;
+    const mail = { id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) };
+    for (let left = 2; ; left--) try {
+      await service.send(mail);
+      return true;
+    } catch (e) {
+      if (!left || /^mail 4(?!29)/.test(e?.message)) throw e;
+      await new Promise((r) => setTimeout(r, (3 - left) * 700 + Math.random() * 500));
+    }
+  } catch (e) {
+    console.log(JSON.stringify({ event: "mail_failed", id: c.id, kind, reason: String(e?.message).slice(0, 60) }));
+    return false;
+  }
 }
-__name(sendMail, "sendMail");
+__name(deliver, "deliver");
+var sendMail = /* @__PURE__ */ __name((c, ...mail) => c.waitUntil(deliver(c, ...mail)), "sendMail");
 
 // src/auth.mjs
 var enc2 = new TextEncoder();
@@ -52671,6 +52682,18 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
 }
 __name(generate2, "generate");
 
+// src/erase.mjs
+var works = "(SELECT id FROM entregas_turma WHERE aluno_id=?1)";
+var ERASE = [
+  "ai_school_attempts WHERE delivery_id IN " + works,
+  "ai_school_review_versions WHERE delivery_id IN " + works,
+  ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "turma_pedidos", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
+  '"user" WHERE id=?1',
+  // the rest cascades
+  "privacy_requests WHERE user_id=?1"
+  // last: the admin's condition reads it
+];
+
 // src/admin.mjs
 var OWN = { perfis: "user_id", turma_membros: "user_id", entregas_turma: "aluno_id", historico: "user_id", erros_aprendizagem: "user_id", vocabulario: "user_id", rascunhos: "user_id", privacy_preferences: "user_id", privacy_events: "user_id", privacy_requests: "user_id", ai_reservations: "user_id" };
 async function exportData(c, actor) {
@@ -52703,8 +52726,7 @@ var operations = {
       log(c.db, a.id, "ACCOUNT_INVITE", id, { role: b.role })
     ]);
     const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + id, "", 72 * 36e5);
-    const mailed = sendMail(c, email3, "invite", link);
-    return mailed ? { state: "mailed" } : { state: "link", link };
+    return await deliver(c, email3, "invite", link) ? { state: "mailed" } : { state: "link", link };
   },
   // For an expired invite, or someone without a working mailbox. Never for another admin.
   async link(c, a, b) {
@@ -52712,7 +52734,7 @@ var operations = {
     if (!u) return { state: "unavailable" };
     await log(c.db, a.id, "PASSWORD_LINK", u.id, {}).run();
     const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + u.id, "", 72 * 36e5);
-    return sendMail(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
+    return await deliver(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
   },
   async suspend(c, a, b) {
     if (!UUID2.test(b.id || "") || typeof b.on !== "boolean") fail2(400, "invalid_field");
@@ -52744,22 +52766,16 @@ var operations = {
     if (!r) return { state: "unavailable" };
     const erase = b.action === "complete" && r.kind === "delete";
     if (erase && r.role !== "student") return { state: "blocked" };
-    const at = iso(), works = "(SELECT id FROM entregas_turma WHERE aluno_id=?1)";
+    const at = iso();
     const won = "EXISTS(SELECT 1 FROM privacy_requests WHERE request_id=?2 AND state='completed' AND closed_by=?3 AND closed_at=?4)";
+    if (erase) await c.env.STORAGE?.put("erased/" + r.user_id, at);
     const done = await c.db.batch([
       c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === "complete" ? "completed" : "denied", a.id, at),
       c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), a.id, erase ? "ACCOUNT_ERASE" : "DATA_REQUEST_CLOSE", erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
-      ...erase ? [
-        "ai_school_attempts WHERE delivery_id IN " + works,
-        "ai_school_review_versions WHERE delivery_id IN " + works,
-        ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "turma_pedidos", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
-        '"user" WHERE id=?1',
-        // the rest cascades
-        "privacy_requests WHERE user_id=?1"
-        // last: the condition reads it
-      ].map((q) => c.db.prepare("DELETE FROM " + q + " AND " + won).bind(r.user_id, b.id, a.id, at)) : []
+      ...erase ? ERASE.map((q) => c.db.prepare("DELETE FROM " + q + " AND " + won).bind(r.user_id, b.id, a.id, at)) : []
     ]);
     if (erase && done[0].meta.changes === 1) sendMail(c, r.email, "erased");
+    else if (erase) await c.env.STORAGE?.delete("erased/" + r.user_id);
     return { state: done[0].meta.changes === 1 ? erase ? "erased" : "closed" : "unavailable" };
   },
   async classes(c) {
@@ -52803,46 +52819,72 @@ async function backup(env2, now2 = Date.now()) {
   const tables = Object.fromEntries(names.map((n, i) => [n, rows[i].results]));
   const key = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows[i].results.length])), tables });
   await env2.STORAGE.put(key, body);
-  const old = "backup/" + iso(now2 - KEEP_DAYS * DAY3).slice(0, 10), list = await env2.STORAGE.list({ prefix: "backup/" });
-  const gone = list.objects.map((o) => o.key).filter((k) => k < old);
-  if (gone.length) await env2.STORAGE.delete(gone);
-  return { event: "backup", key, bytes: body.length, rows: rows.reduce((n, r) => n + r.results.length, 0), removed: gone.length };
+  return { event: "backup", key, bytes: body.length, rows: rows.reduce((n, r) => n + r.results.length, 0) };
 }
 __name(backup, "backup");
+async function expire(env2, now2 = Date.now()) {
+  const day2 = /* @__PURE__ */ __name((n) => iso(now2 - n * DAY3).slice(0, 10), "day"), all = /* @__PURE__ */ __name(async (prefix) => {
+    const out = [];
+    let cursor;
+    do {
+      const l = await env2.STORAGE.list({ prefix, cursor });
+      out.push(...l.objects);
+      cursor = l.truncated ? l.cursor : null;
+    } while (cursor);
+    return out;
+  }, "all");
+  const gone = [...(await all("backup/")).filter((o) => o.key.slice(7, 17) <= day2(KEEP_DAYS)), ...(await all("erased/")).filter((o) => iso(+new Date(o.uploaded)).slice(0, 10) < day2(KEEP_DAYS + 2))].map((o) => o.key);
+  for (let i = 0; i < gone.length; i += 1e3) await env2.STORAGE.delete(gone.slice(i, i + 1e3));
+  return gone.length;
+}
+__name(expire, "expire");
 async function warnings(env2, now2 = Date.now()) {
   const since = iso(now2 - DAY3), day2 = since.slice(0, 10), today2 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
-  const [locked, mails, ai, failed, asked, size] = await env2.DB.batch([
+  const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
     one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since),
     one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
     one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today2),
-    one("SELECT count(*) n,coalesce(sum(outcome='failure'),0) bad FROM ai_reservations WHERE day>=?1", day2),
+    one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
+    // no outcome after an hour: cut off
     one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
+    one("SELECT coalesce(max(neurons),0) n FROM ai_neurons_day WHERE day>=?1", day2),
     one("SELECT 1 n")
   ]);
   const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
   if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
   if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
+  else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
   else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  if (n(ai) >= 320) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400`);
+  if (n(ai) >= 320 || n(brain) >= 7200) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de 9000 neur\xF4nios`);
   if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
   if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
-  if (mb >= 400) out.push(`Banco com ${mb} MB de 500`);
+  if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
+  if (mailer(env2) && !env2.TURNSTILE_SECRET) out.push("Cadastro aberto sem Turnstile");
+  const copies = (await env2.STORAGE.list({ prefix: "backup/" })).objects.map((o) => o.key);
+  if (copies.some((k) => k < `backup/${today2}`) && !copies.includes(`backup/${iso(now2 - DAY3).slice(0, 10)}.json`)) out.push("Falta a c\xF3pia de seguran\xE7a de ontem");
   return out;
 }
 __name(warnings, "warnings");
-async function care(env2) {
-  let saved;
-  const found = await warnings(env2).catch((e) => ["Confer\xEAncia di\xE1ria falhou: " + String(e?.message).slice(0, 80)]);
-  try {
-    saved = await backup(env2);
-    console.log(JSON.stringify(saved));
-  } catch (e) {
-    found.push("C\xF3pia de seguran\xE7a falhou: " + String(e?.message).slice(0, 80));
-  }
-  if (!found.length) return;
-  console.error(JSON.stringify({ event: "alert", found }));
-  const service = env2.ALERT_EMAIL && mailer(env2);
-  if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") });
+async function care(env2, cleanup2) {
+  const say = /* @__PURE__ */ __name(async (found) => {
+    if (!found.length) return;
+    console.error(JSON.stringify({ event: "alert", found }));
+    const service = env2.ALERT_EMAIL && mailer(env2);
+    if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") }).catch((e) => console.error(JSON.stringify({ event: "alert_mail_failed", reason: String(e?.message).slice(0, 80) })));
+  }, "say");
+  const late = [], part = /* @__PURE__ */ __name(async (name, f) => {
+    try {
+      return await f();
+    } catch (e) {
+      late.push(name + " falhou: " + String(e?.message).slice(0, 80));
+    }
+  }, "part");
+  if (cleanup2) await part("Limpeza di\xE1ria", () => cleanup2(env2.DB));
+  await part("Apagar c\xF3pias vencidas", () => expire(env2));
+  await say([...await part("Confer\xEAncia di\xE1ria", () => warnings(env2)) || [], ...late.splice(0)]);
+  const saved = await part("C\xF3pia de seguran\xE7a", () => backup(env2));
+  if (saved) console.log(JSON.stringify(saved));
+  await say(late);
 }
 __name(care, "care");
 
@@ -52860,7 +52902,7 @@ function aiHandler(c, actor, requestId, images) {
     schoolAttempt: staffOnly((id, delivery2, request, action, feedback) => schoolAttempt(db, actor, delivery2, request, action, feedback)),
     schoolReview: staffOnly((id, delivery2, request, action, version2, feedback, reason) => schoolReview(db, actor, delivery2, request, action, version2, feedback, reason, async () => {
       const pupil = await db.prepare('SELECT u.email FROM entregas_turma d JOIN "user" u ON u.id=d.aluno_id WHERE d.id=?1').bind(delivery2).first();
-      sendMail(c, pupil.email, "feedback", c.url.origin + "/trainer-hub");
+      if (pupil) sendMail(c, pupil.email, "feedback", c.url.origin + "/trainer-hub");
     })),
     privacyPreferences: /* @__PURE__ */ __name(async (user, request, action, ...rest) => {
       const again = action === "delete" && await db.prepare("SELECT 1 x FROM privacy_requests WHERE user_id=?1 AND kind='delete' AND state='pending'").bind(user).first();
@@ -52896,7 +52938,10 @@ var RPC = {
   sprach_class_requests: /* @__PURE__ */ __name((c, a, b) => classRequests(c.db, a, b?.p_turma), "sprach_class_requests"),
   async sprach_answer_request(c, a, b) {
     const done = await answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept);
-    if (done) sendMail(c, (await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(b.p_user).first()).email, b.p_accept ? "accepted" : "refused", c.url.origin + "/trainer-hub");
+    if (done) c.waitUntil((async () => {
+      const u = await c.db.prepare('SELECT email,EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?2 AND user_id=?1) member FROM "user" WHERE id=?1').bind(b.p_user, b.p_turma).first();
+      if (u && !!u.member === b.p_accept) await deliver(c, u.email, b.p_accept ? "accepted" : "refused", c.url.origin + "/trainer-hub");
+    })());
     return done;
   },
   sprach_remove_member: /* @__PURE__ */ __name((c, a, b) => removeMember(c.db, a, b?.p_class, b?.p_member), "sprach_remove_member"),
@@ -52932,7 +52977,7 @@ async function route(c) {
 }
 __name(route, "route");
 var worker_default = {
-  scheduled: /* @__PURE__ */ __name((event, env2, ctx) => ctx.waitUntil(Promise.allSettled([cleanup(env2.DB), care(env2)])), "scheduled"),
+  scheduled: /* @__PURE__ */ __name((event, env2, ctx) => ctx.waitUntil(care(env2, cleanup)), "scheduled"),
   async fetch(request, env2, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {
