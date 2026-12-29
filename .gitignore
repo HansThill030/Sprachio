@@ -1,5 +1,0 @@
-cloudflare/dist/
-cloudflare/.local/
-node_modules/
-.wrangler/
-.dev.vars
