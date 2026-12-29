@@ -1,6 +1,7 @@
 // Provider switch. AI_PROVIDER=workers-ai uses the AI binding; anything else is the labelled mock.
 // Workers AI was chosen over Gemini: Gemini's API terms exclude apps likely to be used by under-18s.
 import { fail, iso } from './auth.mjs';
+import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
 import { generate as mock } from './mock.mjs';
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
@@ -65,6 +66,21 @@ const settle = (db, actor, day, reserved, spent) => [
   db.prepare('UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2').bind(actor.id, day, spent - reserved)
 ];
 
+// Now and then a request sits in the queue of Workers AI for a minute while a newer one is answered in seconds.
+// So a second one starts after 15 seconds, or at once after an error; the first answer wins and the other is dropped.
+export const answer = (run, slow = 15000, limit = 60000) => new Promise((resolve, reject) => {
+  const stop = new AbortController();
+  let calls = 0, open = 0, second;
+  const end = (settle, value) => { clearTimeout(second); clearTimeout(last); settle(value); stop.abort(); };
+  const start = () => {
+    calls++; open++;
+    run(stop.signal).then(out => end(resolve, { out, calls }), e => { open--; if (calls < 2) { clearTimeout(second); start(); } else if (!open) end(reject, e); });
+  };
+  const last = setTimeout(() => end(reject, new ApiError(504, 'model_timeout')), limit);
+  second = setTimeout(start, slow);
+  start();
+});
+
 export async function generate(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
   if (provider(c.env) === 'mock') return mock({ prompt, operation, images });
   const day = iso().slice(0, 10);
@@ -73,20 +89,20 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day, worst);
   const content = images.length ? [{ type: 'text', text: prompt + PHOTO }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
-  let out;
-  try { out = await c.env.AI.run(MODEL, {
+  let out, calls;
+  try { ({ out, calls } = await answer(signal => c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
     max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
     ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
       : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
-  }); } catch (e) { await c.db.batch(settle(c.db, actor, day, worst, input)); throw e; }
+  }, { signal }))); } catch (e) { await c.db.batch(settle(c.db, actor, day, worst, input * 2)); throw e; }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
-  const spent = usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst);
+  const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst)); // a dropped request still counts
   await c.db.batch([
     ...settle(c.db, actor, day, worst, spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
-  const answer = choice?.message?.content;
-  if (choice?.finish_reason !== 'stop' || typeof answer !== 'string' || !answer.trim()) fail(502, 'invalid_model_output');
-  return tidy(answer, operation, images.length > 0);
+  const reply = choice?.message?.content;
+  if (choice?.finish_reason !== 'stop' || typeof reply !== 'string' || !reply.trim()) fail(502, 'invalid_model_output');
+  return tidy(reply, operation, images.length > 0);
 }

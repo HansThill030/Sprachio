@@ -1,7 +1,7 @@
 // API contract, run unchanged against local SQLite and against the real D1 inside workerd.
 // All people are fictitious (@example.test) and are removed at the end.
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
-import { tidy } from '../src/ai.mjs';
+import { tidy, answer } from '../src/ai.mjs';
 import { MAILS, mailer, NOTICE_DAY } from '../src/mail.mjs';
 import { warnings } from '../src/care.mjs';
 
@@ -325,13 +325,22 @@ export async function runContract(app, env, origin, part) {
     ok('cut-off answer is an error, not feedback', (await call(B, 'POST', 'practice', { prompt: 'JSON', max_tokens: 500 })).status === 502);
     reply.finish = 'stop'; reply.fail = true;
     ok('model outage is reported and closed as failure', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 500 })).status === 503 && (await sql("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);
+    ok('a failed request is asked once more', seen.length === sofar + 3);
+    const wait = (ms, v) => signal => new Promise((y, n) => { setTimeout(v instanceof Error ? n : y, ms, v); signal.addEventListener('abort', () => dropped++); });
+    let dropped = 0, turn = 0;
+    const race = await answer(s => turn++ ? wait(5, 'new')(s) : wait(300, 'old')(s), 20, 400);
+    ok('a stuck request loses against a second one', race.out === 'new' && race.calls === 2 && dropped === 2, race);
+    const quick = await answer(wait(5, 'one'), 50, 400);
+    ok('a normal answer costs one request', quick.calls === 1 && quick.out === 'one', quick);
+    turn = 0;
+    ok('no answer at all ends as a timeout', await answer(s => (turn++, wait(500, 'late')(s)), 20, 60).then(() => 0, e => e.status === 504 && e.code === 'model_timeout' && turn === 2));
     reply.fail = false;
     const keep = await used();
     await sql('UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1', dayKey).run();
-    ok('free daily budget stops the call before the model', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 8000 })).status === 429 && seen.length === sofar + 2);
+    ok('free daily budget stops the call before the model', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 8000 })).status === 429 && seen.length === sofar + 3);
     await sql('UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1', dayKey, keep).run();
     await sql('UPDATE ai_user_day SET neurons=890 WHERE user_id=?1', B.id).run();
-    ok('one person cannot use up the budget of the day', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 1000 })).status === 429 && seen.length === sofar + 2 && Math.abs(await used() - keep) < .01);
+    ok('one person cannot use up the budget of the day', (await call(B, 'POST', 'practice', { prompt: 'x', max_tokens: 1000 })).status === 429 && seen.length === sofar + 3 && Math.abs(await used() - keep) < .01);
     await sql('UPDATE ai_user_day SET neurons=0 WHERE user_id=?1', B.id).run();
     const task4 = { ...task, id: uid() };
     await call(T, 'POST', 'aufgabas_turma', task4);

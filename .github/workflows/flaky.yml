@@ -24,6 +24,6 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
-      - run: npm ci && node build.mjs && npx playwright install --with-deps ${{ matrix.engine }} >/dev/null
+      - run: npm ci && node build.mjs && npm install --no-save --no-audit --no-fund axe-core@4.11.0 >/dev/null && npx playwright install --with-deps ${{ matrix.engine }} >/dev/null
       - run: node test/${{ matrix.file }}
         env: { ENGINE: '${{ matrix.engine }}', LATE: '${{ matrix.late }}' }
