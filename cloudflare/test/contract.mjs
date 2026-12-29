@@ -10,7 +10,7 @@ const uid = () => crypto.randomUUID();
 // part 1 or 2 runs half of the checks: one Worker request on the free plan may call D1 at most 1000 times.
 export async function runContract(app, env, origin, part) {
   // never the real bucket: the copy of a test run is not a backup
-  const kept = new Map(), store = { put: async (k, v) => { kept.set(k, v); }, delete: async ks => { for (const k of [].concat(ks)) kept.delete(k); }, list: async ({ prefix }) => ({ objects: [...kept.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, uploaded: new Date() })) }) };
+  const bucket = new Map(), store = { put: async (k, v) => { bucket.set(k, v); }, delete: async ks => { for (const k of [].concat(ks)) bucket.delete(k); }, list: async ({ prefix }) => ({ objects: [...bucket.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, uploaded: new Date() })) }) };
   const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), PASS = 'Teste-' + uid(), times = {};
   const jobs = [];
   const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', STORAGE: store, ALERT_EMAIL: 'dono@example.test', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, RESEND_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
@@ -377,7 +377,7 @@ export async function runContract(app, env, origin, part) {
     ok('erasing removes the account and its work', (await admin(M, 'close-request', { id: ticket, action: 'complete' })).data.state === 'erased' && (await call(guest, 'GET', 'historico')).status === 401 && (await sql('SELECT (SELECT count(*) FROM "user" WHERE id=?1)+(SELECT count(*) FROM entregas_turma WHERE aluno_id=?1)+(SELECT count(*) FROM turma_membros WHERE user_id=?1)+(SELECT count(*) FROM privacy_requests WHERE user_id=?1) n', guest.id).first()).n === 0);
     ok('erasing is audited without naming the person', (r = await sql("SELECT target_user_id,metadata FROM audit_logs WHERE actor_id=?1 AND action='ACCOUNT_ERASE'", M.id).first()) && r.target_user_id === null && !r.metadata.includes(guest.id));
     ok('erasure is confirmed when asked and when done', (await told(guest.email, 'erasureAsked')).length === 1 && (await told(guest.email, 'erased')).length === 1);
-    ok('erasure leaves a mark for restored copies', [...kept.keys()].filter(k => k.startsWith('erased/')).length === 1);
+    ok('erasure leaves a mark for restored copies', [...bucket.keys()].filter(k => k.startsWith('erased/')).length === 1);
     ok('closed request cannot run twice', (await admin(M, 'close-request', { id: ticket, action: 'complete' })).data.state === 'unavailable');
     ok('admin switches class AI off and on', (await admin(M, 'class-ai', { id: klass.id, enabled: false })).data.state === 'saved' && !await sql('SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1', klass.id).first() && (await admin(M, 'class-ai', { id: klass.id, enabled: true })).data.state === 'saved' && (await admin(M, 'classes')).data.find(x => x.id === klass.id).active === true);
 
@@ -440,7 +440,7 @@ export async function runContract(app, env, origin, part) {
     const guess = []; for (let i = 0; i < 12; i++) guess.push((await call(T, 'POST', 'auth/totp-verify', { code: '000000' })).status);
     ok('guessing the second factor locks and leaves one trace for the owner', guess.at(-1) === 429 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", T.id).first()).n === 1 && (await warnings(testEnv)).some(w => /Segundo fator bloqueado/.test(w)), guess);
     let nightly; app.scheduled({}, testEnv, { waitUntil: p => { nightly = p; } }); await nightly;
-    ok('nightly job keeps a copy and warns the owner by mail', [...kept.keys()].some(k => k.startsWith('backup/')) && mails.some(m => m.to === 'dono@example.test' && /Segundo fator bloqueado/.test(m.text)), [...kept.keys()]);
+    ok('nightly job keeps a copy and warns the owner by mail', [...bucket.keys()].some(k => k.startsWith('backup/')) && mails.some(m => m.to === 'dono@example.test' && /Segundo fator bloqueado/.test(m.text)), [...bucket.keys()]);
     ok('nightly job removes expired links', !await sql('SELECT 1 x FROM verification WHERE id=?1', 'velho-' + run).first());
 
     /* ---------- e-mail ---------- */
