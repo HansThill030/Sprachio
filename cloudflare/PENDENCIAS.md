@@ -7,12 +7,10 @@
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
 | A1 | Credenciais Google; botão escondido até lá | D | abrir login Google |
-| A2 | Escolher e-mail (Brevo ou Cloudflare) e aprovar os registros DNS; cadastro e recuperação fechados até lá | D | abrir a alunos |
+| A2 | Criar a conta no Resend e aprovar os 3 registros DNS; cadastro e recuperação fechados até lá | D | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
 | A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade | D | abrir a alunos |
 | A5 | Primeiro acesso do professor cadastra o segundo fator só com a senha: confirmar por e-mail antes | T | abrir a professores; precisa de A2 |
-| A6 | Reservar parte da cota de e-mail para recuperar senha | T | abrir a uma escola |
-| A7 | Avisar o dono sobre muitas tentativas de segundo fator | T | abrir a uma escola |
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
 

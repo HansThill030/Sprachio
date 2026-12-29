@@ -5,6 +5,8 @@ import { dataRoute } from './data.mjs';
 import * as school from './school.mjs';
 import { generate, provider } from './ai.mjs';
 import { adminRoute, exportData } from './admin.mjs';
+import { sendMail } from './mail.mjs';
+import { care } from './care.mjs';
 
 const MAX_BODY = 256 * 1024;
 
@@ -15,8 +17,16 @@ function aiHandler(c, actor, requestId, images) {
     authenticate: async () => ({ id: actor.id, is_anonymous: false, role: 'authenticated' }),
     authorizeClass: staffOnly(async (id, klass) => actor.staff && !!await db.prepare('SELECT 1 x FROM turmas WHERE id=?1 AND professor_id=?2').bind(klass, id).first()),
     schoolAttempt: staffOnly((id, delivery, request, action, feedback) => school.schoolAttempt(db, actor, delivery, request, action, feedback)),
-    schoolReview: staffOnly((id, delivery, request, action, version, feedback, reason) => school.schoolReview(db, actor, delivery, request, action, version, feedback, reason)),
-    privacyPreferences: (...args) => school.privacyPreferences(db, ...args),
+    schoolReview: staffOnly((id, delivery, request, action, version, feedback, reason) => school.schoolReview(db, actor, delivery, request, action, version, feedback, reason, async () => {
+      const pupil = await db.prepare('SELECT u.email FROM entregas_turma d JOIN "user" u ON u.id=d.aluno_id WHERE d.id=?1').bind(delivery).first();
+      sendMail(c, pupil.email, 'feedback', c.url.origin + '/trainer-hub');
+    })),
+    privacyPreferences: async (user, request, action, ...rest) => {
+      const again = action === 'delete' && await db.prepare("SELECT 1 x FROM privacy_requests WHERE user_id=?1 AND kind='delete' AND state='pending'").bind(user).first();
+      const out = await school.privacyPreferences(db, user, request, action, ...rest);
+      if (action === 'delete' && !again && out.state === 'requested') sendMail(c, actor.email, 'erasureAsked', c.url.origin + '/trainer-hub');
+      return out;
+    },
     privacyGate: (id, operation, scope) => { if (operation !== 'practice') school.requireMfa(actor); return school.privacyGate(db, actor, operation, scope); },
     reserve: (...args) => school.reserveQuota(db, ...args),
     recordUsage: (...args) => school.recordUsage(db, provider(c.env), ...args),
@@ -40,7 +50,11 @@ async function aiRoute(c, actor, practice) {
 const RPC = {
   sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
   sprach_class_requests: (c, a, b) => school.classRequests(c.db, a, b?.p_turma),
-  sprach_answer_request: (c, a, b) => school.answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept),
+  async sprach_answer_request(c, a, b) {
+    const done = await school.answerRequest(c.db, a, b?.p_turma, b?.p_user, b?.p_accept);
+    if (done) sendMail(c, (await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(b.p_user).first()).email, b.p_accept ? 'accepted' : 'refused', c.url.origin + '/trainer-hub');
+    return done;
+  },
   sprach_remove_member: (c, a, b) => school.removeMember(c.db, a, b?.p_class, b?.p_member),
   sprach_class_access: (c, a, b) => school.classAccess(c.db, a, b?.p_class, b?.p_action),
   sprach_change_role: (c, a, b) => school.changeRole(c.db, a, b?.p_target, b?.p_expected, b?.p_new)
@@ -77,7 +91,7 @@ async function route(c) {
 }
 
 export default {
-  scheduled: (event, env, ctx) => ctx.waitUntil(cleanup(env.DB)),
+  scheduled: (event, env, ctx) => ctx.waitUntil(Promise.allSettled([cleanup(env.DB), care(env)])),
   async fetch(request, env, ctx) {
     const url = new URL(request.url), id = crypto.randomUUID(), started = Date.now(), cookies = [];
     const c = {

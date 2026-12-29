@@ -10,7 +10,7 @@
 | D1 | migrações 0001 a 0005 |
 | Turnstile | ligado; segredos herdados da versão anterior |
 | IA | Workers AI real |
-| Google e Brevo | integração pronta, desligada |
+| Google e Resend | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
 Commits depois de `486e9e3` mudam só testes e documentos.

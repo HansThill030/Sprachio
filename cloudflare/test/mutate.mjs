@@ -45,6 +45,8 @@ const MUTANTS = [
   ['ai.mjs', "{ role: 'system', content: RULES }, ", '', 'system rules'],
   ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
+  ['mail.mjs', 'WHERE sent<?2 ', 'WHERE ?2>0 ', 'mail kept for accounts'],
+  ['school.mjs', "if (action === 'publish' && written.meta.changes === 1) await published();", 'await published();', 'pupil told only on publish'],
   ['admin.mjs', "!['student', 'teacher'].includes(b.role)", 'false', 'no admin invites']
 ];
 if (spawnSync(process.execPath, [run]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }

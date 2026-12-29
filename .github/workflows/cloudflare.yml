@@ -23,6 +23,8 @@ jobs:
         run: node cloudflare/test/run.mjs
       - name: Migration rehearsal
         run: node cloudflare/test/migration.mjs
+      - name: Daily copy, restore and warnings
+        run: node cloudflare/test/care.mjs
       - name: Browser
         if: ${{ !cancelled() }}
         working-directory: cloudflare

@@ -2,6 +2,8 @@
 // All people are fictitious (@example.test) and are removed at the end.
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
 import { tidy } from '../src/ai.mjs';
+import { MAILS, mailer, NOTICE_DAY } from '../src/mail.mjs';
+import { warnings } from '../src/care.mjs';
 
 const uid = () => crypto.randomUUID();
 
@@ -9,7 +11,7 @@ const uid = () => crypto.randomUUID();
 export async function runContract(app, env, origin, part) {
   const results = [], mails = [], db = env.DB, run = uid().slice(0, 8), PASS = 'Teste-' + uid(), times = {};
   const jobs = [];
-  const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, BREVO_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
+  const testEnv = { ...env, DB: db, AI: undefined, AI_PROVIDER: 'mock', TURNSTILE_SECRET: undefined, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, RESEND_API_KEY: undefined, MAIL_FROM: 'test@example.test', EMAIL: { send: async m => { mails.push(m); } } };
   const ctx = { waitUntil: p => jobs.push(p) };
   const ok = (name, pass, detail) => results.push({ name, pass: !!pass, ...(pass ? {} : { detail: JSON.stringify(detail)?.slice(0, 300) }) });
   const sql = (q, ...a) => db.prepare(q).bind(...a);
@@ -18,6 +20,7 @@ export async function runContract(app, env, origin, part) {
     const m = mails.filter(x => x.to === to && x.text.includes(part)).pop();
     return m ? m.text.split(part)[1].slice(0, 64) : null;
   };
+  const told = async (to, kind) => { await Promise.all(jobs); return mails.filter(m => m.to === to && m.subject === MAILS[kind][0]); };
   let changes = {}; // environment overrides for one block of checks
   async function call(who, method, path, body, extra = {}) {
     const headers = { 'Content-Type': 'application/json', Origin: origin, 'cf-connecting-ip': 'contract-' + run, 'User-Agent': 'contract', ...extra };
@@ -264,6 +267,7 @@ export async function runContract(app, env, origin, part) {
     const pubId = uid(), pub = { request_id: pubId, operation: 'school_review', delivery_id: row.id, action: 'publish', version: 4, confirm: true };
     ok('teacher publishes', (r = await call(T, 'POST', 'ai', pub)).data.version === 5, r);
     ok('retry of the same publish is recognised', (r = await call(T, 'POST', 'ai', pub)).data.version === 5 && (await sql('SELECT count(*) n FROM ai_school_review_versions WHERE delivery_id=?1', row.id).first()).n === 6, r);
+    ok('the pupil is told once, even when the publish is retried', (await told(A.email, 'feedback')).length === 1);
     ok('student now sees exactly the published feedback', (r = await studentView()).status === 'corrigida_professora' && r.feedback.erfuellung === 'gut' && !!r.corrigido_em && !('reason' in r.feedback), r);
 
     const task2 = { ...task, id: uid() };
@@ -351,7 +355,7 @@ export async function runContract(app, env, origin, part) {
     ok('invite is mailed, not shown', (r = await admin(M, 'invite', guest)).data.state === 'mailed' && !r.data.link, r);
     ok('second invite to the same address refused', (await admin(M, 'invite', guest)).status === 409);
     ok('guest sets a password and signs in', (await call(null, 'POST', 'auth/reset', { token: await mail(guest.email, '#token='), password: PASS })).status === 200 && (await call(guest, 'POST', 'auth/login', { email: guest.email, password: PASS })).status === 200);
-    ok('password change is notified without a secret', mails.some(m => m.to === guest.email && /alterada/.test(m.subject) && !m.text.includes(PASS)));
+    ok('password change is notified without a secret', mails.some(m => m.to === guest.email && m.subject === MAILS.passwordChanged[0] && !m.text.includes(PASS)));
     changes = { EMAIL: undefined };
     ok('without mail the admin gets the link once', /#token=[0-9a-f]{64}$/.test((await admin(M, 'invite', { ...guest, email: 'outra-' + run + '@example.test' })).data.link || ''));
     changes = {};
@@ -370,6 +374,7 @@ export async function runContract(app, env, origin, part) {
     ok('staff account is not erased', (await admin(M, 'close-request', { id: listed.find(x => x.email === T.email).request_id, action: 'complete' })).data.state === 'blocked' && (await call(T, 'GET', 'turmas')).status === 200);
     ok('erasing removes the account and its work', (await admin(M, 'close-request', { id: ticket, action: 'complete' })).data.state === 'erased' && (await call(guest, 'GET', 'historico')).status === 401 && (await sql('SELECT (SELECT count(*) FROM "user" WHERE id=?1)+(SELECT count(*) FROM entregas_turma WHERE aluno_id=?1)+(SELECT count(*) FROM turma_membros WHERE user_id=?1)+(SELECT count(*) FROM privacy_requests WHERE user_id=?1) n', guest.id).first()).n === 0);
     ok('erasing is audited without naming the person', (r = await sql("SELECT target_user_id,metadata FROM audit_logs WHERE actor_id=?1 AND action='ACCOUNT_ERASE'", M.id).first()) && r.target_user_id === null && !r.metadata.includes(guest.id));
+    ok('erasure is confirmed when asked and when done', (await told(guest.email, 'erasureAsked')).length === 1 && (await told(guest.email, 'erased')).length === 1);
     ok('closed request cannot run twice', (await admin(M, 'close-request', { id: ticket, action: 'complete' })).data.state === 'unavailable');
     ok('admin switches class AI off and on', (await admin(M, 'class-ai', { id: klass.id, enabled: false })).data.state === 'saved' && !await sql('SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1', klass.id).first() && (await admin(M, 'class-ai', { id: klass.id, enabled: true })).data.state === 'saved' && (await admin(M, 'classes')).data.find(x => x.id === klass.id).active === true);
 
@@ -429,8 +434,24 @@ export async function runContract(app, env, origin, part) {
     ok('second factor is asked again after twelve hours', (await call(T, 'GET', 'turmas')).data.error === 'mfa_required' && (await call(T, 'GET', 'historico')).status === 200);
     await sql('UPDATE session SET createdAt=?2 WHERE userId=?1', T.id, iso()).run();
     await sql("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?3,?3)", 'velho-' + run, 'reset:velho-' + run, iso(Date.now() - 1000)).run();
+    const guess = []; for (let i = 0; i < 12; i++) guess.push((await call(U, 'POST', 'auth/totp-verify', { code: '000000' })).status);
+    ok('guessing the second factor locks and leaves one trace for the owner', guess.at(-1) === 429 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", U.id).first()).n === 1 && (await warnings(testEnv)).some(w => /Segundo fator bloqueado/.test(w)), guess);
     let nightly; app.scheduled({}, testEnv, { waitUntil: p => { nightly = p; } }); await nightly;
     ok('nightly job removes expired links', !await sql('SELECT 1 x FROM verification WHERE id=?1', 'velho-' + run).first());
+
+    /* ---------- e-mail ---------- */
+    const day = iso().slice(0, 10), was = (await sql('SELECT sent FROM mail_day WHERE day=?1', day).first()).sent;
+    const accepted = (await told(A.email, 'accepted')).length;
+    ok('class answers are mailed, with no name in them', accepted >= 1 && mails.every(m => m.html.includes('</html>') && !m.text.includes(A.name + ' ') && !/<img|<script/.test(m.html)));
+    await sql('UPDATE mail_day SET sent=?2 WHERE day=?1', day, NOTICE_DAY).run();
+    await access(T, klass.id, 'open'); await kick(A, klass.id, A.id); await join(A, fresh2); await answer(T, klass, A, true);
+    await call(null, 'POST', 'auth/forgot', { email: A.email });
+    ok('class notices stop before accounts run out of mail', (await told(A.email, 'accepted')).length === accepted && (await sql('SELECT sent FROM mail_day WHERE day=?1', day).first()).sent === NOTICE_DAY + 1);
+    await sql('UPDATE mail_day SET sent=?2 WHERE day=?1', day, was).run();
+    let sent; const viaResend = { MAIL_FROM: 'aviso@mail.example.test', RESEND_API_KEY: 'chave', RESEND_FETCH: async (u, o) => { sent = [u, o]; return new Response('{}', { status: sent.bad || 200 }); } };
+    await mailer(viaResend).send({ id: 'um-id', from: viaResend.MAIL_FROM, to: 'x@example.test', subject: 's', html: '<p>h</p>', text: 't' });
+    ok('Resend gets the right request', sent[0] === 'https://api.resend.com/emails' && sent[1].headers.Authorization === 'Bearer chave' && sent[1].headers['Idempotency-Key'] === 'um-id' && JSON.parse(sent[1].body).to[0] === 'x@example.test' && JSON.parse(sent[1].body).from === 'Sprachio <aviso@mail.example.test>');
+    ok('a refusal from Resend is an error, and no key means no mail', await mailer({ ...viaResend, RESEND_FETCH: async () => new Response('', { status: 429 }) }).send({}).then(() => false, e => e.message === 'mail 429') && mailer({ MAIL_FROM: 'a@b.de' }) === null);
 
     /* ---------- abuse and integrity ---------- */
     let blocked = 0;

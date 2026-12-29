@@ -5,6 +5,9 @@ import { betterAuth } from 'better-auth';
 import { createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
+import { iso } from './day.mjs';
+export { iso };
+import { mailer, sendMail } from './mail.mjs';
 
 const enc = new TextEncoder();
 const DAY = 86400000;
@@ -12,7 +15,6 @@ const PBKDF2_ROUNDS = 100000; // Workers runtime maximum
 const SLOT_MS = 15 * 60000;
 const STAFF_MS = 12 * 3600000;
 export const fail = (status, code) => { throw new ApiError(status, code); };
-export const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 const unhex = s => Uint8Array.from(s.match(/../g) || [], h => parseInt(h, 16));
 const random = n => crypto.getRandomValues(new Uint8Array(n));
@@ -165,6 +167,7 @@ export const cleanup = db => db.batch([
   db.prepare('DELETE FROM session WHERE expiresAt<?1').bind(iso()),
   db.prepare('DELETE FROM verification WHERE expiresAt<?1').bind(iso()),
   db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1),
+  db.prepare('DELETE FROM mail_day WHERE day<?1').bind(iso(Date.now() - 30 * DAY).slice(0, 10)),
   db.prepare('DELETE FROM uso_diario WHERE dia<?1').bind(iso(Date.now() - 7 * DAY).slice(0, 10))
 ]);
 export const publicUser = a => ({ id: a.id, email: a.email, name: a.name, role: a.role });
@@ -188,29 +191,7 @@ export async function loadActor(c) {
 }
 
 /* ---------- E-mail and human check ---------- */
-// Brevo over HTTPS, or a send_email binding / test double named EMAIL. Neither: sign-up and reset stay closed.
-export function mailer(env) {
-  if (!env.MAIL_FROM) return null;
-  if (env.EMAIL) return env.EMAIL;
-  if (!env.BREVO_API_KEY) return null;
-  return {
-    async send({ from, to, subject, text }) {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sender: { email: from, name: 'Sprachio' }, to: [{ email: to }], subject, textContent: text })
-      });
-      if (!res.ok) throw new Error('mail ' + res.status);
-    }
-  };
-}
 const requireMail = env => { if (!mailer(env)) fail(503, 'email_unavailable'); };
-export function sendMail(c, to, subject, text) {
-  const service = mailer(c.env);
-  if (!service) return false;
-  c.waitUntil(service.send({ from: c.env.MAIL_FROM, to, subject, text })
-    .catch(e => console.log(JSON.stringify({ event: 'mail_failed', id: c.id, reason: String(e?.message).slice(0, 60) }))));
-  return true;
-}
 // With a secret configured a missing, invalid or unverifiable token always stops the request.
 async function requireHuman(c, token) {
   if (!c.env.TURNSTILE_SECRET) return;
@@ -245,10 +226,10 @@ const routes = {
     // After the answer, so its timing does not tell whether the address has an account.
     c.waitUntil((async () => {
     const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first();
-    if (exists) sendMail(c, email, 'Sprachio: você já tem uma conta', 'Alguém tentou criar uma conta com este e-mail. Se foi você, entre ou redefina a senha em ' + c.url.origin + '/login');
+    if (exists) sendMail(c, email, 'exists', c.url.origin + '/login');
     else {
       const token = await putToken(c.db, 'signup:' + email, JSON.stringify({ email, name, hash }), DAY);
-      sendMail(c, email, 'Sprachio: confirme seu e-mail', 'Confirme sua conta com a senha que você escolheu (válido por 24 horas): ' + c.url.origin + '/login#verify=' + token);
+      sendMail(c, email, 'confirm', c.url.origin + '/login#verify=' + token);
     }
     })());
     return { ok: true };
@@ -316,7 +297,7 @@ const routes = {
     const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email).first();
     if (row) {
       const token = await putToken(c.db, 'reset:' + row.id, '', 3600000);
-      sendMail(c, email, 'Sprachio: redefinir senha', 'Redefina sua senha (válido por 1 hora): ' + c.url.origin + '/reset-password#token=' + token);
+      sendMail(c, email, 'recover', c.url.origin + '/reset-password#token=' + token);
     }
     })());
     return { ok: true };
@@ -338,7 +319,7 @@ const routes = {
     ]);
     if (changed.meta.changes !== 1) fail(400, 'invalid_token');
     const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
-    sendMail(c, owner.email, 'Sprachio: sua senha foi alterada', 'A senha da sua conta foi alterada e todas as sessões foram encerradas. Se não foi você, redefina a senha em ' + c.url.origin + '/login');
+    sendMail(c, owner.email, 'passwordChanged');
     return { ok: true };
   },
   async 'totp-enroll'(c) {
@@ -357,17 +338,22 @@ const routes = {
     if (!a) fail(401, 'authentication_required');
     if (!a.staff) fail(403, 'denied');
     if (typeof b.code !== 'string' || !/^\d{6}$/.test(b.code)) fail(400, 'invalid_code');
-    await limit(c.db, 'totp:' + a.id, 10);
+    try { await limit(c.db, 'totp:' + a.id, 10); } catch (e) { // one line per hour is enough to warn the owner
+      await c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'TOTP_LOCKED',?2,'{}',?3 WHERE NOT EXISTS(SELECT 1 FROM audit_logs WHERE actor_id=?2 AND action='TOTP_LOCKED' AND created_at>?4)").bind(crypto.randomUUID(), a.id, iso(), iso(Date.now() - 3600000)).run();
+      throw e;
+    }
     const row = await c.db.prepare('SELECT secret FROM auth_totp WHERE userId=?1').bind(a.id).first();
     if (!row) fail(409, 'not_enrolled');
     const secret = await open(c.env, row.secret), now = Math.floor(Date.now() / 30000);
     let step = null;
     for (const s of [now - 1, now, now + 1]) if (await totpCode(secret, s) === b.code) step = s;
     if (step === null) fail(401, 'invalid_code');
+    const first = !await c.db.prepare('SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first();
     const used = await c.db.prepare('UPDATE auth_totp SET lastStep=?2,confirmed=1 WHERE userId=?1 AND lastStep<?2 AND secret=?3').bind(a.id, step, row.secret).run();
     if (used.meta.changes !== 1) fail(401, 'invalid_code'); // replayed code
     await openSession(c, { id: a.id, email: a.email, name: a.name, emailVerified: true }, 2);
     await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();
+    if (first) sendMail(c, a.email, 'factor');
     return { user: publicUser(a), aal: 2 };
   }
 };

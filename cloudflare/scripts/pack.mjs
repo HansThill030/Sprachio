@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SECRET = /eyJhbGciOi[\w-]{10,}\.|xkeysib-[0-9a-f]{20}|GOCSPX-[\w-]{10}|-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]{40}|AIza[\w-]{35}|gh[pousr]_\w{30}|sb_secret_\w{10}|0x4AAAAAA[\w-]{25,}/;
+const SECRET = /eyJhbGciOi[\w-]{10,}\.|xkeysib-[0-9a-f]{20}|\bre_[A-Za-z0-9_]{20,}|GOCSPX-[\w-]{10}|-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]{40}|AIza[\w-]{35}|gh[pousr]_\w{30}|sb_secret_\w{10}|0x4AAAAAA[\w-]{25,}/;
 const [root, commit] = process.argv.slice(2), files = {};
 for (const e of readdirSync(root, { recursive: true, withFileTypes: true })) {
   if (!e.isFile()) continue;

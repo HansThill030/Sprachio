@@ -16,7 +16,7 @@ Atualizado em 27/12/2026. "No ar" = jornada automática no site publicado, com I
 | Convites, contas, pedidos, IA por turma | ok | |
 | Relatórios de uso e de retenção | ok | portados agora, em `/admin-access` |
 | Baixar dados, excluir conta | ok | |
-| Cadastro e "esqueci a senha" por e-mail | fechado | falta Brevo |
+| Cadastro e "esqueci a senha" por e-mail | fechado | falta a chave do Resend |
 | Login Google | escondido | falta credencial |
 | Simulado DSD | vazio | os modelos só existem no banco Supabase |
 | Google Analytics | não portado | de propósito |

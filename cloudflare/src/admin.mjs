@@ -1,5 +1,7 @@
 // Personal data export, and the admin operations that used to need direct database access.
-import { fail, iso, putToken, sendMail } from './auth.mjs';
+import { fail, putToken } from './auth.mjs';
+import { iso } from './day.mjs';
+import { sendMail } from './mail.mjs';
 import { UUID } from './data.mjs';
 
 const OWN = { perfis: 'user_id', turma_membros: 'user_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
@@ -38,7 +40,7 @@ const operations = {
       log(c.db, a.id, 'ACCOUNT_INVITE', id, { role: b.role })
     ]);
     const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + id, '', 72 * 3600000);
-    const mailed = sendMail(c, email, 'Sprachio: convite', 'Você recebeu um convite para o Sprachio. Crie sua senha em até 72 horas: ' + link);
+    const mailed = sendMail(c, email, 'invite', link);
     return mailed ? { state: 'mailed' } : { state: 'link', link };
   },
   // For an expired invite, or someone without a working mailbox. Never for another admin.
@@ -47,7 +49,7 @@ const operations = {
     if (!u) return { state: 'unavailable' };
     await log(c.db, a.id, 'PASSWORD_LINK', u.id, {}).run();
     const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + u.id, '', 72 * 3600000);
-    return sendMail(c, u.email, 'Sprachio: crie sua senha', 'Um administrador enviou este link para você criar uma nova senha em até 72 horas: ' + link) ? { state: 'mailed' } : { state: 'link', link };
+    return sendMail(c, u.email, 'recover', link) ? { state: 'mailed' } : { state: 'link', link };
   },
   async suspend(c, a, b) {
     if (!UUID.test(b.id || '') || typeof b.on !== 'boolean') fail(400, 'invalid_field');
@@ -75,7 +77,7 @@ const operations = {
   },
   async 'close-request'(c, a, b) {
     if (!UUID.test(b.id || '') || !['complete', 'deny'].includes(b.action)) fail(400, 'invalid_field');
-    const r = await c.db.prepare("SELECT r.user_id,r.kind,p.role FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id WHERE r.request_id=?1 AND r.state='pending'").bind(b.id).first();
+    const r = await c.db.prepare("SELECT r.user_id,r.kind,p.role,u.email FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id JOIN \"user\" u ON u.id=r.user_id WHERE r.request_id=?1 AND r.state='pending'").bind(b.id).first();
     if (!r) return { state: 'unavailable' };
     const erase = b.action === 'complete' && r.kind === 'delete';
     // Staff accounts carry classes and student work; they are demoted and emptied first, on purpose.
@@ -93,6 +95,7 @@ const operations = {
         'privacy_requests WHERE user_id=?1' // last: the condition reads it
       ].map(q => c.db.prepare('DELETE FROM ' + q + ' AND ' + won).bind(r.user_id, b.id, a.id, at)) : [])
     ]);
+    if (erase && done[0].meta.changes === 1) sendMail(c, r.email, 'erased');
     return { state: done[0].meta.changes === 1 ? (erase ? 'erased' : 'closed') : 'unavailable' };
   },
   async classes(c) {

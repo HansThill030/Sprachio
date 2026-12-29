@@ -147,6 +147,14 @@ try {
   ok('import works again after a rollback', !verify(report, db).length);
   ok('Supabase was only read', print() === before);
 
+  // Both systems run side by side: Supabase stays the only one that is written, and D1 is loaded again as often as needed.
+  psql(`UPDATE historico SET tipp='mudou' WHERE id='${id(5, 10)}'; DELETE FROM vocabulario WHERE id=(SELECT id FROM vocabulario ORDER BY id LIMIT 1); INSERT INTO historico(id,niveau,textsorte,schwierigkeit,user_id) VALUES('${id(5, 5000)}','B1','Brief',1,'${U(101)}');`);
+  const later = plan(exportSource(url)); await load(rollbackSql); await load(later.importSql);
+  ok('a later load brings changes, additions and deletions', !later.report.problems.length && !verify(later.report, db).length && verify(report, db).length > 0 && db.prepare('SELECT tipp FROM historico WHERE id=?').get(id(5, 10)).tipp === 'mudou', verify(later.report, db));
+  const half = emptyTarget(), lines = later.importSql.split('\n'); half.exec(lines.slice(0, lines.length >> 1).join('\n'));
+  ok('an import cut in the middle is caught by verify', verify(later.report, half).length > 0);
+  await load(later.rollbackSql); await load(importSql);
+
   psql(dirt.join('\n'));
   const bad = plan(exportSource(url)), found = bad.report.problems.map(p => p.table + ' ' + (p.columns || p.key)).sort();
   const expected = ['user ' + U(301), 'perfis ' + U(301), 'historico ' + id(5, 9001), 'historico ' + id(5, 9002), 'entregas_turma ' + id(4, 9001), 'turmas ' + id(2, 9), 'ai_school_review_versions ' + id(4, 777) + '|0', 'turmas sala'].sort();

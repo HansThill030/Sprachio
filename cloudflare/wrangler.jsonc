@@ -2,7 +2,8 @@
 // Secrets, set once and never committed (wrangler secret put NAME):
 //   AUTH_SECRET                            required, 32+ random characters
 //   TURNSTILE_SITE_KEY, TURNSTILE_SECRET   human check on sign-up, login and reset
-//   BREVO_API_KEY, MAIL_FROM               without both, sign-up and reset stay closed
+//   RESEND_API_KEY, MAIL_FROM              without both, sign-up and reset stay closed
+//   ALERT_EMAIL                            where the daily check sends warnings; without it they stay in the log
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET without both, the Google button stays hidden
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -20,7 +21,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "sprach-staging-db", "database_id": "ab9b6613-fa1b-44fd-8a33-ef65a89a78e8", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "CACHE", "id": "6de24bd95b594901a5c6cddcf870e51e" }],
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprach-staging-storage" }],
-  "triggers": { "crons": ["17 3 * * *"] }, // removes expired sessions, links and counters
+  "triggers": { "crons": ["17 3 * * *"] }, // removes expired rows, copies the database to R2, checks for trouble
   "placement": { "region": "aws:us-east-1" }, // next to the database (ENAM); change both together
   // Invocation logs and traces would store each visitor's IP address, city and browser. The Worker logs path and status itself.
   "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } }

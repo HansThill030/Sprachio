@@ -1,7 +1,8 @@
 // Ports of the PostgreSQL functions in supabase/staging. PostgreSQL row locks become guarded statements
 // inside one db.batch() (a transaction): each later statement runs only if changes()=1 for the one before.
 import { validRubric } from '../../supabase/functions/gemini-proxy-v2/rubric.mjs';
-import { fail, iso } from './auth.mjs';
+import { fail } from './auth.mjs';
+import { iso } from './day.mjs';
 import { UUID } from './data.mjs';
 
 const POLICY = 'staging-v1';
@@ -207,7 +208,7 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 const NEXT = { save: 'draft', approve: 'approved', reject: 'rejected', publish: 'published' };
 const FROM = { save: ['ai', 'draft', 'rejected', 'approved'], approve: ['draft'], reject: ['ai', 'draft', 'approved'], publish: ['approved'] };
 
-export async function schoolReview(db, actor, id, request, action, version, feedback, reason) {
+export async function schoolReview(db, actor, id, request, action, version, feedback, reason, published = () => {}) {
   const d = await delivery(db, actor, id);
   if (!d || !['A2', 'B1', 'C1'].includes(d.niveau)) return unavailable;
   const get = (where, ...args) => db.prepare('SELECT * FROM ai_school_review_versions WHERE ' + where).bind(...args).first();
@@ -254,6 +255,7 @@ export async function schoolReview(db, actor, id, request, action, version, feed
     .bind(id, version, request, actor.id, NEXT[action], v.origin, next, action === 'reject' ? reason : null, now, d.status)];
   if (action === 'publish') statements.push(db.prepare("UPDATE entregas_turma SET feedback=?2,status='corrigida_professora',corrigido_em=?3 WHERE id=?1 AND changes()=1").bind(id, next, now));
   const [written] = await db.batch(statements);
+  if (action === 'publish' && written.meta.changes === 1) await published();
   return written.meta.changes === 1 ? { state: 'committed', version: version + 1 } : { state: 'conflict' };
 }
 

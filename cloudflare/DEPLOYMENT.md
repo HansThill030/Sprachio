@@ -55,16 +55,16 @@ Widget `sprach-cloudflare-staging`, modo gerenciado, só para este endereço. Ch
 
 O aplicativo pede só nome e e-mail.
 
-### Brevo (cadastro e recuperação ficam fechados até existir)
+### Resend (cadastro e recuperação ficam fechados até existir)
 
-1. Criar conta grátis em `brevo.com`. O plano grátis dá 300 e-mails por dia.
-2. **Senders, Domains & Dedicated IPs**, **Domains**, adicionar um subdomínio só para isso, por exemplo `mail.hanst030.com`. Escolher a configuração **manual**. A automática altera o DNS sozinha.
-3. A Brevo mostra os registros: código Brevo (TXT), DKIM e DMARC. **Não publicar sem decisão do dono.** Se já houver DMARC no domínio, não criar um segundo.
-4. Publicados os registros, voltar à Brevo e autenticar. Pode levar até 48 horas.
-5. **SMTP & API**, **API Keys**, criar uma chave.
-6. Na Cloudflare, como acima: segredo `BREVO_API_KEY` e variável `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`.
-7. Desligar o rastreio de cliques e aberturas: ele reescreve os links com o código secreto.
-8. Testar: cadastro, confirmação, recuperação, convite.
+1. Criar conta grátis em `resend.com`, com segundo fator. 100 e-mails por dia, 3.000 por mês, contando enviados e recebidos.
+2. **Domains**, adicionar `mail.hanst030.com`. O Resend mostra três registros: MX e SPF em `send.mail`, DKIM em `resend._domainkey.mail`. **Não publicar sem decisão do dono.** O domínio já tem DMARC em `quarantine`: não criar outro.
+3. Esperar "Verified". Deixar desligado o rastreio de cliques e aberturas: ele reescreve os links com o código secreto.
+4. **API Keys**: uma chave só de envio, só deste domínio.
+5. Na Cloudflare, como acima: segredo `RESEND_API_KEY`; variáveis `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`, e `ALERT_EMAIL`, para onde vão os avisos ao dono.
+6. Testar: cadastro, confirmação, recuperação, convite, aceite na turma, retorno publicado.
+
+Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do Supabase: `node scripts/mail-templates.mjs <pasta>`. Avisos de turma param em 60 por dia; o resto fica para contas e senhas.
 
 ### Ou Cloudflare Email Sending, com o Workers pago
 
@@ -78,6 +78,12 @@ O aplicativo pede só nome e e-mail.
 - Primeiro administrador, ou sem acesso à página: `scripts/invite.mjs`.
 - Aplicativo autenticador perdido: confirmar a identidade, apagar a linha em `auth_totp` e as sessões da pessoa.
 - Trocar `AUTH_SECRET` encerra todas as sessões e invalida todos os TOTP: apagar `auth_totp` junto.
+
+## Rotina diária, backup e avisos
+
+Todo dia às 03:17 UTC o Worker apaga o que venceu, copia o banco para o R2 (`backup/AAAA-MM-DD.json`, 30 dias) e confere: segundo fator bloqueado, cota de e-mail, cota e falhas da IA, pedidos de dados parados há 7 dias, tamanho do banco. Achou algo: linha `alert` no registro do Worker e e-mail para `ALERT_EMAIL`.
+
+Voltar uma cópia, sempre num banco **novo**: baixar do R2, `node scripts/restore.mjs copia.json volta.sql`, criar o banco, aplicar as migrações, executar `volta.sql`, trocar o identificador no `wrangler.jsonc`. Sessões não voltam: todos entram de novo. A cópia tem dados pessoais e senhas embaralhadas: apagar do computador depois. Para desfazer um erro recente, o marcador do D1 (ROLLBACK.md) é mais rápido.
 
 ## Custos
 
@@ -107,6 +113,10 @@ A ferramenta só **lê** o Supabase e só **escreve arquivos**. Foi ensaiada com
 | Segundo fator | cadastrar de novo |
 | Conta suspensa | continua suspensa |
 | Consentimento de IA | histórico copiado, permissão **pedida de novo**, porque o fornecedor mudou |
+
+### Dois sistemas ao mesmo tempo
+
+Só um lado grava. Até a troca, o Supabase é o único com dados de verdade, e o D1 é recarregado quantas vezes for preciso: `rollback.sql` antigo, exportar, `plan`, importar, verificar. Mudanças, novidades e exclusões entram na nova carga. Não há gravação dupla: dois bancos aceitando escrita podem discordar, e ninguém saberia qual está certo. Se a importação for cortada no meio, `verify` acusa; voltar pelo marcador e repetir.
 
 ### Voltar
 
