@@ -1,6 +1,6 @@
 # Pendências
 
-27/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
+29/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
 
 ## Autenticação
 
@@ -34,7 +34,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
 | I1 | Escolher fornecedor e modelo. Dados em AI_QUALITY.md e COSTS.md | D | abrir a alunos |
-| I2 | Produção usa Gemini, cujos termos proíbem aplicativo para menores. Pausa reversível preparada, não publicada | D | **já** |
+| I2 | O Gemini da produção está em pausa desde 29/12. Só religa com o sim do dono | D | escolha I1 |
 | I3 | O que quer dizer `-external` no nome do modelo atual | carta, P1 | dados reais |
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |

@@ -13,7 +13,7 @@
 | Google e Resend | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 
-Commits depois de `fe2c812` mudam só testes e documentos.
+**Pronto e testado, ainda não publicado:** segundo pedido quando o Gemma trava e aviso quando a internet para (`src/ai.mjs`, `web/cf-client.js`, commit `259eb60`). Não muda o banco. Publicar espera o sim do dono. Os outros commits depois de `fe2c812` mudam só testes e documentos.
 
 ## Pendências
 

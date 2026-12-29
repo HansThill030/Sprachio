@@ -134,7 +134,7 @@ Medi com um texto inventado de 40 palavras, sempre o mesmo.
 
 **Causa mais provável: fila do lado da Cloudflare.** O tamanho da resposta é sempre igual, perto de 380 tokens, e a demora não segue a nossa carga: sozinho, travou; com outros juntos, respondeu. Um pedido fica preso enquanto outro, mais novo, passa em segundos. A opção "recusar se estiver cheio" não resolveu. Não vejo a fila deles, então não é prova final.
 
-**O que o produto faz agora** (`src/ai.mjs`):
+**O que a versão nova faz** (`src/ai.mjs`; testada, ainda não publicada na homologação):
 
 1. Sem resposta em 15 s, ou com erro, faz um segundo pedido. Vale o primeiro que responder.
 2. Em 60 s desiste e diz que demorou demais. O texto fica. A entrega volta para o professor corrigir à mão.
