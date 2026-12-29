@@ -84,7 +84,8 @@ async function comeca() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));
   if (/^\/(datenschutz|nutzungsbedingungen)/.test(location.pathname)) return location.replace('/login#/privacidade');
-  let s;
+  let s, antes = null;
+  try { antes = localStorage.getItem('sprachio:eu'); } catch { /* private window */ }
   try { s = await api('auth/session'); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
   catch (e) {
     try { s = JSON.parse(localStorage.getItem('sprachio:eu')); } catch { /* nothing kept */ }
@@ -94,7 +95,7 @@ async function comeca() {
   }
   if (s.user) Object.assign(eu, { id: s.user.id, nome: s.user.name, email: s.user.email, papel: s.user.role, aal: s.aal, ligado: s.enrolled });
   if (portaria) return (await import('./entrada.js')).comeca(s);
-  if (!s.user) return location.replace('/login');
+  if (!s.user) return location.replace(antes ? '/login#/sessao' : '/login'); // it ended by itself, or there never was one
   if (eu.papel !== 'student' && eu.aal < 2) return location.replace('/login#/segundo-passo');
   const partes = { student: ['./aluno.js', './praticar.js'], teacher: ['./professor.js'], admin: ['./admin.js'] }[eu.papel];
   for (const p of ['./conta.js', ...partes]) await import(p); // in this order: the role has the last word on '/'

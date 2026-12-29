@@ -16,6 +16,7 @@ const people = ['Finn', 'Mia', 'Ben', 'Lea'].map((name, i) => ({ name, aussage: 
 const FIXTURES = [
   ['"frage_persoenlich"', { thema: 'Testthema', personen: people, frage_persoenlich: 'Wie ist deine Erfahrung mit dem Testthema? Berichte ausführlich.', frage_meinung: 'Ist das Testthema sinnvoll? Begründe deine Meinung ausführlich.' }],
   ['"einleitung"', { thema: 'Testthema', einleitung: 'Lena wohnt in Deutschland. Dies ist eine simulierte Aufgabe.', aufforderung: 'Schreibe Lena eine E-Mail zurück.', punkte: ['Was machst du gern?', 'Mit wem?', 'Wann?', 'Warum?'] }],
+  ['"erfuellung": "1-2 frases', { erfuellung: 'SIMULATION: resposta de teste.', aufbau: 'SIMULATION', sprache: 'SIMULATION', tipp: 'SIMULATION', korrekturen: [{ original: 'Hund', korrektur: 'Hunde', erklaerung: 'SIMULATION' }] }],
   ['"textaufbau"', steps(['textaufbau', 'inhalt', 'sprachliche_mittel', 'grammatik', 'orthografie'], 20)],
   ['"gesamteindruck"', steps(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'], 24)],
   ['"niveau_einschaetzung"', { niveau_einschaetzung: 'SIMULATION', status: 'noch nicht erreicht', erfuellung: NOTE, aufbau: NOTE, sprache: NOTE, korrekturen: [{ original: '(Testfehler)', korrektur: '(Testkorrektur)', erklaerung: 'Satzstellung' }], tipp: NOTE, vokabelkarten: card }],

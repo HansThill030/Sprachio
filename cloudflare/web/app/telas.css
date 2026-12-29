@@ -16,7 +16,7 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-tela{display:flex;flex-direction:column;min-height:100dvh}.ve-tela>main{flex:1 0 auto}
 .ve-com-menu{display:flex;flex-direction:column;min-height:100dvh}.ve-com-menu .ve-tela{flex:1;min-height:0}
 .ve-cabecalho{position:sticky;top:0;z-index:2;background:var(--ve-fundo);border:0;padding-inline:max(var(--ve-espaco-16),env(safe-area-inset-left)) max(var(--ve-espaco-8),env(safe-area-inset-right))}
-.ve-cabecalho h1{overflow:hidden;text-overflow:ellipsis;outline-offset:-2px}.ve-cabecalho h1:focus:not(:focus-visible){outline:0}
+.ve-cabecalho h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline-offset:-2px}.ve-cabecalho h1:focus:not(:focus-visible){outline:0}
 .ve-cabecalho>a:first-child{margin-left:calc(-1*var(--ve-espaco-12))}
 .ve .ve-so-icone{color:var(--ve-texto)}.ve-so-icone:hover{background:var(--ve-fundo-2)}
 .ve-sino{position:relative}.ve-sino.tem::after{content:'';position:absolute;top:.6rem;right:.6rem;width:.65rem;height:.65rem;border-radius:50%;background:var(--ve-erro);border:2px solid var(--ve-fundo)}

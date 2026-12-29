@@ -1,10 +1,13 @@
 // Pupil: start, activities, writing for the class, delivering, feedback.
-import { h, eu, app, rota, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local } from './nucleo.js';
+import { h, eu, app, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
 import { busca, editor, esquece } from './rascunho.js';
 import { pedeTurma } from './entrada.js';
 import { CONFERIR } from './acervo.js';
+
+// The teacher's pages borrow parts from here, but not the pages.
+const rota = (molde, f) => rotaDe(molde, a => { if (eu.papel !== 'student') throw new Falha(403, 'denied'); return f(a); });
 
 /* ---------- What a task needs from the pupil ---------- */
 export const fase = t => t.status === 'recusada' ? 'devolvida' : t.status === 'corrigida_professora' ? 'retorno' : t.entrega ? 'entregue' : t.encerrada_em || t.prazo && t.prazo < new Date().toISOString() && !t.aceita_atraso ? 'fechada' : 'fazer';
