@@ -127,7 +127,7 @@ textarea.big.small{min-height:220px;}
   <div class="loading-big" id="loadingResult" style="display:none;"><div class="spin"></div>Text wird analysiert&hellip;</div>
 
   <div class="feedback" id="feedback" style="display:none;margin-top:24px;">
-    <div class="stamp" id="stamp"><div class="niveau" id="stampNível">B1</div><div class="tag" id="stampTag">erreicht</div></div>
+    <div class="stamp" id="stamp"><div class="niveau" id="stampNível">—</div><div class="tag" id="stampTag"></div></div>
     <div class="fb-section"><h3>Bewertung</h3><div id="fbErfuellung"></div></div>
     <div class="fb-section"><h3>Níveleinschätzung</h3><p id="fbAufbau"></p></div>
     <div class="fb-section"><h3>Análise linguística</h3><div id="fbSprache"></div></div>
@@ -185,8 +185,9 @@ const NIVEAU_LABELS = { A2:'IVA 2', B1:'DSD I', C1:'DSD II' };
 function niveauLabel(n){ return NIVEAU_LABELS[n] || n; }
 function mensagemErroAmigavel(e){
   const msg = (e?.message || String(e) || '').toLowerCase();
+  if (msg.includes('request_already_reserved')) return '⏳ Já há um pedido seu em andamento. Espere um minuto e tente de novo.';
   if (msg.includes('tageslimit')) return '⏳ Limite diário atingido. Tente novamente amanhã.';
-  if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network')) return '📡 Verbindungsproblem. Prüfe deine Internetverbindung und versuche es erneut.';
+  if (msg.includes('failed to fetch') || msg.includes('load failed') || msg.includes('networkerror') || msg.includes('network')) return '📡 A conexão caiu. Confira a internet e tente de novo.';
   if (msg.includes('timeout') || msg.includes('timed out')) return '⏱️ A resposta demorou demais. A foto pode ser grande ou o serviço está ocupado. Tente de novo.';
   if (msg.includes('json') || msg.includes('unexpected token')) return '⚠️ Não foi possível ler a resposta da IA. Tente de novo.';
   if (msg.includes('502') || msg.includes('503') || msg.includes('gemini request failed')) return '🔧 O serviço de IA está ocupado. Tente de novo em alguns minutos.';
@@ -433,7 +434,10 @@ $('btnKorrigieren').addEventListener('click', async () => {
     console.error(e);
     $('loadingResult').style.display = 'none';
     $('feedback').style.display = 'block';
-    $('fbErfuellung').textContent = mensagemErroAmigavel(e);
+    $('stampNível').textContent = '—'; $('stampTag').textContent = '';
+    $('formArea').style.display = 'block'; // texto e fotos continuam aqui para tentar de novo
+    $('fbErfuellung').textContent = mensagemErroAmigavel(e) + ' Seu texto continua no formulário acima.';
+    return;
   }
   $('navNovaCorrekturWrap').style.display = 'flex';
 });

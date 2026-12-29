@@ -67,17 +67,25 @@ const settle = (db, actor, day, reserved, spent) => [
 ];
 
 // Now and then a request sits in the queue of Workers AI for a minute while a newer one is answered in seconds.
-// So a second one starts after 15 seconds, or at once after an error; the first answer wins and the other is dropped.
-export const answer = (run, slow = 15000, limit = 60000) => new Promise((resolve, reject) => {
+// One second request, never more, and only when the first is late or was turned away because the service is busy.
+// `again` books the quota for it; without quota there is no second request. The first answer wins, the other is dropped.
+const BUSY = /\b(3007|3008|3040|3043)\b/; // timeout, aborted, out of capacity, internal; anything else would only fail twice
+export const answer = (run, again, slow, limit) => new Promise((resolve, reject) => {
   const stop = new AbortController();
-  let calls = 0, open = 0, second;
-  const end = (settle, value) => { clearTimeout(second); clearTimeout(last); settle(value); stop.abort(); };
-  const start = () => {
-    calls++; open++;
-    run(stop.signal).then(out => end(resolve, { out, calls }), e => { open--; if (calls < 2) { clearTimeout(second); start(); } else if (!open) end(reject, e); });
+  let open = 0, asked = false, waiting = false, over = false, problem;
+  const end = (settle, value) => { if (over) return; over = true; clearTimeout(second); clearTimeout(last); settle(value); stop.abort(); };
+  const start = () => { open++; run(stop.signal).then(out => end(resolve, out), e => { open--; problem = e; if (!asked && BUSY.test(e?.message)) more(); else if (!open && !waiting) end(reject, e); }); };
+  const more = async () => {
+    if (over || asked) return;
+    asked = waiting = true;
+    clearTimeout(second);
+    const booked = await again().then(() => true, () => false);
+    waiting = false;
+    if (over) return;
+    if (booked) start(); else if (!open) end(reject, problem);
   };
   const last = setTimeout(() => end(reject, new ApiError(504, 'model_timeout')), limit);
-  second = setTimeout(start, slow);
+  const second = setTimeout(more, slow);
   start();
 });
 
@@ -89,17 +97,21 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day, worst);
   const content = images.length ? [{ type: 'text', text: prompt + PHOTO }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
-  let out, calls;
-  try { ({ out, calls } = await answer(signal => c.env.AI.run(MODEL, {
+  // A school correction takes 4 to 9 seconds, a full practice correction up to 40; a second request before that would be waste.
+  const slow = operation === 'school_correction' || maxTokens <= 3000 ? 15000 : 45000;
+  let out, calls = 0, booked = Promise.resolve(worst);
+  const again = () => booked = reserveNeurons(c.db, actor, day, worst).then(() => worst * 2);
+  const held = () => booked.catch(() => worst);
+  try { out = await answer(signal => (calls++, c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
     max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
     ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
       : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
-  }, { signal }))); } catch (e) { await c.db.batch(settle(c.db, actor, day, worst, input * 2)); throw e; }
+  }, { signal })), again, slow, slow + 45000); } catch (e) { await c.db.batch(settle(c.db, actor, day, await held(), input * calls)); throw e; }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst)); // a dropped request still counts
   await c.db.batch([
-    ...settle(c.db, actor, day, worst, spent),
+    ...settle(c.db, actor, day, await held(), spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
   const reply = choice?.message?.content;

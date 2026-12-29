@@ -222,6 +222,21 @@ try {
     check('practice ' + label + ': generate, write, correction, saved', true);
     if (staging) write('  ' + label + ' correction ' + ((Date.now() - made) / 1000).toFixed(1) + ' s\n');
   }
+  // A correction that never arrives: message, no invented level, text still there, and the next try works.
+  await S.goto(origin + '/trainer'); await S.waitForSelector('#niveauRow button');
+  await S.locator('#niveauRow button').getByText('DSD II', { exact: true }).click(); await S.click('#btnToAtividade');
+  await S.waitForSelector('#btnToSchreiben:not([disabled])'); await S.click('#btnToSchreiben');
+  await S.fill('#textInput', 'Mein Text bleibt.');
+  leaving = true; dropped = '/practice'; if (staging) await S.context().route('**/api/v1/practice', x => x.abort());
+  await S.click('#btnSenden'); await S.waitForSelector('#feedback', { state: 'visible' });
+  const told = await S.textContent('#feedback');
+  check('lost connection during a correction is told, without a level', /Seu texto continua guardado/.test(told) && !/erreicht/.test(told) && await S.textContent('#stampNiveau') === '—');
+  await S.click('#btnNochmal'); await S.waitForSelector('#page-schreiben.active');
+  check('the text is still in the field and in the draft', await S.inputValue('#textInput') === 'Mein Text bleibt.' && await S.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('sprachio_draft') && v.includes('Mein Text bleibt.'))));
+  await S.goto(origin + '/freie-korrektur'); await S.waitForSelector('#aufgabenstellung'); await S.fill('#aufgabenstellung', 'Schreibe eine E-Mail.');
+  await S.click('.mode-tab[data-mode=text]'); await S.fill('#textoDigitado', 'Mein Text bleibt.'); await S.click('#btnKorrigieren'); await S.waitForSelector('#feedback', { state: 'visible' });
+  check('free correction keeps the text too', await S.locator('#textoDigitado').isVisible() && await S.inputValue('#textoDigitado') === 'Mein Text bleibt.' && /continua no formul/.test(await S.textContent('#feedback')));
+  dropped = null; if (staging) await S.context().unroute('**/api/v1/practice'); leaving = false;
   let sheet = readFileSync(new URL('../../assets/icon-192.png', import.meta.url));
   if (staging) {
     const paper = await browser.newPage({ viewport: { width: 900, height: 420 } });

@@ -92,20 +92,22 @@ export async function changeRole(db, actor, target, expected, next) {
 /* ---------- AI quota, usage and privacy ---------- */
 export async function reserveQuota(db, user, request, operation, tokens) {
   const day = today();
+  // One practice request per person at a time: a double click or a second tab costs nothing. School corrections have their own lock per delivery.
+  const running = "SELECT 1 FROM ai_reservations WHERE user_id=?1 AND ?4<>'school_correction' AND operation=?4 AND completed_at IS NULL AND dispatch_at>?7";
   const done = await db.batch([
     db.prepare('INSERT INTO ai_global_day(day,calls,tokens) VALUES(?1,0,0) ON CONFLICT DO NOTHING').bind(day),
     db.prepare('INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING').bind(user, day),
-    db.prepare('INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING').bind(user, request, day, operation, tokens),
+    db.prepare('INSERT INTO ai_reservations(user_id,request_id,day,operation,reserved_tokens,dispatch_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS(' + running + ') AND EXISTS(SELECT 1 FROM ai_global_day WHERE day=?3 AND calls<400 AND tokens+?5<=1200000) AND EXISTS(SELECT 1 FROM ai_user_day WHERE user_id=?1 AND day=?3 AND calls<40 AND tokens+?5<=120000) ON CONFLICT DO NOTHING').bind(user, request, day, operation, tokens, iso(), iso(Date.now() - 100000)),
     db.prepare('UPDATE ai_global_day SET calls=calls+1,tokens=tokens+?2 WHERE day=?1 AND changes()=1').bind(day, tokens),
     db.prepare('UPDATE ai_user_day SET calls=calls+1,tokens=tokens+?3 WHERE user_id=?1 AND day=?2 AND changes()=1').bind(user, day, tokens)
   ]);
   if (done[2].meta.changes === 1) return 'reserved';
-  return await db.prepare('SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2').bind(user, request).first() ? 'duplicate' : 'limit';
+  return await db.prepare('SELECT 1 x FROM ai_reservations WHERE user_id=?1 AND request_id=?2 UNION ' + running.replace('?4', '?3').replace('?4', '?3').replace('?7', '?4')).bind(user, request, operation, iso(Date.now() - 100000)).first() ? 'duplicate' : 'limit';
 }
 
 export async function recordUsage(db, provider, user, request, action, redactions) {
   const r = action === 'dispatch'
-    ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NULL").bind(user, request, iso(), redactions, provider).run()
+    ? await db.prepare("UPDATE ai_reservations SET dispatch_at=?3,provider=?5,redaction_count=?4 WHERE user_id=?1 AND request_id=?2 AND provider IS NULL").bind(user, request, iso(), redactions, provider).run()
     : await db.prepare('UPDATE ai_reservations SET completed_at=?3,outcome=?4 WHERE user_id=?1 AND request_id=?2 AND dispatch_at IS NOT NULL AND completed_at IS NULL').bind(user, request, iso(), action).run();
   return r.meta.changes === 1 ? 'recorded' : 'unconfirmed';
 }
