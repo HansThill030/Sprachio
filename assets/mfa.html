@@ -74,6 +74,8 @@ $('form').addEventListener('submit', async event => {
       return;
     }
     await call('totp-verify', { code: $('code').value.trim() });
+    // The old session is gone now. Leave only when the browser really sends the new cookie, or the next page asks for a login.
+    for (let i = 0; i < 10 && (await call('session')).aal !== 2; i++) await new Promise(r => setTimeout(r, 200));
     location.replace('/professor');
   } catch (e) {
     $('msg').textContent = e.message === 'too_many_attempts' ? 'Muitas tentativas. Aguarde 15 minutos.' : byMail ? 'Código inválido ou vencido. Recarregue a página para receber outro.' : 'Código inválido ou já usado. Aguarde o próximo código e tente de novo.';
