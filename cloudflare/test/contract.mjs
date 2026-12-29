@@ -1,7 +1,7 @@
 // API contract, run unchanged against local SQLite and against the real D1 inside workerd.
 // All people are fictitious (@example.test) and are removed at the end.
 import { totpCode, unbase32, iso } from '../src/auth.mjs';
-import { tidy, answer } from '../src/ai.mjs';
+import { tidy, answer as firstAnswer } from '../src/ai.mjs';
 import { MAILS, mailer, NOTICE_DAY } from '../src/mail.mjs';
 import { warnings } from '../src/care.mjs';
 
@@ -328,12 +328,12 @@ export async function runContract(app, env, origin, part) {
     ok('a failed request is asked once more', seen.length === sofar + 3);
     const wait = (ms, v) => signal => new Promise((y, n) => { setTimeout(v instanceof Error ? n : y, ms, v); signal.addEventListener('abort', () => dropped++); });
     let dropped = 0, turn = 0;
-    const race = await answer(s => turn++ ? wait(5, 'new')(s) : wait(300, 'old')(s), 20, 400);
+    const race = await firstAnswer(s => turn++ ? wait(5, 'new')(s) : wait(300, 'old')(s), 20, 400);
     ok('a stuck request loses against a second one', race.out === 'new' && race.calls === 2 && dropped === 2, race);
-    const quick = await answer(wait(5, 'one'), 50, 400);
+    const quick = await firstAnswer(wait(5, 'one'), 50, 400);
     ok('a normal answer costs one request', quick.calls === 1 && quick.out === 'one', quick);
     turn = 0;
-    ok('no answer at all ends as a timeout', await answer(s => (turn++, wait(500, 'late')(s)), 20, 60).then(() => 0, e => e.status === 504 && e.code === 'model_timeout' && turn === 2));
+    ok('no answer at all ends as a timeout', await firstAnswer(s => (turn++, wait(500, 'late')(s)), 20, 60).then(() => 0, e => e.status === 504 && e.code === 'model_timeout' && turn === 2));
     reply.fail = false;
     const keep = await used();
     await sql('UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1', dayKey).run();

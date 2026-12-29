@@ -130,7 +130,7 @@ async function accessible(page, path) {
 }
 try {
   const S = await device(phone), T = await device();
-  await S.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
+  await S.addInitScript(() => location.protocol === 'about:' || localStorage.setItem('sprachio_onboarding_visto', '1'));
   await T.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
   // The seed is inserted while this waits: a staff login works once it is there.
   for (let i = 0; staging && i < 60; i++) {
