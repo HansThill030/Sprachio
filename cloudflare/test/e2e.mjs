@@ -410,10 +410,20 @@ try {
     const X = await device(); await X.addInitScript(() => localStorage.setItem('sprachio_onboarding_visto', '1'));
     await X.goto(origin + '/login'); await X.click('#btnChooseLogin'); await X.fill('#inputEmail', 'aluna@example.test'); await X.fill('#inputPassword', PASS + '-neu'); await X.click('#btnSubmit'); await X.waitForURL('**/trainer-hub');
     const evil = '<iframe srcdoc="<script>parent.alert(1)</script>"></iframe><img src=x onerror=alert("XSS")>';
-    forged = JSON.stringify({ schritt2_bewertung: Object.fromEntries(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'].map(k => [k, { punkte: evil, begruendung: evil, belege_positiv: [evil], belege_schwach: [evil] }])), schritt3_belegsammlung: { gesamtpunkte: evil, max_punkte: evil, niveaueinschaetzung: evil, niveaubegruendung: evil }, schritt4_sprachanalyse: { grammatikfehler: [{ original: evil, zielstruktur: 'x', kategorie: evil }], orthografiefehler: [], gelungene_strukturen: [{ typ: evil, beleg: evil }], wortschatz: { positiv: [evil], auffaelligkeiten: [evil] } }, schritt5_feedback: { gut_gelungen: [evil], verbessern: [evil], naechstes_lernziel: evil }, vokabelkarten: [] });
+    forged = JSON.stringify({ schritt2_bewertung: Object.fromEntries(['gesamteindruck', 'wiedergabe', 'eigene_erfahrungen', 'eigene_meinung', 'wortschatz', 'strukturen', 'grammatik', 'orthografie'].map(k => [k, { punkte: 2, begruendung: evil, belege_positiv: [evil], belege_schwach: [evil] }])), schritt3_belegsammlung: { gesamtpunkte: evil, max_punkte: evil, niveaueinschaetzung: evil, niveaubegruendung: evil }, schritt4_sprachanalyse: { grammatikfehler: [{ original: evil, zielstruktur: 'x', kategorie: evil }], orthografiefehler: [], gelungene_strukturen: [{ typ: evil, beleg: evil }], wortschatz: { positiv: [evil], auffaelligkeiten: [evil] } }, schritt5_feedback: { gut_gelungen: [evil], verbessern: [evil], naechstes_lernziel: evil }, vokabelkarten: [] });
     await X.goto(origin + '/freie-korrektur'); await X.fill('#aufgabenstellung', 'Schreibe.'); await X.click('.mode-tab[data-mode=text]'); await X.fill('#textoDigitado', 'Mein Text.'); await X.click('#btnKorrigieren');
     await X.waitForSelector('#feedback', { state: 'visible' }); await X.waitForTimeout(500);
     check('hostile AI answer stays text', await X.evaluate(() => !document.querySelector('#feedback iframe, #feedback img[src=x]') && document.querySelector('#feedback').textContent.includes('<iframe')));
+    check('the total is the sum of the points, not what the AI claims', await X.textContent('#stampTag') === '16 / 24 Punkte');
+    await X.click('#btnNovaKorrektur'); await X.fill('#aufgabenstellung', 'Schreibe.'); await X.click('.mode-tab[data-mode=text]'); await X.fill('#textoDigitado', 'Mein Text.');
+    await X.goto('about:blank'); await X.goto(origin + '/freie-korrektur'); await X.waitForSelector('#aufgabenstellung');
+    check('free correction: the typed text survives leaving the page', await X.inputValue('#textoDigitado') === 'Mein Text.' && await X.inputValue('#aufgabenstellung') === 'Schreibe.');
+    const kept = JSON.parse(forged); delete kept.schritt2_bewertung.grammatik; forged = JSON.stringify(kept);
+    await X.waitForSelector('#btnKorrigieren:not([disabled])');
+    const before = DB.prepare('SELECT count(*) n FROM historico').bind().exec().results[0].n;
+    await X.click('#btnKorrigieren'); await X.waitForFunction(() => /continua no formul/.test(document.querySelector('#fbErfuellung').textContent));
+    check('an AI answer without all points is no correction: nothing shown or saved, the text stays', await X.textContent('#stampTag') === '' && await X.inputValue('#textoDigitado') === 'Mein Text.' && DB.prepare('SELECT count(*) n FROM historico').bind().exec().results[0].n === before);
+    forged = null;
     check('no reset or sign-up token in the page cache', !(await X.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat())).some(u => /token|verify|#|\?/.test(u)));
   }
   await S.screenshot({ path: shots + 'login-mobile.png' });

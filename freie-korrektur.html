@@ -213,7 +213,7 @@ function renderNívelRow(){
     const btn = document.createElement('button');
     btn.className = 'niveau-btn' + (n === state.niveau ? ' active' : '');
     btn.textContent = niveauLabel(n);
-    btn.addEventListener('click', () => { state.niveau = n; renderNívelRow(); atualizarBotao(); });
+    btn.addEventListener('click', () => { state.niveau = n; renderNívelRow(); atualizarBotao(); guardarRascunhoLivre(); });
     row.appendChild(btn);
   });
 }
@@ -243,7 +243,7 @@ async function carregarAufgabenTurma(){
         $('aufgabenstellung').value = a.aufgabenstellung;
         state.niveau = a.niveau;
         renderNívelRow();
-        atualizarBotao();
+        atualizarBotao(); guardarRascunhoLivre();
         document.querySelectorAll('.turma-aufgabe-item').forEach(e => e.style.borderColor = '');
         el.style.borderColor = 'var(--indigo)';
       });
@@ -339,8 +339,23 @@ function atualizarBotao(){
   const temConteudo = state.modo === 'foto' ? state.imagens.length > 0 : $('textoDigitado').value.trim().length > 0;
   $('btnKorrigieren').disabled = !(temAufgabe && temConteudo);
 }
-$('aufgabenstellung').addEventListener('input', atualizarBotao);
-$('textoDigitado').addEventListener('input', atualizarBotao);
+/* O texto digitado sobrevive a recarregar ou fechar a página. As fotos não. Sair da conta apaga (cf-client.js). */
+const rascunhoLivre = () => session?.user?.id && 'sprachio_draft_livre:' + session.user.id;
+let correcaoGuardada = false;
+function guardarRascunhoLivre(){
+  const chave = rascunhoLivre(), dados = { aufgabe: $('aufgabenstellung').value, texto: $('textoDigitado').value, niveau: state.niveau };
+  if (chave) try { dados.aufgabe || dados.texto ? localStorage.setItem(chave, JSON.stringify(dados)) : localStorage.removeItem(chave); } catch(e) { /* sem espaço: o texto continua na página */ }
+}
+for (const id of ['aufgabenstellung', 'textoDigitado']) $(id).addEventListener('input', () => { atualizarBotao(); guardarRascunhoLivre(); });
+function voltarRascunhoLivre(){
+  let dados = null; try { dados = JSON.parse(localStorage.getItem(rascunhoLivre())); } catch(e) { /* rascunho ilegível */ }
+  if (!dados || $('aufgabenstellung').value || $('textoDigitado').value) return;
+  $('aufgabenstellung').value = String(dados.aufgabe || ''); $('textoDigitado').value = String(dados.texto || '');
+  if (NIVEAUS.includes(dados.niveau)) { state.niveau = dados.niveau; renderNívelRow(); }
+  if (dados.texto) document.querySelector('.mode-tab[data-mode="text"]').click();
+  atualizarBotao();
+}
+voltarRascunhoLivre();
 
 /* ---------- Gemini call ---------- */
 async function callGemini(prompt, maxTokens, images){
@@ -410,6 +425,20 @@ function extractJson(text){
   }
 }
 
+/* Uma resposta sem nível ou sem os pontos não é uma correção. O total é somado aqui: a IA às vezes soma errado. */
+function conferirCorrecao(json, criterios, maximo){
+  const nivel = criterios ? json?.schritt3_belegsammlung?.niveaueinschaetzung : json?.niveau_einschaetzung;
+  if (typeof nivel !== 'string' || !nivel.trim()) throw new Error('JSON incompleto');
+  if (!criterios) return json;
+  const pontos = criterios.map(k => json.schritt2_bewertung?.[k]?.punkte).map(p => typeof p === 'number' || /^\d$/.test(p) ? Number(p) : NaN);
+  if (!pontos.every(p => p >= 0 && p <= maximo)) throw new Error('JSON incompleto');
+  json.schritt3_belegsammlung.gesamtpunkte = pontos.reduce((a, b) => a + b, 0);
+  json.schritt3_belegsammlung.max_punkte = criterios.length * maximo;
+  return json;
+}
+const CRITERIOS_IVA2 = ['textaufbau','inhalt','sprachliche_mittel','grammatik','orthografie'];
+const CRITERIOS_DSD1 = ['gesamteindruck','wiedergabe','eigene_erfahrungen','eigene_meinung','wortschatz','strukturen','grammatik','orthografie'];
+
 /* ---------- Correção ---------- */
 $('btnKorrigieren').addEventListener('click', async () => {
   const aufgabenstellung = $('aufgabenstellung').value.trim();
@@ -421,6 +450,7 @@ $('btnKorrigieren').addEventListener('click', async () => {
   $('loadingResult').style.display = 'block';
   $('feedback').style.display = 'none';
   $('practiceSaveStatus')?.remove?.();
+  correcaoGuardada = false;
 
   try {
     if (state.niveau === 'B1') {
@@ -449,10 +479,13 @@ $('btnNovaKorrektur').addEventListener('click', () => {
   $('practiceSaveStatus')?.remove?.();
   $('navNovaCorrekturWrap').style.display = 'none';
   $('formArea').style.display = 'block';
-  $('aufgabenstellung').value = '';
-  $('textoDigitado').value = '';
-  state.imagens = [];
-  $('fileInput').value = '';
+  if (correcaoGuardada) { // sem confirmação do histórico, texto e fotos ficam
+    $('aufgabenstellung').value = '';
+    $('textoDigitado').value = '';
+    state.imagens = [];
+    $('fileInput').value = '';
+    guardarRascunhoLivre();
+  }
   renderGaleria();
   atualizarBotao();
 });
@@ -526,7 +559,7 @@ Punkte pro Kategorie: 0-3. Gesamt: max 24 Punkte. Halte "begruendung" und "beleg
 "vokabelkarten": maximal 5 nützliche Vokabeln zum Wiederholen — entweder falsch verwendete Wörter (korrigiert) oder thematisch passende neue Wörter, die der Schüler noch lernen sollte.`;
 
   const raw = await callGemini(prompt, temFoto ? 8000 : 6500, imagens);
-  const json = extractJson(raw);
+  const json = conferirCorrecao(extractJson(raw), CRITERIOS_DSD1, 3);
   if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackDSD1(json);
   mostrarEstadoPersistencia('Confirmando gravação…');
@@ -606,7 +639,7 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
 "vokabelkarten": 3-5 nützliche Vokabeln zum Wiederholen.`;
 
   const raw = await callGemini(prompt, 5500, imagens);
-  const json = extractJson(raw);
+  const json = conferirCorrecao(extractJson(raw), CRITERIOS_IVA2, 4);
   if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackIVA2(json);
   mostrarEstadoPersistencia('Confirmando gravação…');
@@ -706,7 +739,7 @@ Antworte NUR mit einem JSON-Objekt, keine Einleitung, keine Markdown-Backticks, 
 Maximal 6 Korrekturen, wichtigste zuerst.`;
 
   const raw = await callGemini(prompt, 4800, imagens);
-  const json = extractJson(raw);
+  const json = conferirCorrecao(extractJson(raw));
   if (!correctionOwner || session?.user?.id !== correctionOwner || state.niveau !== correctionLevel) return;
   renderFeedbackGenerico(json);
   mostrarEstadoPersistencia('Confirmando gravação…');
@@ -859,7 +892,8 @@ async function salvarHistorico(aufgabenstellung, texto, feedback){
       })
     });
     if (!response.ok) throw new Error('Histórico não confirmado');
-    historyConfirmed = true;
+    historyConfirmed = correcaoGuardada = true;
+    try { localStorage.removeItem(rascunhoLivre()); } catch(e) { /* sem armazenamento */ }
     if (!active()) return;
     await salvarVocabulario(feedback.vokabelkarten, saveLevel);
   } catch(e) {

@@ -10,7 +10,6 @@
 | A2 | Criar a conta no Resend e aprovar os 3 registros DNS; cadastro e recuperação fechados até lá | D | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
 | A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade | D | abrir a alunos |
-| A5 | Primeiro acesso do professor cadastra o segundo fator só com a senha: confirmar por e-mail antes | T | abrir a professores; precisa de A2 |
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
 
@@ -39,7 +38,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |
 | I6 | Fotos e nomes vão ao modelo | D, com P2 | dados reais |
-| I7 | A prática monta o pedido à IA no navegador; levar ao servidor | T | escolha I1 |
+| I7 | A prática monta o pedido à IA no navegador; levar ao servidor. São 12 pedidos nas páginas que a produção também usa: fazer junto com as telas novas. Até lá, cota por pessoa e um pedido por vez seguram o abuso | T | abrir a alunos |
 
 ## Infraestrutura
 
@@ -51,6 +50,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | N4 | Repositório público e prévia da Vercel a cada envio: manter ou fechar | D | dados reais |
 | N5 | Rodar a ferramenta de migração contra o Supabase. Ensaiada no D1 definitivo com dados inventados do mesmo tamanho; contagens reais conferidas, nada fora das regras | D autoriza e tem a senha do banco | migração |
 | N9 | Escrever `web/responsavel.html`, quem responde pelos dados. Sem ele o site definitivo não é gerado, de propósito | D, com P2 | publicar o definitivo |
+| N10 | Publicação pelo GitHub (`publicar.yml`): criar o token da Cloudflare e guardar no ambiente `homologacao`; depois em `producao`, com revisor obrigatório | D | publicar sem o Claude |
 | N6 | Medir o tempo de resposta a partir do Brasil | T, com ajuda do dono | escolher a região |
 | N7 | 500 pessoas no mesmo minuto é perto do limite de um banco | T, se crescer | várias escolas |
 | N8 | Auditoria humana externa e leitor de tela com uma pessoa | D | abrir ao público |

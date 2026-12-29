@@ -76,6 +76,7 @@ Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do 
 
 - Convites, papéis, pedidos de dados e IA por turma: página `/admin-access`.
 - Primeiro administrador, ou sem acesso à página: `scripts/invite.mjs`.
+- Primeiro acesso de professor ou administrador: com o e-mail ligado, um código vai para a caixa da pessoa antes de aparecer a chave do autenticador. Senha roubada não basta.
 - Aplicativo autenticador perdido: confirmar a identidade, apagar a linha em `auth_totp` e as sessões da pessoa.
 - Trocar `AUTH_SECRET` encerra todas as sessões e invalida todos os TOTP: apagar `auth_totp` junto.
 
@@ -88,6 +89,10 @@ Voltar uma cópia, sempre num banco **novo**: baixar do R2, juntar em `apagados.
 ## Custos
 
 Ver COSTS.md.
+
+## Publicar pelo GitHub
+
+Marca `homologacao-N` ou `producao-N` num commit com testes verdes: `git tag homologacao-38 && git push origin homologacao-38`. O fluxo `publicar.yml` confere os testes, mostra o ponto de volta, aplica migrações, publica e, na homologação, confere o endereço e o Turnstile. Precisa do segredo `CLOUDFLARE_API_TOKEN` (Workers, D1 e R2, só esta conta) no ambiente do GitHub com o mesmo nome. Sem ele, para antes de publicar. Os dois ambientes têm segredos, bancos, cópias e Workers próprios; só a cota diária de IA é da conta inteira.
 
 ## Migração do Supabase (somente com ordem do dono)
 
