@@ -34,7 +34,7 @@ const MUTANTS = [
   ['auth.mjs', "await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();", '', 'old session ends on elevation'],
   ['auth.mjs', 'result.success !== true || result.hostname !== c.url.hostname', 'result.success !== true', 'human check hostname'],
   ['auth.mjs', "catch { fail(503, 'human_check_unavailable'); }", 'catch { return; }', 'human check fails closed'],
-  ['auth.mjs', 'WHERE confirmed=0', 'WHERE 1', 'confirmed factor is fixed'],
+  ['auth.mjs', "    if (await c.db.prepare('SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first()) fail(409, 'already_enrolled');\n", '', 'confirmed factor is fixed'],
   ['school.mjs', 'AND calls<40 AND', 'AND', 'user AI quota'],
   ['school.mjs', "publish: ['approved']", "publish: ['approved', 'draft', 'ai']", 'publish needs approval'],
   ['school.mjs', "AND t.professor_id=?2').bind(id, actor.id)", "AND ?2=?2').bind(id, actor.id)", 'review only own classes'],
