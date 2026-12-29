@@ -1,7 +1,7 @@
 // Browser client for the Cloudflare build: the few auth methods the pages call, backed by an HttpOnly cookie.
 // The build script swaps the CDN client import for this file; no token is ever visible to page code.
 const api = async (name, body) => {
-  const res = await fetch('/api/v1/auth/' + name, body === undefined ? { cache: 'no-store' } : {
+  const res = await fetch('/api/v1/auth/' + name, body === undefined ? { cache: 'no-store', signal: AbortSignal.timeout(10000) } : { // a stalled connection must end in a message, not in silence
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
   const data = await res.json().catch(() => ({}));

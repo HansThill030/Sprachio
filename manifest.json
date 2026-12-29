@@ -1,5 +1,5 @@
 {
- "commit": "3e7641645b45500c10a4d39406e6c5b852744227",
+ "commit": "f9f768f3064ded72cb6939924b9ff27e96ad86da",
  "files": {
   "assets/_headers": "ee95709495dcb8b19a592ecea217e92356c68499772245e437d4ba3ac60de7f9",
   "assets/admin-access.html": "6c798e19b6772ba334a563af3b495ec4807d19415ca163877dcad4017894b674",
@@ -22,8 +22,8 @@
   "assets/trainer-hub.html": "9c0abfbc4fb0ef973dbf423197cb14ed1ae900242648d5ff750ff59946bacdfe",
   "assets/trainer.html": "3d007b0f8f81cb6566a19dd786c517172a645234a54d3711adc7ae5c5be98934",
   "assets/vokabeln.html": "d73c87c9fbe6692dcfaf6ae88db52b23a65cec9cd2c899546782d5a5901915e1",
-  "contract/remote.js": "275642cde18feea20ea6e3218fe5867b25268f580304236ec6a21a8a64372189",
-  "worker/worker.js": "ebb11e79163dfb218c760601d666833c073453d448454e89fdcfd87e488dbcbe",
+  "contract/remote.js": "4461e3612c3c6e514138046c8d4fc226e3076f9ecb65bb8ff78d0a155f4a729b",
+  "worker/worker.js": "70f262b7da10df630a53e4621e329c4bf80f3c6bf1c52189c79badea47f8f370",
   "assets/assets/icon-192.png": "8d6db84f3657820eb1836dcb8762661edee5884eb9363329e16c3b7fb813f886",
   "assets/assets/icon-512.png": "cf5aacc8c39881cc0bab8511e361208f4dfe33150a63eb28bb23cdb20c86a342",
   "assets/assets/mark.png": "8e3bdf5ef4369e055694d75319ae44e9c2fe3ed98fc9f003e87ef0f91f5d8a89",
@@ -33,7 +33,7 @@
   "assets/js/app.js": "dde187f95b342d2d1365794b0f146fa8f8b29f4eb3796f88dfee85d9b511dd8e",
   "assets/js/aufgabe-turma.js": "fa8327452c360affd8d3fc0388f3a05a1a67a9f010bc7084969b9d428ef15802",
   "assets/js/auth-flow.js": "83369a5f53ecc49b6b94a2f10ba7a0720cf4fc719c9cc2aeea188378be1109ed",
-  "assets/js/cf-client.js": "b5d8c546cdd66b82b7673b33092190d908a70de8a02b5dccc4282bf668701aa3",
+  "assets/js/cf-client.js": "f0d1686b88d615e99d07d8039224479016c1f6db7459f6e8f47b66d973585b36",
   "assets/js/class-tools.js": "7c7ff415a4711c00b042b14992e66a43881612571be1428988f3acaadce8076f",
   "assets/js/config.js": "65f1963a25addd7d6d720dd8bac8bfd309a59f996b655b63765e59bf0122c3af",
   "assets/js/privacy-settings.js": "0862a8fd2fb1f2d4dec9b879eb4246244568846e2fa032e6336e3af62e9edc82",

@@ -5090,26 +5090,26 @@ function isRecursive(inst, stack, resolve) {
   let result = NONE;
   const check2 = /* @__PURE__ */ __name((child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve);
-      if (answer > result)
-        result = answer;
+      const answer2 = isRecursive(child, stack, resolve);
+      if (answer2 > result)
+        result = answer2;
     }
   }, "check");
   const shape = /* @__PURE__ */ __name((sh, spread) => {
-    let answer = NONE;
+    let answer2 = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
       const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
-      if (child > answer)
-        answer = child;
+      if (child > answer2)
+        answer2 = child;
     }
-    return answer;
+    return answer2;
   }, "shape");
-  const merge2 = /* @__PURE__ */ __name((answer) => {
-    if (answer > result)
-      result = answer;
+  const merge2 = /* @__PURE__ */ __name((answer2) => {
+    if (answer2 > result)
+      result = answer2;
   }, "merge");
   const def = inst._zod.def;
   const kind = def.type;
@@ -5212,10 +5212,10 @@ function isRecursive(inst, stack, resolve) {
   stack.delete(inst);
   return settle(inst, result);
 }
-function settle(inst, answer) {
-  if (answer !== ASSUMED)
-    recursive.set(inst, answer === PROVEN);
-  return answer;
+function settle(inst, answer2) {
+  if (answer2 !== ASSUMED)
+    recursive.set(inst, answer2 === PROVEN);
+  return answer2;
 }
 function bucketFor(state, inst) {
   let bucket = state.buckets.get(inst);
@@ -52650,6 +52650,30 @@ var settle2 = /* @__PURE__ */ __name((db, actor, day2, reserved, spent) => [
   db.prepare("UPDATE ai_neurons_day SET neurons=min(?3,max(0,neurons+?2)) WHERE day=?1").bind(day2, spent - reserved, DAILY_NEURONS),
   db.prepare("UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2").bind(actor.id, day2, spent - reserved)
 ], "settle");
+var answer = /* @__PURE__ */ __name((run, slow = 15e3, limit2 = 6e4) => new Promise((resolve, reject) => {
+  const stop = new AbortController();
+  let calls = 0, open3 = 0, second;
+  const end = /* @__PURE__ */ __name((settle3, value) => {
+    clearTimeout(second);
+    clearTimeout(last);
+    settle3(value);
+    stop.abort();
+  }, "end");
+  const start = /* @__PURE__ */ __name(() => {
+    calls++;
+    open3++;
+    run(stop.signal).then((out) => end(resolve, { out, calls }), (e) => {
+      open3--;
+      if (calls < 2) {
+        clearTimeout(second);
+        start();
+      } else if (!open3) end(reject, e);
+    });
+  }, "start");
+  const last = setTimeout(() => end(reject, new ApiError(504, "model_timeout")), limit2);
+  second = setTimeout(start, slow);
+  start();
+}), "answer");
 async function generate2(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
   if (provider(c.env) === "mock") return generate({ prompt, operation, images });
   const day2 = iso().slice(0, 10);
@@ -52657,28 +52681,28 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day2, worst);
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
-  let out;
+  let out, calls;
   try {
-    out = await c.env.AI.run(MODEL, {
+    ({ out, calls } = await answer((signal) => c.env.AI.run(MODEL, {
       messages: [{ role: "system", content: RULES }, { role: "user", content }],
       max_tokens: maxTokens,
       temperature: 0.3,
       chat_template_kwargs: { enable_thinking: false },
       ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
-    });
+    }, { signal })));
   } catch (e) {
-    await c.db.batch(settle2(c.db, actor, day2, worst, input));
+    await c.db.batch(settle2(c.db, actor, day2, worst, input * 2));
     throw e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
-  const spent = usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst);
+  const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
   await c.db.batch([
     ...settle2(c.db, actor, day2, worst, spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
-  const answer = choice?.message?.content;
-  if (choice?.finish_reason !== "stop" || typeof answer !== "string" || !answer.trim()) fail2(502, "invalid_model_output");
-  return tidy(answer, operation, images.length > 0);
+  const reply = choice?.message?.content;
+  if (choice?.finish_reason !== "stop" || typeof reply !== "string" || !reply.trim()) fail2(502, "invalid_model_output");
+  return tidy(reply, operation, images.length > 0);
 }
 __name(generate2, "generate");
 

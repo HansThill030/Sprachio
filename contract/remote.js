@@ -5090,26 +5090,26 @@ function isRecursive(inst, stack, resolve) {
   let result = NONE;
   const check2 = /* @__PURE__ */ __name((child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve);
-      if (answer > result)
-        result = answer;
+      const answer2 = isRecursive(child, stack, resolve);
+      if (answer2 > result)
+        result = answer2;
     }
   }, "check");
   const shape = /* @__PURE__ */ __name((sh, spread) => {
-    let answer = NONE;
+    let answer2 = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
       const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
-      if (child > answer)
-        answer = child;
+      if (child > answer2)
+        answer2 = child;
     }
-    return answer;
+    return answer2;
   }, "shape");
-  const merge2 = /* @__PURE__ */ __name((answer) => {
-    if (answer > result)
-      result = answer;
+  const merge2 = /* @__PURE__ */ __name((answer2) => {
+    if (answer2 > result)
+      result = answer2;
   }, "merge");
   const def = inst._zod.def;
   const kind = def.type;
@@ -5212,10 +5212,10 @@ function isRecursive(inst, stack, resolve) {
   stack.delete(inst);
   return settle(inst, result);
 }
-function settle(inst, answer) {
-  if (answer !== ASSUMED)
-    recursive.set(inst, answer === PROVEN);
-  return answer;
+function settle(inst, answer2) {
+  if (answer2 !== ASSUMED)
+    recursive.set(inst, answer2 === PROVEN);
+  return answer2;
 }
 function bucketFor(state, inst) {
   let bucket = state.buckets.get(inst);
@@ -52656,6 +52656,30 @@ var settle2 = /* @__PURE__ */ __name((db, actor, day2, reserved, spent) => [
   db.prepare("UPDATE ai_neurons_day SET neurons=min(?3,max(0,neurons+?2)) WHERE day=?1").bind(day2, spent - reserved, DAILY_NEURONS),
   db.prepare("UPDATE ai_user_day SET neurons=max(0,neurons+?3) WHERE user_id=?1 AND day=?2").bind(actor.id, day2, spent - reserved)
 ], "settle");
+var answer = /* @__PURE__ */ __name((run, slow = 15e3, limit2 = 6e4) => new Promise((resolve, reject) => {
+  const stop = new AbortController();
+  let calls = 0, open3 = 0, second;
+  const end = /* @__PURE__ */ __name((settle3, value) => {
+    clearTimeout(second);
+    clearTimeout(last);
+    settle3(value);
+    stop.abort();
+  }, "end");
+  const start = /* @__PURE__ */ __name(() => {
+    calls++;
+    open3++;
+    run(stop.signal).then((out) => end(resolve, { out, calls }), (e) => {
+      open3--;
+      if (calls < 2) {
+        clearTimeout(second);
+        start();
+      } else if (!open3) end(reject, e);
+    });
+  }, "start");
+  const last = setTimeout(() => end(reject, new ApiError(504, "model_timeout")), limit2);
+  second = setTimeout(start, slow);
+  start();
+}), "answer");
 async function generate2(c, actor, { prompt, images = [], maxTokens, operation, requestId }) {
   if (provider(c.env) === "mock") return generate({ prompt, operation, images });
   const day2 = iso().slice(0, 10);
@@ -52663,28 +52687,28 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const worst = input + maxTokens * RATE.output;
   await reserveNeurons(c.db, actor, day2, worst);
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
-  let out;
+  let out, calls;
   try {
-    out = await c.env.AI.run(MODEL, {
+    ({ out, calls } = await answer((signal) => c.env.AI.run(MODEL, {
       messages: [{ role: "system", content: RULES }, { role: "user", content }],
       max_tokens: maxTokens,
       temperature: 0.3,
       chat_template_kwargs: { enable_thinking: false },
       ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
-    });
+    }, { signal })));
   } catch (e) {
-    await c.db.batch(settle2(c.db, actor, day2, worst, input));
+    await c.db.batch(settle2(c.db, actor, day2, worst, input * 2));
     throw e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
-  const spent = usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst);
+  const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
   await c.db.batch([
     ...settle2(c.db, actor, day2, worst, spent),
     c.db.prepare("UPDATE ai_reservations SET neurons=?3 WHERE user_id=?1 AND request_id=?2").bind(actor.id, requestId, spent)
   ]);
-  const answer = choice?.message?.content;
-  if (choice?.finish_reason !== "stop" || typeof answer !== "string" || !answer.trim()) fail2(502, "invalid_model_output");
-  return tidy(answer, operation, images.length > 0);
+  const reply = choice?.message?.content;
+  if (choice?.finish_reason !== "stop" || typeof reply !== "string" || !reply.trim()) fail2(502, "invalid_model_output");
+  return tidy(reply, operation, images.length > 0);
 }
 __name(generate2, "generate");
 
@@ -53080,11 +53104,11 @@ async function runContract(app, env2, origin, part) {
   const rep = { Prefer: "return=representation" }, early = "early-" + run + "@example.test", PASS2 = PASS + "-2", text3 = "<img src=x onerror=alert(1)> Mein Text.";
   const task = { id: uid(), turma_id: klass.id, niveau: "B1", aufgabenstellung: "Schreibe einen Text." }, give = { tarefa_id: task.id, turma_id: klass.id, texto: text3, status: "enviada" };
   const join = /* @__PURE__ */ __name((p, code) => call(p, "POST", "rpc/sprach_join_class", { p_code: code }), "join");
-  const answer = /* @__PURE__ */ __name((p, k, who, yes) => call(p, "POST", "rpc/sprach_answer_request", { p_turma: k.id, p_user: who.id, p_accept: yes }), "answer");
+  const answer2 = /* @__PURE__ */ __name((p, k, who, yes) => call(p, "POST", "rpc/sprach_answer_request", { p_turma: k.id, p_user: who.id, p_accept: yes }), "answer");
   const asked = /* @__PURE__ */ __name(async (p, k) => (await call(p, "POST", "rpc/sprach_class_requests", { p_turma: k.id })).data, "asked");
   const admit = /* @__PURE__ */ __name(async (p, k, teacher) => {
     await join(p, k.codigo);
-    return answer(teacher, k, p, true);
+    return answer2(teacher, k, p, true);
   }, "admit");
   const ai = /* @__PURE__ */ __name((p, body) => call(p, "POST", "ai", { request_id: uid(), ...body }), "ai");
   const practice = /* @__PURE__ */ __name((p) => call(p, "POST", "practice", { prompt: 'JSON {"niveau_einschaetzung": "..."} mail a@b.de', max_tokens: 1e3 }), "practice");
@@ -53195,10 +53219,10 @@ async function runContract(app, env2, origin, part) {
       const member = /* @__PURE__ */ __name(async (p, k) => !!await sql2("SELECT 1 x FROM turma_membros WHERE user_id=?1 AND turma_id=?2", p.id, k.id).first(), "member");
       ok2("a code only asks, once", joins.every((x) => x.data === "requested") && !await member(A, klass) && (await asked(T, klass)).length === 1 && (await call(A, "GET", "turmas")).data.length === 0, joins.map((x) => x.data));
       ok2("teacher sees who asks, nobody else does", (await asked(T, klass))[0].email === A.email && (await asked(U, klass)).length === 0 && (await asked(A, klass)).length === 0);
-      ok2("only the teacher of the class answers", (await answer(A, klass, A, true)).data === false && (await answer(U, klass, A, true)).data === false && (await call(T, "POST", "rpc/sprach_answer_request", { p_turma: klass.id, p_user: A.id, p_accept: "true" })).data === false && !await member(A, klass));
-      ok2("refusing lets nobody in", (await answer(T, klass, A, false)).data === true && !await member(A, klass) && (await asked(T, klass)).length === 0 && (await answer(T, klass, A, true)).data === false);
+      ok2("only the teacher of the class answers", (await answer2(A, klass, A, true)).data === false && (await answer2(U, klass, A, true)).data === false && (await call(T, "POST", "rpc/sprach_answer_request", { p_turma: klass.id, p_user: A.id, p_accept: "true" })).data === false && !await member(A, klass));
+      ok2("refusing lets nobody in", (await answer2(T, klass, A, false)).data === true && !await member(A, klass) && (await asked(T, klass)).length === 0 && (await answer2(T, klass, A, true)).data === false);
       await join(A, klass.codigo);
-      const lets = await Promise.all([1, 2, 3].map(() => answer(T, klass, A, true)));
+      const lets = await Promise.all([1, 2, 3].map(() => answer2(T, klass, A, true)));
       ok2("concurrent answers add one membership", lets.filter((x) => x.data === true).length === 1 && await member(A, klass) && (await join(A, klass.codigo)).data === "already_member", lets.map((x) => x.data));
       ok2("each answer writes one audit row", (await sql2("SELECT group_concat(action) a FROM (SELECT action FROM audit_logs WHERE target_user_id=?1 AND action LIKE 'CLASS_%' ORDER BY action)", A.id).first()).a === "CLASS_ACCEPT,CLASS_REFUSE");
       ok2("teacher cannot join as student", (await join(T, klassU.codigo)).data === "denied");
@@ -53363,13 +53387,25 @@ async function runContract(app, env2, origin, part) {
       reply.finish = "stop";
       reply.fail = true;
       ok2("model outage is reported and closed as failure", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 500 })).status === 503 && (await sql2("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);
+      ok2("a failed request is asked once more", seen.length === sofar + 3);
+      const wait = /* @__PURE__ */ __name((ms, v) => (signal) => new Promise((y, n) => {
+        setTimeout(v instanceof Error ? n : y, ms, v);
+        signal.addEventListener("abort", () => dropped++);
+      }), "wait");
+      let dropped = 0, turn = 0;
+      const race = await answer((s) => turn++ ? wait(5, "new")(s) : wait(300, "old")(s), 20, 400);
+      ok2("a stuck request loses against a second one", race.out === "new" && race.calls === 2 && dropped === 2, race);
+      const quick = await answer(wait(5, "one"), 50, 400);
+      ok2("a normal answer costs one request", quick.calls === 1 && quick.out === "one", quick);
+      turn = 0;
+      ok2("no answer at all ends as a timeout", await answer((s) => (turn++, wait(500, "late")(s)), 20, 60).then(() => 0, (e) => e.status === 504 && e.code === "model_timeout" && turn === 2));
       reply.fail = false;
       const keep = await used();
       await sql2("UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1", dayKey).run();
-      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 8e3 })).status === 429 && seen.length === sofar + 2);
+      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 8e3 })).status === 429 && seen.length === sofar + 3);
       await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, keep).run();
       await sql2("UPDATE ai_user_day SET neurons=890 WHERE user_id=?1", B.id).run();
-      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 1e3 })).status === 429 && seen.length === sofar + 2 && Math.abs(await used() - keep) < 0.01);
+      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { prompt: "x", max_tokens: 1e3 })).status === 429 && seen.length === sofar + 3 && Math.abs(await used() - keep) < 0.01);
       await sql2("UPDATE ai_user_day SET neurons=0 WHERE user_id=?1", B.id).run();
       const task4 = { ...task, id: uid() };
       await call(T, "POST", "aufgabas_turma", task4);
@@ -53429,7 +53465,7 @@ async function runContract(app, env2, origin, part) {
       const access = /* @__PURE__ */ __name((p, k, a) => call(p, "POST", "rpc/sprach_class_access", { p_class: k, p_action: a }), "access");
       ok2("only the owner changes class access", (await access(U, klass.id, "rotate")).data === "denied" && (await access(A, klass.id, "open")).data === "denied");
       const fresh2 = (await access(T, klass.id, "rotate")).data.codigo;
-      ok2("new code replaces the old one and readmits", /^[A-Z2-9]{6}$/.test(fresh2 || "") && (await join(A, klass.codigo)).data === "unavailable" && (await join(A, fresh2)).data === "requested" && (await answer(T, klass, A, true)).data === true);
+      ok2("new code replaces the old one and readmits", /^[A-Z2-9]{6}$/.test(fresh2 || "") && (await join(A, klass.codigo)).data === "unavailable" && (await join(A, fresh2)).data === "requested" && (await answer2(T, klass, A, true)).data === true);
       await access(T, klass.id, "close");
       ok2("closed class takes nobody new, members stay", (await join(first, fresh2)).status === 401 && (await call(A, "GET", "aufgabas_turma?turma_id=eq." + klass.id)).data.length > 0 && (await call(T, "GET", "turmas?id=eq." + klass.id)).data[0].aberta === false);
       ok2("transferred class changes hands with its work", (await admin(M, "class-transfer", { id: klassU.id, email: T.email })).data.state === "saved" && (await call(U, "GET", "turmas")).data.length === 0 && (await call(T, "GET", "turmas?id=eq." + klassU.id)).data.length === 1 && (await admin(M, "class-transfer", { id: klassU.id, email: A.email })).data.state === "unavailable");
@@ -53486,7 +53522,7 @@ async function runContract(app, env2, origin, part) {
       await access(T, klass.id, "open");
       await kick2(A, klass.id, A.id);
       await join(A, fresh2);
-      await answer(T, klass, A, true);
+      await answer2(T, klass, A, true);
       await call(null, "POST", "auth/forgot", { email: A.email });
       ok2("class notices stop before accounts run out of mail", (await told(A.email, "accepted")).length === accepted && (await sql2("SELECT sent FROM mail_day WHERE day=?1", day2).first()).sent === NOTICE_DAY + 1);
       await sql2("UPDATE mail_day SET sent=?2 WHERE day=?1", day2, was).run();
