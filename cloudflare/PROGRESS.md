@@ -33,3 +33,10 @@
 - Documentos reunidos em README.md, PENDENCIAS.md e ETAPA_3_REDESIGN.md.
 
 **Próxima ação exata:** decisões da Etapa 3, no fim de ETAPA_3_REDESIGN.md.
+
+**29/12/2026.**
+- E-mails num arquivo só, pelo Resend, desligado até existir a chave. Limite por dia, três tentativas, sem envio em dobro.
+- Cópia diária no R2, 30 dias, com volta testada. Conta excluída não volta com a cópia.
+- Aviso ao dono quando a cópia falha ou o uso passa do normal.
+- Teste de IA que qualquer pessoa pode repetir: `bench/`.
+- `fe2c812`: revisão independente, 13 falhas corrigidas. **Publicado.**

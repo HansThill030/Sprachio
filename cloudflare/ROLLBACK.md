@@ -24,8 +24,9 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `3fec5fd6-5062-4aa6-ba5d-11778f6db521` | **no ar** desde 28/12: commit `486e9e3`, com Turnstile |
-| `7bbae64a-1844-45c0-a569-a29583196610` | anterior, para voltar: commit `8356b1b`, com Turnstile |
+| `4b6d04e6-cb7e-4c7c-9126-e4a0c585451a` | **no ar** desde 29/12: commit `fe2c812`, com Turnstile. E-mails, cópia diária e avisos |
+| `3fec5fd6-5062-4aa6-ba5d-11778f6db521` | anterior, para voltar: commit `486e9e3`, com Turnstile |
+| `7bbae64a-1844-45c0-a569-a29583196610` | commit `8356b1b`, com Turnstile |
 | `07e15481-e3d3-45a2-9ac1-1665561df14f` | mesmo código, sem Turnstile |
 | `876b260e-b142-40b8-a91a-8a14e7188fcd` | commit `4de0026`, com Turnstile |
 | `60d3a612-ec11-4b7b-b218-8f9096925737` | commit `4de0026`, sem Turnstile |
@@ -46,10 +47,11 @@ Troca o banco inteiro: o que veio depois se perde.
 | Logo depois da 0003 | `0000000d-00000002-0000514d-94ece5c5c6df2b6e339e44f509fcf2ee` |
 | Antes da migração 0004 | `0000001b-00000000-0000514e-77bb273618103e3109fd08e2552b5d33` |
 | Antes da migração 0005 | `0000002d-00000000-0000514f-a44580bc16b77bd439fa5c8eaae94213` |
+| Antes da migração 0006 | `00000030-00000000-00005150-6d04c12660b80481c146b5489b04fa6d` |
 
 O histórico do D1 expira (7 dias no plano grátis, 30 no pago). A cópia completa está no R2, privada: `sprach-staging-storage/backup-d1-before-0003.json`, SHA-256 `1030022a4f45ff3eb6606ad932b4034cbc2fc4b525a69369601f72604dbd1dbe`.
 
-A migração 0005 (pedidos de entrada) só acrescenta uma tabela. O código antigo funciona com ela; voltar o código basta.
+As migrações 0005 (pedidos de entrada) e 0006 (e-mails por dia) só acrescentam uma tabela cada. O código antigo funciona com ela; voltar o código basta.
 
 Voltar o banco para antes da 0003 exige voltar o código para `09f77e9a`: o código novo precisa dela.
 

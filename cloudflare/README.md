@@ -41,6 +41,6 @@ Infraestrutura encerrada provisoriamente em 27/12/2026. Homologação no ar; mig
 | Carga até 500 alunos | 0 falhas após a correção |
 | Navegador: Chromium com WCAG; Firefox e Android; WebKit em três formatos | 85/85; 52/52 cada; 52/52 cada |
 | Safari real; iPhone e iPad simulados | 10/10 cada |
-| Migração com dados falsos; mutação; Turnstile | 22/22; 38/38; 5/5 |
+| Migração com dados falsos; mutação; Turnstile | 24/24; 44/44; 5/5 |
 
 Limites de cada um em TEST_REPORT.md.

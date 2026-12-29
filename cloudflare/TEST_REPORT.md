@@ -51,3 +51,20 @@ IA: AI_QUALITY.md.
 ## Não testado
 
 Login de uma pessoa com Turnstile ligado, Google e e-mail reais, leitor de tela, aparelho físico, folha manuscrita real, acesso a partir do Brasil, dados reais, a ferramenta de migração contra um Supabase de verdade.
+
+## 29/12/2026, commit `fe2c812`
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Contrato, inteiro e em duas metades | GitHub | passou |
+| Navegador, Chromium | GitHub | 87/87 |
+| Android (Pixel 7), Firefox | GitHub | passaram |
+| Migração: 18 provas sem login, mais as de login no GitHub. Inclui recarga com mudanças e exclusões, e importação cortada no meio | local e GitHub | passou |
+| Cópia diária, volta, contas excluídas, avisos, limites e repetição de e-mail | local e GitHub | passou |
+| Regras quebradas de propósito | GitHub | 44/44 pegas |
+| Pontuação do teste de IA | GitHub | passou |
+| Safari, neste commit | GitHub, macOS | **não rodou**: a máquina ficou na fila e foi cancelada. Último Safari aprovado: 28/12, commit `486e9e3` |
+
+Revisão independente do código novo: 13 falhas achadas e corrigidas antes de publicar. As principais: cópia antiga trazia de volta conta excluída; retenção de 31 dias em vez de 30; cadastro falso podia gastar a cota de senhas; convite dizia "enviado" sem ter saído.
+
+**Falta:** Resend de verdade, em Gmail e Outlook.
