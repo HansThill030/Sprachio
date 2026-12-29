@@ -65,7 +65,7 @@ jobs:
       - name: Bundle check of the real site, with an invented owner
         working-directory: cloudflare
         run: |
-          echo '<p>Escola Inventada</p>' > web/responsavel.html
+          echo 'Escola Inventada' > web/responsavel.txt
           npx wrangler deploy --dry-run --env producao | tee /tmp/live.txt
           grep -q sprachio-producao-db /tmp/live.txt
           ! grep -q sprach-staging /tmp/live.txt
@@ -152,9 +152,9 @@ jobs:
           git add -A && git commit -qm "Build of $GITHUB_SHA" && git push -q origin cloudflare-build
           git rev-parse HEAD
 
-  # Runs only when the commit message contains [journey] or [load]. Drives the published staging site with invented accounts.
-  journey:
-    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[journey]') || contains(github.event.head_commit.message, '[load]'))
+  # Runs only when the commit message contains [load], with accounts the operator inserts. A site with Turnstile on refuses it: use a separate one.
+  load:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[load]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions: { contents: read, statuses: write }
@@ -164,26 +164,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
-      - run: npm ci && npx playwright install --with-deps chromium >/dev/null
+      - run: npm ci
       - name: Start
         env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev', MESSAGE: '${{ github.event.head_commit.message }}' }
         run: |
-          TEST=e2e; case "$MESSAGE" in *'[load]'*) TEST=load;; esac; export TEST
-          nohup sh -c 'node test/$TEST.mjs; echo "exit $?"' > /tmp/journey.log 2>&1 &
+          nohup sh -c 'node test/load.mjs; echo "exit $?"' > /tmp/load.log 2>&1 &
           until [ -f .local/journey-links ]; do sleep 1; done
-      - name: Show the hashes to the operator
+      - name: Show the hash to the operator
         env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=journey/password -f description="$(cat .local/journey-password)" >/dev/null
+      - name: Load
         run: |
-          for x in password links; do
-            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=journey/$x -f description="$(cat .local/journey-$x)" >/dev/null
-          done
-      - name: Journey
-        run: |
-          until grep -q '^exit ' /tmp/journey.log; do sleep 5; done
-          cat /tmp/journey.log; echo ANSWERS; cat .local/ai-answers.json || true; grep -q '^exit 0' /tmp/journey.log
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: journey-result, path: "cloudflare/.local/*.*", include-hidden-files: true, retention-days: 7 }
+          until grep -q '^exit ' /tmp/load.log; do sleep 5; done
+          cat /tmp/load.log; grep -q '^exit 0' /tmp/load.log
 
   # Runs only when the commit message contains [human]. Needs Turnstile switched on.
   human:

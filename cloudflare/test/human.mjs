@@ -19,14 +19,14 @@ checks['class requests exist and need a login'] = (await fetch(origin + '/api/v1
 for (const kind of [chromium, webkit]) {
 const browser = await kind.launch(), page = await browser.newPage(), problems = [], name = kind.name() + ': ';
 page.on('console', m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push(m.text().slice(0, 200)); });
-await page.goto(origin + '/login'); await page.click('#btnChooseLogin');
-await page.fill('#inputEmail', 'ninguem@example.test'); await page.fill('#inputPassword', 'errada-123');
+await page.goto(origin + '/login#/entrar');
+await page.getByLabel('E-mail', { exact: true }).fill('ninguem@example.test'); await page.getByLabel('Senha', { exact: true }).fill('errada-123');
 const answer = page.waitForResponse(r => r.url().endsWith('/auth/login'), { timeout: 45000 }).then(r => r.status(), () => 'no request');
-await page.click('#btnSubmit');
+await page.locator('main').getByRole('button', { name: 'Entrar', exact: true }).click();
 const result = await answer;
 checks[name + 'widget loads from Cloudflare'] = await page.evaluate(() => typeof window.turnstile === 'object') && page.frames().length + (result === 401 ? 1 : 0) > 1;
 checks[name + 'no CSP violation'] = !problems.length;
-console.log(problems.join('\n') + name + 'automated browser: ' + (result === 401 ? 'let through, password then checked (401)' : 'stopped by the check (' + result + ')') + ' | message: ' + await page.textContent('#authMsg'));
+console.log(problems.join('\n') + name + 'automated browser: ' + (result === 401 ? 'let through, password then checked (401)' : 'stopped by the check (' + result + ')') + ' | message: ' + await page.locator('main [role=alert]').first().textContent({ timeout: 5000 }).catch(() => 'none'));
 await browser.close();
 }
 for (const [name, ok] of Object.entries(checks)) console.log((ok ? 'PASS ' : 'FAIL ') + name);
