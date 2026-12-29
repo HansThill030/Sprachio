@@ -1,181 +1,26 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<script src="js/theme.js"></script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprachio — Aprenda alemão. Evolua sempre.</title>
-<meta name="description" content="Sprachio: Schreibtraining fürs Deutsche Sprachdiplom (IVA 2, DSD I, DSD II) mit KI-generierten Aufgaben und sofortiger Korrektur.">
-<link rel="canonical" href="https://sprachio.hanst030.com/">
-
-<meta property="og:title" content="Sprachio — Aprenda alemão. Evolua sempre.">
-<meta property="og:description" content="Schreibtraining fürs Deutsche Sprachdiplom (IVA 2, DSD I, DSD II) mit KI-generierten Aufgaben und sofortiger, niveaugerechter Korrektur.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://sprachio.hanst030.com/">
-<meta property="og:image" content="https://sprachio.hanst030.com/assets/icon-512.png">
-<meta property="og:locale" content="pt_BR">
-<meta property="og:site_name" content="Sprachio">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Sprachio — Aprenda alemão. Evolua sempre.">
-<meta name="twitter:description" content="Schreibtraining fürs Deutsche Sprachdiplom mit KI-Korrektur.">
-<meta name="twitter:image" content="https://sprachio.hanst030.com/assets/icon-512.png">
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Sprachio",
-  "alternateName": "Sprachio — Deutsch lernen",
-  "url": "https://sprachio.hanst030.com/",
-  "applicationCategory": "EducationalApplication",
-  "operatingSystem": "Web, iOS, Android (PWA)",
-  "description": "Sprachio ist eine Lernplattform für Deutsch als Fremdsprache mit Fokus auf das Deutsche Sprachdiplom (DSD). Alunos praticam atividades de escrita geradas por IA nos níveis IVA 2, DSD I e DSD II e recebem correções adequadas ao nível, além de treinamento de vocabulário.",
-  "inLanguage": "de",
-  "audience": {
-    "@type": "EducationalAudience",
-    "educationalRole": "student"
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "EUR"
-  },
-  "publisher": {
-    "@type": "Organization",
-    "name": "Sprachio"
-  }
-}
-</script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "O que é o Sprachio?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Sprachio ist eine Übungsplattform für Deutsch als Fremdsprache, die Schreibaufgaben für das Deutsche Sprachdiplom (DSD) generiert und mit KI korrigiert — für die Niveaustufen IVA 2 (A2), DSD I (B1) und DSD II (B2/C1)."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "A correção do Sprachio é uma avaliação oficial do DSD?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Não. O Sprachio é uma ferramenta de prática para preparação. Die KI-Korrekturen orientieren sich an den offiziellen Bewertungskriterien, ersetzen aber keine offizielle Prüfungsbewertung durch eine Lehrkraft oder Prüfungskommission."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Quais níveis do DSD o Sprachio oferece?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Sprachio deckt drei Niveaustufen ab: IVA 2 (Vorbereitung, Niveau A2), DSD I (Niveau B1) und DSD II (Niveau B2/C1)."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "O Sprachio é gratuito?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Sim, o Sprachio pode ser usado gratuitamente."
-      }
-    }
-  ]
-}
-</script>
-<link rel="icon" href="assets/mark.png">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1e1b4b">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
-
-
-
-
-<link rel="stylesheet" href="css/styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sprachio</title>
+<meta name="description" content="Escreva em alemão com calma e veja o que melhorar.">
+<meta name="theme-color" content="#ebeded" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151817" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/assets/icon-192.png">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<link rel="manifest" href="/manifest.json">
+<script src="/app/tema.js"></script>
+<link rel="preload" href="/app/atkinson-hyperlegible-next.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/app/tokens.css">
+<link rel="stylesheet" href="/app/pecas.css">
+<link rel="stylesheet" href="/app/telas.css">
 </head>
-<body>
-<div class="wrap" role="main">
-
-  <section class="hero">
-    <img src="assets/mark.png" alt="Sprachio" width="53" height="60" class="logo-big fade-up">
-    <div class="tagline fade-up d1">Aprenda alemão. Evolua sempre.</div>
-    <h2 class="fade-up d2">Pratique para o DSD.<br><span class="accent-word">Com IA.</span></h2>
-    <p class="fade-up d3">O Sprachio cria exercícios de escrita realistas para o DSD e corrige seu texto em segundos, com avaliação de nível e sugestões de melhoria.</p>
-  </section>
-
-  <div class="feature-grid" id="featureGrid">
-    <div class="feature-card">
-      <span class="num">01 · NIVEAU</span>
-      <h3>Escolha o nível e o formato</h3>
-      <p>IVA 2, DSD I ou DSD II, com controle de dificuldade.</p>
-    </div>
-    <div class="feature-card">
-      <span class="num">02 · AUFGABE</span>
-      <h3>Criar exercício</h3>
-      <p>A IA cria um novo tema no mesmo formato dos simulados oficiais.</p>
-    </div>
-    <div class="feature-card">
-      <span class="num">03 · SCHREIBEN</span>
-      <h3>Escrever</h3>
-      <p>Área de escrita com contador de palavras e tempo, como na prova.</p>
-    </div>
-    <div class="feature-card">
-      <span class="num">04 · KORREKTUR</span>
-      <h3>Correção imediata</h3>
-      <p>Avaliação da tarefa, estrutura, linguagem e nível em segundos.</p>
-    </div>
-  </div>
-
-  <div class="cta-row">
-    <a class="big-cta" href="/login">Começar →</a>
-  </div>
-
-  <div class="faq-section">
-    <div class="section-label">Perguntas frequentes</div>
-    <details class="faq-item">
-      <summary>O que é o Sprachio?</summary>
-      <p>Sprachio ist eine Übungsplattform für Deutsch als Fremdsprache, die Schreibaufgaben für das Deutsche Sprachdiplom (DSD) generiert und mit KI korrigiert — für die Niveaustufen IVA 2 (A2), DSD I (B1) und DSD II (B2/C1).</p>
-    </details>
-    <details class="faq-item">
-      <summary>A correção do Sprachio é uma avaliação oficial do DSD?</summary>
-      <p>Não. O Sprachio é uma ferramenta de prática para preparação. Die KI-Korrekturen orientieren sich an den offiziellen Bewertungskriterien, ersetzen aber keine offizielle Prüfungsbewertung durch eine Lehrkraft oder Prüfungskommission.</p>
-    </details>
-    <details class="faq-item">
-      <summary>Quais níveis do DSD o Sprachio oferece?</summary>
-      <p>Sprachio deckt drei Niveaustufen ab: IVA 2 (Vorbereitung, Niveau A2), DSD I (Niveau B1) und DSD II (Niveau B2/C1).</p>
-    </details>
-    <details class="faq-item">
-      <summary>O Sprachio é gratuito?</summary>
-      <p>Sim, o Sprachio pode ser usado gratuitamente.</p>
-    </details>
-  </div>
-
-  <footer class="site-footer">
-    <a class="brand" href="/">
-      <img src="assets/mark.png" alt="Sprachio" width="53" height="60">
-      <span>
-        <span class="name">SPRACHIO</span><br><span class="sub">Aprenda alemão. Evolua sempre.</span>
-      </span>
-    </a>
-    <small>Ferramenta de prática — não é uma avaliação oficial. · <a href="/datenschutz">Privacidade</a> · <a href="/nutzungsbedingungen">Termos de uso</a></small>
-  </footer>
-</div>
-
-<script>
-const io = new IntersectionObserver((entries) => {
-  entries.forEach((e) => {
-    if (e.isIntersecting) { e.target.style.opacity = 1; io.unobserve(e.target); }
-  });
-}, { threshold: 0.15 });
-document.querySelectorAll('.feature-card').forEach(c => { c.style.opacity = 0; c.style.transition = 'opacity .5s ease'; io.observe(c); });
-</script>
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(()=>{}));
-}
-</script>
+<body class="ve">
+<a class="ve-pula" href="#conteudo">Pular para o conteúdo</a>
+<div id="palco"><noscript><main class="ve-pagina"><h1 class="ve-titulo">Ligue o JavaScript</h1><p>Esta página precisa dele para guardar o que você escreve.</p></main></noscript></div>
+<div id="fala" class="ve-oculto" role="status"></div>
+<script type="module" src="/app/main.js"></script>
 </body>
 </html>
