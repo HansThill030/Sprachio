@@ -81,7 +81,13 @@ async function allow(page, which) {
 async function factor(page) {
   await page.goto(origin + '/professor', { waitUntil: 'commit' }).catch(() => {}); // the page itself moves on to the second factor; WebKit reports that as an interrupted visit
   await page.waitForURL('**/email-verification');
-  await page.waitForSelector('#enroll:not([hidden])');
+  await page.waitForSelector('#enroll:not([hidden]), #mailed:not([hidden])');
+  if (await page.isVisible('#mailed')) { // the code of this page load is the last one sent
+    await page.fill('#code', mails.filter(m => /^\d{6}$/m.test(m.text)).pop().text.match(/^(\d{6})$/m)[1]);
+    await page.click('#verify');
+    await page.waitForSelector('#enroll:not([hidden])');
+    check('first staff access: mail code, then the app key', true);
+  }
   await page.fill('#code', await totpCode(unbase32(await page.textContent('#secret')), Math.floor(Date.now() / 30000)));
   await page.click('#verify');
   await page.waitForURL('**/professor');

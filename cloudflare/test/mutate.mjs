@@ -14,6 +14,7 @@ const MUTANTS = [
   ['data.mjs', ' AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)', '', 'keep answered tasks'],
   ['data.mjs', 'if (!cols.every(c => table.cols.includes(c)))', 'if (false)', 'column allowlist'],
   ['auth.mjs', 'AND lastStep<?2 ', '', 'TOTP replay'],
+  ['auth.mjs', "    if (mailer(c.env)) {\n      const mark", "    if (false) {\n      const mark", 'first staff access needs the mailbox'],
   ['auth.mjs', " || !await checkPassword(b.password, hash)) fail(401", ') fail(401', 'sign-up link needs the password'],
   ['auth.mjs', 'if (row.suspended_at) return null;', '', 'suspended account'],
   ['auth.mjs', 'Date.now() - new Date(session.createdAt) > STAFF_MS', 'false', 'second factor expires'],

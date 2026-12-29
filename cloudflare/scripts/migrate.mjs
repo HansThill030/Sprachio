@@ -2,6 +2,10 @@
 //   node scripts/migrate.mjs export   <dir>              source in env SOURCE_URL, read-only transaction
 //   node scripts/migrate.mjs plan     <dir>              export.json -> import.sql, rollback.sql, report.json
 //   node scripts/migrate.mjs verify   <dir> <d1.sqlite>  compares a D1 copy (wrangler d1 export) with the export
+//   node scripts/migrate.mjs delta    <dir> <older dir>  delta.sql: only what changed since the older load; safe to run again after a cut
+//   node scripts/migrate.mjs reconcile <dir> <d1.sqlite> names every row that is missing, extra or different, without its content
+//   node scripts/migrate.mjs back     <dir> <d1.sqlite>  back.sql: work done in D1 after the switch, for Supabase
+// freeze.sql stops writing in Supabase before the last export; back.sql or unfreeze.sql opens it again.
 // Files hold personal data: keep <dir> outside the repository and delete it afterwards.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -51,9 +55,17 @@ export function exportSource(url) {
   const present = new Set(psql(Object.keys(tables).map(t => `SELECT ${quote(t)} WHERE to_regclass(${quote(t)}) IS NOT NULL;`).join('\n')).split('\n'));
   if (!present.has('auth.users') || !present.has('public.perfis')) throw new Error('This is not the Sprachio database');
   // One statement, so every table comes from the same instant.
-  return JSON.parse(psql('SELECT json_build_object(' + Object.keys(tables).filter(t => present.has(t))
+  return JSON.parse(psql(`SELECT json_build_object('_frozen',to_regproc('migration_freeze.stop') IS NOT NULL,'_columns',(SELECT json_object_agg(t,c) FROM (SELECT table_schema||'.'||table_name t,json_agg(column_name) c FROM information_schema.columns WHERE table_schema='public' AND is_generated='NEVER' GROUP BY 1) x),` + Object.keys(tables).filter(t => present.has(t))
     .map(t => `${quote(t)},(SELECT coalesce(json_agg(x),'[]') FROM (SELECT ${tables[t]} FROM ${t}) x)`).join(',') + ');'));
 }
+
+const imported = (t, col) => `${col} IN(SELECT k FROM migration_import WHERE t='${t}')`;
+// Rows that an imported person or class got after the import.
+const LATER = Object.entries({ historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', turmas: 'professor_id', entregas_turma: 'aluno_id', turma_membros: 'user_id' })
+  .map(([t, col]) => `(SELECT count(*) FROM ${t} WHERE ${imported('user', col)} AND NOT (${imported(t, keySql(t))}))`)
+  .concat(`(SELECT count(*) FROM turma_membros WHERE ${imported('turmas', 'turma_id')} AND NOT (${imported('turma_membros', keySql('turma_membros'))}))`,
+    `(SELECT count(*) FROM aufgabas_turma WHERE ${imported('turmas', 'turma_id')} AND NOT (${imported('aufgabas_turma', 'id')}))`);
+const stopIf = counts => `SELECT CASE WHEN ${counts.join('+')}>0 THEN abs(-9223372036854775807-1) END;`; // integer overflow is the only way to stop in plain SQL
 
 export function plan(source) {
   const db = emptyTarget(), rows = {}, problems = [], notes = [], missing = [];
@@ -72,7 +84,7 @@ export function plan(source) {
     .map(i => ({ id: 'google:' + i.provider_id, accountId: i.provider_id, providerId: 'google', userId: i.user_id, createdAt: time(i.created_at), updatedAt: time(i.updated_at || i.created_at) }));
   for (const [t, [from]] of Object.entries(TABLES)) if (from) {
     if (!source[from]) { missing.push(from); rows[t] = []; continue; }
-    const input = t === 'perfis' ? [...profiles.values()].map(p => ({ ...p, suspended_at: new Date(users.get(p.user_id)?.banned_until || 0) > new Date() ? iso() : null })) : source[from];
+    const input = t === 'perfis' ? [...profiles.values()].map(p => ({ ...p, suspended_at: new Date(users.get(p.user_id)?.banned_until || 0) > new Date() ? time(users.get(p.user_id).updated_at || users.get(p.user_id).created_at) : null })) : source[from];
     const columns = new Map(db.prepare(`PRAGMA table_info(${t})`).all().map(c => [c.name, c.type]));
     const lost = new Set();
     rows[t] = input.map(r => Object.fromEntries(Object.entries(r).flatMap(([k, v]) => {
@@ -84,7 +96,6 @@ export function plan(source) {
     })));
     if (lost.size) problems.push({ table: t, problem: 'columns without a place in D1', columns: [...lost] });
   }
-  function iso() { return new Date().toISOString(); }
   for (const r of rows.ai_school_review_versions) if (!rows.entregas_turma.some(d => d.id === r.delivery_id)) problems.push({ table: 'ai_school_review_versions', key: keyOf('ai_school_review_versions', r), problem: 'delivery does not exist' });
 
   // Every row goes through the real constraints before a file is written.
@@ -107,13 +118,7 @@ export function plan(source) {
   });
   const importSql = ['CREATE TABLE migration_import(t TEXT NOT NULL,k TEXT NOT NULL,PRIMARY KEY(t,k)) WITHOUT ROWID;', ...statements, ...marks].join('\n') + '\n';
 
-  // Rollback stops (integer overflow error) when an imported person or class already has rows made after the import.
-  const imported = (t, col) => `${col} IN(SELECT k FROM migration_import WHERE t='${t}')`;
-  const later = Object.entries({ historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', turmas: 'professor_id', entregas_turma: 'aluno_id', turma_membros: 'user_id' })
-    .map(([t, col]) => `(SELECT count(*) FROM ${t} WHERE ${imported('user', col)} AND NOT (${imported(t, keySql(t))}))`)
-    .concat(`(SELECT count(*) FROM turma_membros WHERE ${imported('turmas', 'turma_id')} AND NOT (${imported('turma_membros', keySql('turma_membros'))}))`,
-      `(SELECT count(*) FROM aufgabas_turma WHERE ${imported('turmas', 'turma_id')} AND NOT (${imported('aufgabas_turma', 'id')}))`);
-  const rollbackSql = [`SELECT CASE WHEN ${later.join('+')}>0 THEN abs(-9223372036854775807-1) END;`,
+  const rollbackSql = [stopIf(LATER),
     ...Object.keys(TABLES).reverse().map(t => `DELETE FROM ${name(t)} WHERE ${imported(t, keySql(t))};`), 'DROP TABLE migration_import;'].join('\n') + '\n';
 
   const mfa = new Set((source['auth.mfa_factors'] || []).filter(f => f.status === 'verified').map(f => f.user_id));
@@ -122,9 +127,9 @@ export function plan(source) {
     counts: Object.fromEntries(Object.keys(TABLES).map(t => [t, { source: rows[t].length, ready: good[t].length }])),
     hashes: Object.fromEntries(Object.keys(TABLES).map(t => [t, digest(t, good[t], db)])),
     accounts: { total: good.user.length, google: google.size, needPasswordLink: good.user.filter(u => !google.has(u.id)).length, enrolSecondFactorAgain: mfa.size, suspended: good.perfis.filter(p => p.suspended_at).length },
-    missing, notes, problems
+    frozen: !!source._frozen, missing, notes, problems
   };
-  return { importSql, rollbackSql, report };
+  return { importSql, rollbackSql, report, db };
 }
 
 // Same rows, same defaults, same digest: the rows are read back from SQLite on both sides.
@@ -136,6 +141,65 @@ function hashRows(t, list) {
   const h = createHash('sha256');
   for (const line of list.map(r => JSON.stringify(Object.entries(r).sort(([a], [b]) => a < b ? -1 : 1))).sort()) h.update(line + '\n');
   return h.digest('hex');
+}
+
+const rowsOf = (db, t) => new Map(db.prepare(`SELECT * FROM ${name(t)}`).all().map(r => [keyOf(t, r), r]));
+const differs = (a, b) => Object.keys(b).filter(k => a[k] !== b[k]);
+
+// From the load of plan `before` to the state of plan `after`. Marks come first and every statement can run twice, so a load
+// that was cut is finished by running the same file again. Stops when somebody already uses the new system.
+export function delta(before, after) {
+  const marks = [], gone = [], put = [], old = [], counts = {};
+  for (const t of Object.keys(TABLES)) {
+    const a = rowsOf(before.db, t), b = rowsOf(after.db, t), n = counts[t] = { added: 0, changed: 0, removed: 0 };
+    for (const [k, r] of b) {
+      if (!a.has(k)) { n.added++; marks.push(`INSERT OR IGNORE INTO migration_import(t,k) VALUES(${quote(t)},${quote(k)});`); }
+      else if (differs(a.get(k), r).length) n.changed++; else continue;
+      put.push(`INSERT INTO ${name(t)}(${Object.keys(r).map(c => `"${c}"`).join(',')}) VALUES(${Object.values(r).map(quote).join(',')}) ON CONFLICT(${TABLES[t][1]}) DO UPDATE SET ${Object.keys(r).map(c => `"${c}"=excluded."${c}"`).join(',')};`);
+    }
+    const lost = [...a.keys()].filter(k => !b.has(k)); n.removed = lost.length;
+    gone.unshift(...lost.map(k => `DELETE FROM ${name(t)} WHERE ${keySql(t)}=${quote(k)};`)); // children first
+    old.push(...lost.map(k => `DELETE FROM migration_import WHERE t=${quote(t)} AND k=${quote(k)};`));
+  }
+  const used = [`(SELECT count(*) FROM account WHERE password IS NOT NULL AND ${imported('user', 'userId')})`, `(SELECT count(*) FROM session WHERE ${imported('user', 'userId')})`];
+  const sql = [stopIf([...LATER, ...used]), ...marks, ...gone, ...put, ...old].join('\n') + '\n';
+  const proof = emptyTarget(); proof.exec(before.importSql); proof.exec(sql);
+  const wrong = verify(after.report, proof); if (wrong.length) throw new Error('Load everything again instead: ' + wrong);
+  return { sql, counts };
+}
+
+// Keys and column names only, never content.
+export function reconcile({ db: want }, d1) {
+  return Object.fromEntries(Object.keys(TABLES).map(t => {
+    const a = rowsOf(want, t), b = rowsOf(d1, t);
+    return [t, { missing: [...a.keys()].filter(k => !b.has(k)), extra: [...b.keys()].filter(k => !a.has(k)),
+      different: [...a].flatMap(([k, r]) => { const c = b.has(k) ? differs(b.get(k), r) : []; return c.length ? [{ key: k, columns: c }] : []; }) }];
+  }));
+}
+
+// Everything that changed in D1 since the import, as PostgreSQL. Supabase must still be frozen: the first statement fails if not.
+// People who joined after the switch have no Supabase account; they and what depends on them are listed, not written.
+export function back(planned, columns, d1) {
+  const sql = [], removed = [], absent = new Set(), left = {}, state = reconcile(planned, d1);
+  const text = v => v === null ? 'NULL' : "'" + String(v).replaceAll("'", "''") + "'"; // every literal is quoted, PostgreSQL turns it into the column's type
+  for (const [t, [from]] of Object.entries(TABLES)) {
+    const { extra, different, missing } = state[t];
+    if (t === 'user') { extra.forEach(k => absent.add(k)); if (extra.length) left.user = extra; continue; }
+    if (!from?.startsWith(P)) { if (extra.length + different.length) left[t] = [...extra, ...different.map(d => d.key)]; continue; }
+    const now = rowsOf(d1, t), key = TABLES[t][1];
+    for (const k of [...extra, ...different.map(d => d.key)]) {
+      const r = now.get(k);
+      if (Object.values(r).some(v => absent.has(v))) { absent.add(k); (left[t] ||= []).push(k); continue; }
+      const cols = Object.keys(r).filter(c => columns[from]?.includes(c)), rest = cols.filter(c => !key.split(',').includes(c));
+      if (!cols.length) throw new Error('No columns known for ' + from);
+      sql.push(`INSERT INTO ${from}(${cols.map(c => `"${c}"`).join(',')}) VALUES(${cols.map(c => text(r[c])).join(',')}) ON CONFLICT(${key}) DO ${rest.length ? 'UPDATE SET ' + rest.map(c => `"${c}"=excluded."${c}"`).join(',') : 'NOTHING'};`);
+    }
+    removed.unshift(...missing.map(k => `DELETE FROM ${from} WHERE ${key.split(',').map((c, i) => `"${c}"=${text(k.split('|')[i])}`).join(' AND ')};`));
+  }
+  // Triggers of the old site write rows of their own (one indexes the mistakes of each new text); here every row already comes from D1.
+  const switchTriggers = to => Object.values(TABLES).filter(([f]) => columns[f]).map(([f]) => `ALTER TABLE ${f} ${to} TRIGGER USER;`);
+  left.erasedAccounts = state.user.missing; // erased on request after the switch: erase in Supabase too
+  return { sql: ['BEGIN;', 'SET LOCAL client_min_messages=warning;', 'DROP SCHEMA migration_freeze CASCADE;', 'SET LOCAL standard_conforming_strings=on;', "SET LOCAL timezone='UTC';", ...switchTriggers('DISABLE'), ...removed, ...sql, ...switchTriggers('ENABLE'), 'COMMIT;'].join('\n') + '\n', left };
 }
 
 export function verify(report, db) {
@@ -156,8 +220,9 @@ export function verify(report, db) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [cmd, folder, file] = process.argv.slice(2), dir = folder && resolve(folder);
-  if (!dir || !['export', 'plan', 'verify'].includes(cmd)) { console.error('Usage: migrate.mjs export|plan|verify <dir> [d1.sqlite]'); process.exit(2); }
+  if (!dir || !['export', 'plan', 'verify', 'delta', 'reconcile', 'back'].includes(cmd) || (!file && !['export', 'plan'].includes(cmd))) { console.error('See the first lines of this file.'); process.exit(2); }
   if (dir.startsWith(resolve(here, '../..'))) { console.error('Choose a folder outside the repository: the files hold personal data.'); process.exit(2); }
+  const again = d => plan(JSON.parse(readFileSync(join(d, 'export.json'), 'utf8'))), copy = () => new DatabaseSync(file, { readOnly: true });
   const at = f => join(dir, f), save = (f, text) => writeFileSync(at(f), text, { mode: 0o600 });
   if (cmd === 'export') {
     if (!process.env.SOURCE_URL) { console.error('Set SOURCE_URL (it is never printed).'); process.exit(2); }
@@ -165,12 +230,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const data = exportSource(process.env.SOURCE_URL);
     save('export.json', JSON.stringify(data));
-    console.log(Object.fromEntries(Object.entries(data).map(([t, r]) => [t, r.length])));
+    console.log(data._frozen ? 'Supabase is frozen: this can be the last export.' : 'Supabase still takes writes: good for a rehearsal, not for the switch.');
+    console.log(Object.fromEntries(Object.entries(data).filter(([t]) => t[0] !== '_').map(([t, r]) => [t, r.length])));
   } else if (cmd === 'plan') {
     const { importSql, rollbackSql, report } = plan(JSON.parse(readFileSync(at('export.json'), 'utf8')));
     save('import.sql', importSql); save('rollback.sql', rollbackSql); save('report.json', JSON.stringify(report, null, 1));
     console.log({ counts: report.counts, accounts: report.accounts, missing: report.missing, notes: report.notes.length, problems: report.problems.length });
     process.exitCode = report.problems.length ? 1 : 0;
+  } else if (cmd === 'delta') {
+    const { sql, counts } = delta(again(resolve(file)), again(dir));
+    save('delta.sql', sql); console.log(Object.fromEntries(Object.entries(counts).filter(([, n]) => n.added + n.changed + n.removed)));
+  } else if (cmd === 'reconcile') {
+    const state = reconcile(again(dir), copy()); save('reconcile.json', JSON.stringify(state, null, 1));
+    const count = Object.entries(state).map(([t, s]) => [t, { missing: s.missing.length, extra: s.extra.length, different: s.different.length }]).filter(([, s]) => s.missing + s.extra + s.different);
+    console.log(count.length ? Object.fromEntries(count) : 'identical'); process.exitCode = count.length ? 1 : 0;
+  } else if (cmd === 'back') {
+    const { sql, left } = back(again(dir), JSON.parse(readFileSync(at('export.json'), 'utf8'))._columns, copy());
+    save('back.sql', sql); save('back-left.json', JSON.stringify(left, null, 1));
+    console.log('Not written, see back-left.json:', Object.fromEntries(Object.entries(left).map(([t, k]) => [t, k.length])));
   } else {
     const wrong = verify(JSON.parse(readFileSync(at('report.json'), 'utf8')), new DatabaseSync(file, { readOnly: true }));
     console.log(wrong.length ? wrong : 'identical');

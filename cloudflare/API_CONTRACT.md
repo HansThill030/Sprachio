@@ -9,7 +9,7 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST auth/signup`, `verify-email`, `login`, `logout` | todos | `auth.signUp`, `signInWithPassword`, `signOut` |
 | `POST auth/forgot`, `reset-check`, `reset` | todos | `resetPasswordForEmail`, `updateUser` |
 | `GET auth/config`; `POST auth/google` | todos | `signInWithOAuth` |
-| `POST auth/totp-enroll`, `totp-verify` | professor, admin | código por e-mail |
+| `POST auth/totp-enroll`, `totp-verify` | professor, admin | primeiro acesso: `{}` manda um código por e-mail, `{mailCode}` devolve a chave. Sem serviço de e-mail, `{}` devolve a chave |
 | `GET perfis` | o próprio; professor vê seus alunos | REST |
 | `GET turmas` (2F) | membro, dono, admin | REST |
 | `POST turmas` (2F) | professor, para si | REST |

@@ -1,9 +1,9 @@
 // Migration rehearsal: a throw-away PostgreSQL with invented people -> files -> SQLite built from the D1 migrations.
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readdirSync, chmodSync, chownSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, readdirSync, readFileSync, chmodSync, chownSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exportSource, plan, verify, emptyTarget } from '../scripts/migrate.mjs';
+import { exportSource, plan, verify, delta, reconcile, back, emptyTarget } from '../scripts/migrate.mjs';
 import { localD1, AUTH_SECRET } from './local.mjs';
 
 const results = [], ok = (n, pass, detail) => { results.push(!!pass); process.stdout.write((pass ? 'PASS ' : 'FAIL ') + n + (pass ? '' : ' ' + JSON.stringify(detail)?.slice(0, 600)) + '\n'); };
@@ -153,6 +153,61 @@ try {
   ok('a later load brings changes, additions and deletions', !later.report.problems.length && !verify(later.report, db).length && verify(report, db).length > 0 && db.prepare('SELECT tipp FROM historico WHERE id=?').get(id(5, 10)).tipp === 'mudou', verify(later.report, db));
   const half = emptyTarget(), lines = later.importSql.split(/;\n(?=INSERT|CREATE)/); half.exec(lines.slice(0, lines.length >> 1).join(';\n') + ';');
   ok('an import cut in the middle is caught by verify', verify(later.report, half).length > 0);
+
+  // The load of the day: only the difference, cut at every kind of place and finished by running it again.
+  const first = plan(source), step = delta(first, later), pieces = step.sql.split(/;\n(?=INSERT|DELETE)/).map(x => x.replace(/;?\n?$/, ';'));
+  ok('the difference holds three rows and one mark, not the whole school', JSON.stringify(step.counts.historico) === '{"added":1,"changed":1,"removed":0}' && step.counts.vocabulario.removed === 1 && pieces.length === 6, [step.counts, pieces.length]);
+  ok('a load cut after any statement is finished by a second run', Array.from(pieces, (_, cut) => {
+    const d = emptyTarget(); d.exec(first.importSql); for (const x of pieces.slice(0, cut)) d.exec(x);
+    const caught = verify(later.report, d).length > 0 || cut >= pieces.length - 1; // the last statement only tidies a mark
+    d.exec(step.sql); d.exec(step.sql);
+    return caught && !verify(later.report, d).length;
+  }).every(Boolean));
+  const used = emptyTarget(); used.exec(first.importSql); used.exec(`INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES('c','${U(101)}','credential','${U(101)}','x','2026-01-01','2026-01-01')`);
+  ok('no load goes over somebody who already uses the new system', (() => { try { used.exec(step.sql); return false; } catch { return !used.prepare('SELECT 1 x FROM historico WHERE id=?').get(id(5, 5000)); } })());
+  const odd = emptyTarget(); odd.exec(first.importSql); odd.exec(`UPDATE historico SET tipp='${NASTY.replaceAll("'", "''")}' WHERE id='${id(5, 10)}'; DELETE FROM vocabulario WHERE id='${id(6, 7)}'; INSERT INTO vocabulario(id,user_id,wort,bedeutung) VALUES('mais','${U(101)}','a','b');`);
+  const diff = reconcile(first, odd);
+  ok('reconcile names each row and column, and shows no text', JSON.stringify([diff.historico.different, diff.vocabulario.missing, diff.vocabulario.extra]) === JSON.stringify([[{ key: id(5, 10), columns: ['tipp'] }], [id(6, 7)], ['mais']]) && !JSON.stringify(diff).includes('Größe'), diff);
+
+  // Closing Supabase while people are writing: whatever the server confirmed must be in the last export.
+  const file = f => readFileSync(new URL('../scripts/' + f, import.meta.url), 'utf8');
+  psql(`ALTER TABLE auth.users ADD COLUMN raw_user_meta_data jsonb; -- the triggers of the real database
+    CREATE FUNCTION public.sync_perfil_nome() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN INSERT INTO public.perfis(user_id,nome) VALUES(new.id,new.raw_user_meta_data->>'name') ON CONFLICT(user_id) DO UPDATE SET nome=excluded.nome; RETURN new; END $$;
+    CREATE TRIGGER trg_sync_perfil_nome AFTER INSERT OR UPDATE OF raw_user_meta_data ON auth.users FOR EACH ROW EXECUTE FUNCTION public.sync_perfil_nome();
+    CREATE FUNCTION public.indexar() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN IF new.korrekturen IS NOT NULL THEN INSERT INTO public.erros_aprendizagem(id,user_id,historico_id,original) VALUES(gen_random_uuid(),new.user_id,new.id,'gatilho'); END IF; RETURN new; END $$;
+    CREATE TRIGGER trg_historico_indexar_erros AFTER INSERT ON historico FOR EACH ROW EXECUTE FUNCTION public.indexar();`);
+  psql("CREATE FUNCTION public.gravar(n int) RETURNS void LANGUAGE sql SECURITY DEFINER AS $$ UPDATE uso_diario SET contador=n $$;");
+  const writers = Array.from({ length: 8 }, (_, w) => new Promise(done => {
+    const p = spawn('psql', ['-X', '-q', '-A', '-t', url], { stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = '';
+    p.stdout.on('data', x => { out += x; }); p.stderr.on('data', x => { err += x; }); p.on('close', () => done({ saved: out.trim().split('\n').filter(Boolean), err }));
+    p.stdin.end(Array.from({ length: 4000 }, (_, i) => `INSERT INTO historico(id,niveau,textsorte,schwierigkeit,user_id) VALUES('${id(20 + w, i)}','B1','Brief',1,'${U(101 + w)}') RETURNING id;`).join('\n'));
+  }));
+  await new Promise(go => setTimeout(go, 400));
+  psql(file('freeze.sql'));
+  const last = exportSource(url), rows = await Promise.all(writers), saved = rows.flatMap(x => x.saved), kept = new Set(last['public.historico'].map(h => h.id));
+  ok('closed in the middle of ' + saved.length + ' writes: every confirmed one is in the last export, nothing came after', last._frozen && !source._frozen && saved.length > 0 && saved.length < 32000 && saved.every(x => kept.has(x)) && +psql('SELECT count(*) FROM historico') === kept.size && rows.every(x => x.err.includes('mudando de casa')), [saved.length, kept.size]);
+  const refused = sql => { try { execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', url], { input: sql, stdio: 'pipe' }); return false; } catch (e) { return e.stderr.toString().includes('mudando de casa'); } };
+  ok('closed also for functions of the owner, emptying a table and new accounts', refused('SELECT gravar(1)') && refused('TRUNCATE rascunhos') && refused(`INSERT INTO auth.users(id,email) VALUES('${id(1, 900)}','n@example.test')`) && refused("DELETE FROM rascunhos") && refused("INSERT INTO sprach_ai_private.privacy_events(request_id) VALUES(gen_random_uuid())"));
+  ok('signing in with a password and reading still work while closed; Google does not, by the trigger of the old site', refused(`UPDATE auth.users SET raw_user_meta_data='{"name":"x"}'`) && !refused("UPDATE auth.users SET updated_at=now(); SELECT count(*) FROM historico"));
+  const final = plan(exportSource(url)), end = delta(first, final), live = emptyTarget(); live.exec(first.importSql); live.exec(end.sql);
+  ok('last load of the day is identical', final.report.frozen && !final.report.problems.length && !verify(final.report, live).length);
+
+  // The new system is used, then the owner goes back: the work comes home, and Supabase opens in the same step.
+  live.exec(`INSERT INTO historico(id,created_at,niveau,textsorte,schwierigkeit,user_id,texto_aluno,korrekturen) VALUES('${id(5, 7777)}','2026-12-30T10:11:12.345Z','B1','Brief',1,'${U(102)}','${NASTY.replaceAll("'", "''")}','[{"a":"b''"}]');
+    UPDATE erros_aprendizagem SET resolvido=1 WHERE id='${id(7, 1)}'; DELETE FROM vocabulario WHERE id='${id(6, 7)}';
+    INSERT INTO "user" VALUES('${U(950)}','Nova','nova@example.test',1,NULL,'2026-01-01','2026-01-01'); INSERT INTO perfis(user_id,role) VALUES('${U(950)}','student'); INSERT INTO historico(id,niveau,textsorte,schwierigkeit,user_id) VALUES('${id(5, 7778)}','B1','Brief',1,'${U(950)}');`);
+  const home = back(final, last._columns, live), others = () => psql(`SELECT md5(string_agg(x::text,'|' ORDER BY x::text)) FROM (SELECT * FROM historico WHERE id<>'${id(5, 7777)}') x`), was = others();
+  psql(home.sql);
+  ok('going back fires no trigger of the old site, and leaves them on', psql("SELECT count(*) FROM erros_aprendizagem WHERE original='gatilho'") === '0' && psql("SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled<>'O'") === '0');
+  ok('going back: new, changed and removed rows reach Supabase, the rest is untouched', psql(`SELECT texto_aluno=${q(NASTY)} AND korrekturen->0->>'a'='b''' FROM historico WHERE id='${id(5, 7777)}'`) === 't' && psql(`SELECT resolvido FROM erros_aprendizagem WHERE id='${id(7, 1)}'`) === 't' && psql(`SELECT count(*) FROM vocabulario WHERE id='${id(6, 7)}'`) === '0' && others() === was);
+  ok('going back: people who joined later are named, not lost in silence', home.left.user.join() === U(950) && home.left.historico.join() === id(5, 7778) && home.left.perfis.join() === U(950), home.left);
+  ok('Supabase is open again, and the way back works only once', !refused('SELECT gravar(1)') && (() => { try { psql(home.sql); return false; } catch { return true; } })());
+  const same = reconcile(plan(exportSource(url)), live);
+  ok('both sides agree afterwards, apart from the new person', Object.values(same).flatMap(x => [...x.missing, ...x.different]).filter(x => !JSON.stringify(x).includes('contador')).length === 0 && same.historico.extra.length === 1, same);
+  psql(file('freeze.sql')); psql(file('unfreeze.sql')); ok('close and open leave nothing behind', psql("SELECT count(*) FROM pg_trigger WHERE tgname='migration_freeze'") === '0');
+
+  psql('DROP FUNCTION public.sync_perfil_nome() CASCADE; DROP FUNCTION public.indexar() CASCADE;');
+  psql(`DELETE FROM historico WHERE id::text LIKE '000000%' AND user_id IN(SELECT user_id FROM perfis) AND textsorte='Brief'; UPDATE uso_diario SET contador=1;`);
   await load(later.rollbackSql); await load(importSql);
 
   psql(dirt.join('\n'));

@@ -7,7 +7,7 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
 import { iso } from './day.mjs';
 export { iso };
-import { mailer, sendMail } from './mail.mjs';
+import { deliver, mailer, sendMail } from './mail.mjs';
 
 const enc = new TextEncoder();
 const DAY = 86400000;
@@ -322,10 +322,28 @@ const routes = {
     sendMail(c, owner.email, 'passwordChanged');
     return { ok: true };
   },
-  async 'totp-enroll'(c) {
+  async 'totp-enroll'(c, b) {
     const a = await loadActor(c);
     if (!a) fail(401, 'authentication_required');
     if (!a.staff) fail(403, 'denied');
+    if (await c.db.prepare('SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first()) fail(409, 'already_enrolled');
+    // A stolen password alone must not be enough to bind a stranger's phone. Without a mail service the operator's invite link is the only proof.
+    if (mailer(c.env)) {
+      const mark = 'factor:' + a.id, idOf = code => sha256(mark + ':' + code);
+      if (b?.mailCode === undefined) {
+        await limit(c.db, 'factor-mail:' + a.id, 5);
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'), now = iso();
+        await c.db.batch([
+          c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind(mark),
+          c.db.prepare("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?4,?4)").bind(await idOf(code), mark, iso(Date.now() + SLOT_MS), now)
+        ]);
+        if (!await deliver(c, a.email, 'code', code)) fail(503, 'email_unavailable');
+        return { mailed: true };
+      }
+      if (typeof b.mailCode !== 'string' || !/^\d{6}$/.test(b.mailCode)) fail(400, 'invalid_code');
+      await limit(c.db, 'factor-code:' + a.id, 10);
+      if (!await c.db.prepare('DELETE FROM verification WHERE id=?1 AND identifier=?2 AND expiresAt>?3 RETURNING id').bind(await idOf(b.mailCode), mark, iso()).first()) fail(401, 'invalid_code');
+    }
     const secret = random(20);
     // A confirmed factor is never replaced from here; recovery is an operator action.
     const r = await c.db.prepare('INSERT INTO auth_totp(userId,secret) VALUES(?1,?2) ON CONFLICT(userId) DO UPDATE SET secret=excluded.secret,lastStep=0 WHERE confirmed=0').bind(a.id, await seal(c.env, secret)).run();

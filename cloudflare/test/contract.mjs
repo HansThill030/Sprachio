@@ -44,8 +44,10 @@ export async function runContract(app, env, origin, part) {
     if (role) await sql('UPDATE perfis SET role=?2 WHERE user_id=?1', p.id, role).run();
     return p;
   };
+  const mailCode = p => mails.filter(m => m.to === p.email && m.subject === MAILS.code[0]).pop().text.match(/\n(\d{6})\n/)[1];
   const elevate = async p => {
-    const e = await call(p, 'POST', 'auth/totp-enroll', {});
+    let e = await call(p, 'POST', 'auth/totp-enroll', {});
+    if (e.data.mailed) e = await call(p, 'POST', 'auth/totp-enroll', { mailCode: mailCode(p) });
     p.secret = unbase32(e.data.secret);
     p.step = Math.floor(Date.now() / 30000);
     p.before = p.cookie;
@@ -146,7 +148,10 @@ export async function runContract(app, env, origin, part) {
     /* ---------- second factor ---------- */
     ok('student cannot enrol a staff factor', (await call(A, 'POST', 'auth/totp-enroll', {})).status === 403);
     ok('teacher without second factor cannot read classes', (await call(T, 'GET', 'turmas')).data.error === 'mfa_required' && (await call(T, 'GET', 'export')).data.error === 'mfa_required');
-    await call(T, 'POST', 'auth/totp-enroll', {});
+    r = await call(T, 'POST', 'auth/totp-enroll', {});
+    ok('first staff access: the password alone shows no key, the mailbox must answer', r.status === 200 && r.data.mailed && !r.data.secret && (await call(T, 'POST', 'auth/totp-enroll', { mailCode: mailCode(T) === '000000' ? '000001' : '000000' })).status === 401 && (await call(T, 'POST', 'auth/totp-verify', { code: '000000' })).data.error === 'not_enrolled', r);
+    const oldCode = mailCode(T); await call(T, 'POST', 'auth/totp-enroll', {});
+    ok('a new mail code cancels the old one, and each works once', (oldCode === mailCode(T) || (await call(T, 'POST', 'auth/totp-enroll', { mailCode: oldCode })).status === 401) && !!(await call(T, 'POST', 'auth/totp-enroll', { mailCode: mailCode(T) })).data.secret && (await call(T, 'POST', 'auth/totp-enroll', { mailCode: mailCode(T) })).status === 401);
     ok('wrong code refused', (await call(T, 'POST', 'auth/totp-verify', { code: '000000' })).status === 401);
     r = await elevate(T);
     ok('correct code raises the session', r.status === 200 && r.data.aal === 2, r);
