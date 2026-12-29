@@ -86,3 +86,5 @@ Homologação, com duas pessoas inventadas. O agendador da Cloudflare fez a roti
 A exclusão foi feita com os mesmos comandos do programa, não pela tela do administrador. A tela é coberta pelo teste de contrato. O banco temporário, as pessoas e as cópias de mentira foram removidos.
 
 **Limite:** o aviso só chega por e-mail quando o Resend e `ALERT_EMAIL` existirem. Até lá, fica no registro da Cloudflare, por poucos dias.
+
+**Teste instável, a vigiar.** O envio `df7674a`, que só mudou os textos do teste de IA, falhou em dois pontos: no Chromium, um aviso de rede no Hub na hora de trocar de página; no WebKit, a página sem internet não mostrou a frase esperada em 15 s. O envio seguinte, com o mesmo site, passou no Chromium. Parece tempo de máquina, não defeito, mas não está provado.
