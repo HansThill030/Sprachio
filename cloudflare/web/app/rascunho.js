@@ -55,7 +55,7 @@ export function guarda(k, estado) {
   saida.limpar.push(() => { para(); sobeEste(); });
   return {
     por(v) { ultimo = { ...v, em: new Date().toISOString(), falta: true }; erroAqui = !local.por(k, ultimo); if (!relogio) relogio = setTimeout(sobeEste, 5000); },
-    agora: sobeEste, para
+    agora: sobeEste, para: () => { para(); ultimo = null; } // called when the text is delivered or thrown away: nothing may go up afterwards
   };
 }
 export const avisoOffline = () => h('div', { class: 've-offline', hidden: true }, aviso('atencao', 'Sem internet. Pode continuar.', 'Tudo fica guardado neste aparelho e sobe sozinho quando a internet voltar.', { fala: true, i: 'offline' }));

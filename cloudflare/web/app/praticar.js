@@ -108,7 +108,9 @@ function ajudaIA(x, t) {
       let r;
       try { const d = await api('practice', { prompt: PEDIDO(x, t), max_tokens: 2000 }, 110000); r = leSugestao(d.text ?? d.content?.[0]?.text ?? '', t); }
       catch (e) { const limite = e.codigo === 'daily_limit_reached'; troca(caixa, aviso('atencao', limite ? 'As sugestões de hoje acabaram' : 'As sugestões não vieram', limite ? 'Amanhã tem mais. Seu texto está guardado.' : 'Seu texto está guardado. Tente de novo daqui a pouco.', { fala: true }), limite ? null : pede); return; }
-      troca(caixa, aviso('ia', 'Sugestões automáticas', 'Podem ter erros. Não é nota. Na dúvida, pergunte ao seu professor.', { fala: true }), r.frases.length ? [legenda(), folha(t, r.frases)] : null, soltas(r),
+      const papelada = h('div', null, folha(t, r.frases)), fica = new Set(r.frases);
+      const errada = h('details', { class: 've-enunciado' }, h('summary', null, 'Uma sugestão está errada'), h('div', { class: 've-pilha' }, apoio('Desmarque e ela sai da folha. Seu texto não muda.'), r.frases.map(f => marca([h('span', { lang: 'de' }, f.trecho), ' → ', h('span', { lang: 'de' }, f.melhor)], true, on => { fica[on ? 'add' : 'delete'](f); troca(papelada, folha(t, r.frases.filter(x => fica.has(x)))); }))));
+      troca(caixa, aviso('ia', 'Sugestões automáticas', 'Podem ter erros. Não é nota. Na dúvida, pergunte ao seu professor.', { fala: true }), r.frases.length ? [legenda(), papelada, errada] : null, soltas(r),
         h('dl', { class: 've-dicas' }, [['Conteúdo', r.f.erfuellung], ['Estrutura', r.f.aufbau], ['Linguagem', r.f.sprache], ['Próximo passo', r.f.tipp]].filter(p => p[1]).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
         h('p', null, h('a', { href: '#/conta/privacidade' }, 'Mudar a correção automática')));
     }, { icone: 'ia' });
@@ -232,12 +234,19 @@ async function fazProva(chave) {
       livre = true; ed.para(); esquece(chave); apaga(chave);
       return mostra({ ...chegou(t), titulo: 'Simulado entregue' });
     }
-    const h_ = { id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos };
-    await app('pratica-guardar', h_);
+    await guardaResultado(txt);
     livre = true; ed.para(); esquece(chave);
     vai('/simulado-feito/' + hid);
   };
-  const hid = novoId();
+  const hid = novoId(), guardaResultado = txt => app('pratica-guardar', { id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos });
+  // The timed text stays as it was, in Progress. The same page goes on without a clock.
+  const semRelogio = async () => {
+    const txt = ed.texto();
+    await guardaResultado(txt); ed.para(); esquece(chave);
+    await app('escrito-guardar', { chave, titulo: x.titulo, dados: { resta: null }, texto: txt });
+    saida.antes = null; for (const f of saida.limpar.splice(0)) f();
+    mostra(await fazProva(chave));
+  };
   const conferir = () => {
     const n = ed.palavras(), falta = x.min - n;
     if (!n) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); }
@@ -246,7 +255,7 @@ async function fazProva(chave) {
   };
   const esgotou = async () => {
     await ed.agora();
-    troca(corpo, aviso('atencao', 'O tempo acabou. Seu texto está guardado.', 'Nada foi apagado.', { fala: true, i: 'prazo' }), bloco('Seu texto', papel(ed.texto() || '—')), acoes(ed.texto().trim() ? botao(t ? 'Entregar ao professor' : 'Ver o resultado', entrega, { cheio: true }) : botao('Sair', async () => { livre = true; ed.para(); await apaga(chave); vai(onde); }, { cheio: true })));
+    troca(corpo, aviso('atencao', 'O tempo acabou. Seu texto está guardado.', 'Nada foi apagado.', { fala: true, i: 'prazo' }), bloco('Seu texto', papel(ed.texto() || '—')), acoes(ed.texto().trim() ? botao(t ? 'Entregar ao professor' : 'Ver o resultado', entrega, { cheio: true }) : botao('Sair', async () => { livre = true; ed.para(); await apaga(chave); vai(onde); }, { cheio: true }), !t && ed.texto().trim() ? botao('Terminar como prática, sem relógio', semRelogio) : null));
     document.getElementById('titulo').textContent = 'O tempo acabou';
   };
   const escreve = () => { troca(corpo, h('div', { class: 've-prova' }, relogio, resta == null ? null : botao(escondido ? 'Mostrar o relógio' : 'Esconder o relógio', b => { escondido = !escondido; b.textContent = escondido ? 'Mostrar o relógio' : 'Esconder o relógio'; mostraRelogio(); }, { texto: true })), alerta, h('div', { class: 've-escrever' }, caixaEnunciado(x.texto), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Conferir e entregar', conferir, { cheio: true }), botao('Sair da prova', () => sair(onde)))))); const tt = document.getElementById('titulo'); if (tt) tt.textContent = x.titulo; };
@@ -275,7 +284,7 @@ rota('/revisao', async () => {
   if (!l.length) { vai('/vocabulario'); return null; }
   let i = 0, bem = 0;
   const frente = () => { const c = l[i]; mostra({ titulo: 'Cartão ' + (i + 1) + ' de ' + l.length, voltar: '/vocabulario', menu: '/praticar', corpo: texto(h('div', { class: 've-estudo' }, h('p', { lang: 'de', class: 've-titulo ve-nome' }, c.wort), apoio('Lembra o que é? Pense antes de virar.')), acoes(botao('Virar o cartão', verso, { cheio: true }), botao('Parar por hoje', '#/vocabulario'))) }); };
-  const responde = async como => { await app('cartao-rever', { id: l[i].id, como }); if (como === 'lembrei') bem++; i++; if (i < l.length) return frente(); mostra({ titulo: 'Pronto por hoje', menu: '/praticar', corpo: texto(aviso('sucesso', 'Você reviu ' + plural(l.length, 'cartão', 'cartões'), bem === l.length ? 'Todos lembrados.' : bem + ' lembrados. ' + (l.length - bem) + ' voltam logo.', { fala: true }), acoes(botao('Voltar ao vocabulário', '#/vocabulario', { cheio: true }), botao('Ver meu progresso', '#/progresso'))) }); };
+  const responde = async como => { await app('cartao-rever', { id: l[i].id, como }); if (como === 'lembrei') bem++; i++; if (i < l.length) return frente(); mostra({ titulo: 'Pronto por hoje', menu: '/praticar', corpo: texto(aviso('sucesso', 'Você reviu ' + plural(l.length, 'cartão', 'cartões'), bem === l.length ? 'Todos lembrados.' : plural(bem, 'lembrado', 'lembrados') + '. ' + plural(l.length - bem, 'volta', 'voltam') + ' logo.', { fala: true }), acoes(botao('Voltar ao vocabulário', '#/vocabulario', { cheio: true }), botao('Ver meu progresso', '#/progresso'))) }); };
   const verso = () => { const c = l[i]; mostra({ titulo: 'Cartão ' + (i + 1) + ' de ' + l.length, voltar: '/vocabulario', menu: '/praticar', corpo: texto(h('div', { class: 've-estudo', role: 'status' }, h('p', { lang: 'de', class: 've-secao ve-nome' }, c.wort), h('p', { class: 've-titulo' }, c.bedeutung), c.beispiel ? alemao(c.beispiel) : null), bloco('Como foi?', acoes(botao('Lembrei', () => responde('lembrei'), { cheio: true }), botao('Foi difícil', () => responde('dificil')), botao('Não lembrei', () => responde('esqueci'))))) }); };
   frente();
   return null;

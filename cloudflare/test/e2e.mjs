@@ -162,6 +162,8 @@ await steps('practice', async () => {
   await L.at('/conta/privacidade'); await L.title('Privacidade e IA'); await L.getByRole('switch', { name: /Na minha prática/ }).click(); await L.locator('label', { hasText: 'Na minha prática' }).getByText('Ligado', { exact: true }).waitFor();
   await L.at('/escrever/livre'); await L.title('Escrever livre'); await L.type('Seu texto', 'Mein Hund ist lieb.'); await L.tap('Terminar e conferir'); await L.tap('Guardar em Progresso'); await L.tap('Pedir sugestões automáticas'); await L.sees('Sugestões automáticas');
   check('help is marked as automatic and never as a mark', /Podem ter erros. Não é nota/.test(await text(L)) && await L.locator('.ve-folha ins').innerText() === 'Hunde');
+  await L.locator('summary', { hasText: 'Uma sugestão está errada' }).click(); await L.getByRole('checkbox', { name: /Hund → Hunde/ }).uncheck();
+  check('a wrong suggestion leaves the sheet, the text stays', await L.locator('.ve-folha ins').count() === 0 && /Mein Hund ist lieb/.test(await L.locator('.ve-folha').innerText()));
   await L.at('/folha'); await L.title('Folha escrita à mão'); await L.locator('input[type=file]').last().setInputFiles({ name: 'folha.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEklEQVR4nGP8z4APMOGVHbHSAEEsAROxCnMTAAAAAElFTkSuQmCC', 'base64') });
   await L.tap('Digitar olhando a folha'); await L.title('Digitar a folha'); await L.type('Seu texto', 'Vom Blatt geschrieben.'); await L.tap('Terminar e conferir'); await L.title('Autoavaliação');
   check('photos for typing never reach the server', (await sql("SELECT count(*) n FROM ai_reservations").first()).n === 1);
@@ -181,12 +183,16 @@ await steps('mock exams', async () => {
   await B.tap('Sair da prova'); await B.tap('Sair e guardar', B.ask()); await B.getByRole('link', { name: 'Continuar a prova' }).waitFor();
   await B.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes(':texto:prova:')) { const v = JSON.parse(localStorage[k]); v.dados.resta = 2; v.em = new Date(Date.now() + 1000).toISOString(); localStorage[k] = JSON.stringify(v); } });
   await B.goto('about:blank'); await B.at('/atividades'); await B.tap(/Simulado IVA 2/); await B.tap('Continuar a prova'); await B.title('O tempo acabou'); await B.tap('Entregar ao professor'); await B.title('Simulado entregue');
+  await L.at('/simulados'); await L.tap(/^Simulado IVA 2 \(A2\) 1 texto/); await L.tap('Ler as instruções'); await L.tap('Começar a prova'); await L.type('Seu texto', 'Ohne Uhr'); await L.locator('#titulo').click(); await L.sees(/Guardado às/); await L.goto('about:blank'); await L.at('/simulados'); await L.title('Simulados');
+  await L.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes(':texto:prova:')) { const v = JSON.parse(localStorage[k]); v.dados.resta = 2; v.em = new Date(Date.now() + 1000).toISOString(); localStorage[k] = JSON.stringify(v); } });
+  await L.tap('Continuar a prova'); await L.title('O tempo acabou'); await L.tap('Terminar como prática, sem relógio'); await L.title('Simulado IVA 2'); await L.locator('.ve-relogio', { hasText: 'Sem relógio' }).waitFor(); await L.type('Seu texto', 'Ohne Uhr geht es weiter.'); await L.tap('Conferir e entregar'); await L.tap('Entregar a prova'); await L.title('Resultado');
+  check('after the time the person can go on without a clock, and both texts stay', (await sql("SELECT count(*) n FROM historico WHERE texto_aluno LIKE 'Ohne Uhr%'").first()).n === 2 && !await sql("SELECT 1 FROM escritos WHERE chave LIKE 'prova:p-%'").first());
   check('when the time is over the text is kept and delivered', (await sql("SELECT texto FROM entregas_turma e JOIN aufgabas_turma k ON k.id=e.tarefa_id WHERE k.prova_min IS NOT NULL AND k.so_para IS NULL").first()).texto === 'Liebe Mia');
 });
 await steps('cards', async () => {
   await L.at('/cartao/novo'); await L.title('Novo cartão'); await L.type('Palavra em alemão', 'der Ausflug'); await L.type('O que quer dizer', 'o passeio'); await L.tap('Guardar cartão'); await L.sees('Cartão guardado');
   await sql("UPDATE vocabulario SET proxima_revisao='2026-01-01'").run();
-  await L.at('/vocabulario'); await L.reload(); await L.tap('Rever agora'); await L.tap('Virar o cartão'); await L.tap('Lembrei'); await L.tap('Virar o cartão'); await L.tap('Não lembrei'); await L.title('Pronto por hoje'); check('review counts what was remembered', /1 lembrados. 1 voltam/.test(await text(L)));
+  await L.at('/vocabulario'); await L.reload(); await L.tap('Rever agora'); await L.tap('Virar o cartão'); await L.tap('Lembrei'); await L.tap('Virar o cartão'); await L.tap('Não lembrei'); await L.title('Pronto por hoje'); check('review counts what was remembered', /1 lembrado. 1 volta logo/.test(await text(L)));
   await L.tap('Voltar ao vocabulário'); await L.tap(/der Ausflug/); await L.tap('Excluir o cartão'); await L.tap('Excluir', L.ask()); await L.sees('Cartão excluído'); check('a card is deleted only after asking', (await sql('SELECT count(*) n FROM vocabulario').first()).n === 1);
 });
 await steps('account', async () => {
