@@ -52036,10 +52036,27 @@ var routes = {
     sendMail(c, owner.email, "passwordChanged");
     return { ok: true };
   },
-  async "totp-enroll"(c) {
+  async "totp-enroll"(c, b) {
     const a = await loadActor(c);
     if (!a) fail2(401, "authentication_required");
     if (!a.staff) fail2(403, "denied");
+    if (await c.db.prepare("SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1").bind(a.id).first()) fail2(409, "already_enrolled");
+    if (mailer(c.env)) {
+      const mark2 = "factor:" + a.id, idOf = /* @__PURE__ */ __name((code) => sha2562(mark2 + ":" + code), "idOf");
+      if (b?.mailCode === void 0) {
+        await limit(c.db, "factor-mail:" + a.id, 5);
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0"), now2 = iso();
+        await c.db.batch([
+          c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind(mark2),
+          c.db.prepare("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?4,?4)").bind(await idOf(code), mark2, iso(Date.now() + SLOT_MS), now2)
+        ]);
+        if (!await deliver(c, a.email, "code", code)) fail2(503, "email_unavailable");
+        return { mailed: true };
+      }
+      if (typeof b.mailCode !== "string" || !/^\d{6}$/.test(b.mailCode)) fail2(400, "invalid_code");
+      await limit(c.db, "factor-code:" + a.id, 10);
+      if (!await c.db.prepare("DELETE FROM verification WHERE id=?1 AND identifier=?2 AND expiresAt>?3 RETURNING id").bind(await idOf(b.mailCode), mark2, iso()).first()) fail2(401, "invalid_code");
+    }
     const secret = random(20);
     const r = await c.db.prepare("INSERT INTO auth_totp(userId,secret) VALUES(?1,?2) ON CONFLICT(userId) DO UPDATE SET secret=excluded.secret,lastStep=0 WHERE confirmed=0").bind(a.id, await seal(c.env, secret)).run();
     if (r.meta.changes !== 1) fail2(409, "already_enrolled");

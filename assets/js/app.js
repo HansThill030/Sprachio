@@ -245,6 +245,20 @@ function extractJson(text){
     throw new Error('unexpected token — Die KI-Antwort war unvollständig oder ungültig (JSON konnte nicht repariert werden).');
   }
 }
+
+/* Uma resposta sem nível ou sem os pontos não é uma correção. O total é somado aqui: a IA às vezes soma errado. */
+function conferirCorrecao(json, criterios, maximo){
+  const nivel = criterios ? json?.schritt3_belegsammlung?.niveaueinschaetzung : json?.niveau_einschaetzung;
+  if (typeof nivel !== 'string' || !nivel.trim()) throw new Error('JSON incompleto');
+  if (!criterios) return json;
+  const pontos = criterios.map(k => json.schritt2_bewertung?.[k]?.punkte).map(p => typeof p === 'number' || /^\d$/.test(p) ? Number(p) : NaN);
+  if (!pontos.every(p => p >= 0 && p <= maximo)) throw new Error('JSON incompleto');
+  json.schritt3_belegsammlung.gesamtpunkte = pontos.reduce((a, b) => a + b, 0);
+  json.schritt3_belegsammlung.max_punkte = criterios.length * maximo;
+  return json;
+}
+const CRITERIOS_IVA2 = ['textaufbau','inhalt','sprachliche_mittel','grammatik','orthografie'];
+const CRITERIOS_DSD1 = ['gesamteindruck','wiedergabe','eigene_erfahrungen','eigene_meinung','wortschatz','strukturen','grammatik','orthografie'];
 function escapeHtml(str){ const div = document.createElement('div'); div.textContent = str || ''; return div.innerHTML; }
 
 /* ---------- Router ---------- */
@@ -1139,7 +1153,7 @@ Antworte NUR mit einem einzigen JSON-Objekt, keine Einleitung, keine Markdown-Ba
 
   try {
     const raw = await callGemini(prompt, 6000);
-    const json = extractJson(raw);
+    const json = conferirCorrecao(extractJson(raw), CRITERIOS_IVA2, 4);
     if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackIVA2(json);
     mostrarEstadoPersistencia('Confirmando gravação…');
@@ -1287,7 +1301,7 @@ Begrenze "grammatikfehler" und "orthografiefehler" auf jeweils maximal 6 Einträ
 
   try {
     const raw = await callGemini(prompt, 8000);
-    const json = extractJson(raw);
+    const json = conferirCorrecao(extractJson(raw), CRITERIOS_DSD1, 3);
     if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackDSD1(json);
     mostrarEstadoPersistencia('Confirmando gravação…');
@@ -1337,7 +1351,7 @@ Maximal 6 Korrekturen, wichtigste zuerst.`;
 
   try {
     const raw = await callGemini(prompt, 3800);
-    const json = extractJson(raw);
+    const json = conferirCorrecao(extractJson(raw));
     if (!correctionContext.user || !contextoAindaAtivo(correctionContext)) return;
     renderFeedbackGenerico(json);
     mostrarEstadoPersistencia('Confirmando gravação…');

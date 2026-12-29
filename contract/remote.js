@@ -52042,10 +52042,27 @@ var routes = {
     sendMail(c, owner.email, "passwordChanged");
     return { ok: true };
   },
-  async "totp-enroll"(c) {
+  async "totp-enroll"(c, b) {
     const a = await loadActor(c);
     if (!a) fail2(401, "authentication_required");
     if (!a.staff) fail2(403, "denied");
+    if (await c.db.prepare("SELECT 1 x FROM auth_totp WHERE userId=?1 AND confirmed=1").bind(a.id).first()) fail2(409, "already_enrolled");
+    if (mailer(c.env)) {
+      const mark2 = "factor:" + a.id, idOf = /* @__PURE__ */ __name((code) => sha2562(mark2 + ":" + code), "idOf");
+      if (b?.mailCode === void 0) {
+        await limit(c.db, "factor-mail:" + a.id, 5);
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0"), now2 = iso();
+        await c.db.batch([
+          c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind(mark2),
+          c.db.prepare("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,'',?3,?4,?4)").bind(await idOf(code), mark2, iso(Date.now() + SLOT_MS), now2)
+        ]);
+        if (!await deliver(c, a.email, "code", code)) fail2(503, "email_unavailable");
+        return { mailed: true };
+      }
+      if (typeof b.mailCode !== "string" || !/^\d{6}$/.test(b.mailCode)) fail2(400, "invalid_code");
+      await limit(c.db, "factor-code:" + a.id, 10);
+      if (!await c.db.prepare("DELETE FROM verification WHERE id=?1 AND identifier=?2 AND expiresAt>?3 RETURNING id").bind(await idOf(b.mailCode), mark2, iso()).first()) fail2(401, "invalid_code");
+    }
     const secret = random(20);
     const r = await c.db.prepare("INSERT INTO auth_totp(userId,secret) VALUES(?1,?2) ON CONFLICT(userId) DO UPDATE SET secret=excluded.secret,lastStep=0 WHERE confirmed=0").bind(a.id, await seal(c.env, secret)).run();
     if (r.meta.changes !== 1) fail2(409, "already_enrolled");
@@ -53106,8 +53123,10 @@ async function runContract(app, env2, origin, part) {
     if (role) await sql2("UPDATE perfis SET role=?2 WHERE user_id=?1", p.id, role).run();
     return p;
   }, "person");
+  const mailCode = /* @__PURE__ */ __name((p) => mails.filter((m) => m.to === p.email && m.subject === MAILS.code[0]).pop().text.match(/\n(\d{6})\n/)[1], "mailCode");
   const elevate = /* @__PURE__ */ __name(async (p) => {
-    const e = await call(p, "POST", "auth/totp-enroll", {});
+    let e = await call(p, "POST", "auth/totp-enroll", {});
+    if (e.data.mailed) e = await call(p, "POST", "auth/totp-enroll", { mailCode: mailCode(p) });
     p.secret = unbase32(e.data.secret);
     p.step = Math.floor(Date.now() / 3e4);
     p.before = p.cookie;
@@ -53212,7 +53231,11 @@ async function runContract(app, env2, origin, part) {
       ok2("injection in filter value is only data", r.status === 200 && r.data.length === 0, r);
       ok2("student cannot enrol a staff factor", (await call(A, "POST", "auth/totp-enroll", {})).status === 403);
       ok2("teacher without second factor cannot read classes", (await call(T, "GET", "turmas")).data.error === "mfa_required" && (await call(T, "GET", "export")).data.error === "mfa_required");
+      r = await call(T, "POST", "auth/totp-enroll", {});
+      ok2("first staff access: the password alone shows no key, the mailbox must answer", r.status === 200 && r.data.mailed && !r.data.secret && (await call(T, "POST", "auth/totp-enroll", { mailCode: mailCode(T) === "000000" ? "000001" : "000000" })).status === 401 && (await call(T, "POST", "auth/totp-verify", { code: "000000" })).data.error === "not_enrolled", r);
+      const oldCode = mailCode(T);
       await call(T, "POST", "auth/totp-enroll", {});
+      ok2("a new mail code cancels the old one, and each works once", (oldCode === mailCode(T) || (await call(T, "POST", "auth/totp-enroll", { mailCode: oldCode })).status === 401) && !!(await call(T, "POST", "auth/totp-enroll", { mailCode: mailCode(T) })).data.secret && (await call(T, "POST", "auth/totp-enroll", { mailCode: mailCode(T) })).status === 401);
       ok2("wrong code refused", (await call(T, "POST", "auth/totp-verify", { code: "000000" })).status === 401);
       r = await elevate(T);
       ok2("correct code raises the session", r.status === 200 && r.data.aal === 2, r);
