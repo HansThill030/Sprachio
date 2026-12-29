@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sprachio-v6-drafts';
+const CACHE_NAME = 'sprachio-v7-drafts';
 const SHELL_FILES = [
   '/',
   '/trainer-hub',
@@ -18,7 +18,6 @@ const SHELL_FILES = [
   '/js/config.js',
   '/js/theme.js',
   '/js/consent.js',
-  '/assets/mark.png',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
 ];
@@ -44,7 +43,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return; // não intercepta chamadas externas (Supabase etc.)
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  if (['/reset-password', '/reset-password.html', '/auth-callback', '/auth-callback.html'].includes(url.pathname)) return;
+  const cacheKey = event.request.mode === 'navigate' ? url.origin + url.pathname : event.request;
 
   // HTML/JS precisam sempre tentar a versão atual do servidor primeiro.
   // Caso contrário, uma versão antiga do app.js pode continuar sendo usada
@@ -60,16 +61,16 @@ self.addEventListener('fetch', (event) => {
       ? fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
           }
           return networkResponse;
-        }).catch(() => caches.match(event.request))
-      : caches.match(event.request).then((cached) => {
+        }).catch(() => caches.match(cacheKey))
+      : caches.match(cacheKey).then((cached) => {
           const fetchPromise = fetch(event.request)
             .then((networkResponse) => {
               if (networkResponse && networkResponse.ok) {
                 const clone = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
               }
               return networkResponse;
             })
