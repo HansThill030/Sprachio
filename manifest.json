@@ -1,5 +1,5 @@
 {
- "commit": "2f599f2e7cfe4c4068f7c12b82459df2c6b635e2",
+ "commit": "55b3fee6b2a5293342c5d376431c57141fb9e7ba",
  "files": {
   "assets/_headers": "94fae167af9d3a7f1b53cc703339aaecc5e2c5f9b09a571d0ad453ef043cc22b",
   "assets/admin-access.html": "3bd0fc2280c4c4bea79108952e1cabac42e5f0dd35e873b5d3d130fa0e9b72b2",
@@ -23,8 +23,8 @@
   "assets/trainer-hub.html": "3bd0fc2280c4c4bea79108952e1cabac42e5f0dd35e873b5d3d130fa0e9b72b2",
   "assets/trainer.html": "3bd0fc2280c4c4bea79108952e1cabac42e5f0dd35e873b5d3d130fa0e9b72b2",
   "assets/vokabeln.html": "3bd0fc2280c4c4bea79108952e1cabac42e5f0dd35e873b5d3d130fa0e9b72b2",
-  "contract/remote.js": "45d3df321323ec33612e226d25c2dc4a0bd3788ae4f2b7c72895103fdc16ce48",
-  "worker/worker.js": "eff28d025d98ca2f75de13680ea4216096a7f0f2ab714eeedaf47cd2373c1759",
+  "contract/remote.js": "c269847ff0ba6e7c97569c014914618f823ac7ba6181e20883af9c07d7204287",
+  "worker/worker.js": "082627ef97b9ad08154e2bdf4b19980c28c151c3e3eebd92af50e5aa31c59a4d",
   "assets/app/LICENCA-phosphor.txt": "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11",
   "assets/app/OFL-atkinson.txt": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030",
   "assets/app/OFL-source-serif.txt": "5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9",

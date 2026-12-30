@@ -51638,6 +51638,7 @@ init_id();
 init_json();
 
 // src/day.mjs
+var dayCap = /* @__PURE__ */ __name((env2) => Math.min(9e3, Number(env2.AI_DAILY_NEURONS) || 9e3), "dayCap");
 var iso = /* @__PURE__ */ __name((ms = Date.now()) => new Date(ms).toISOString(), "iso");
 
 // src/mail.mjs
@@ -52820,12 +52821,12 @@ function tidy(text4, operation, photo) {
   return JSON.stringify(data);
 }
 __name(tidy, "tidy");
-async function reserveNeurons(db, actor, day2, amount) {
+async function reserveNeurons(db, actor, day2, amount, cap) {
   await db.prepare("INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING").bind(actor.id, day2).run();
   const mine2 = await db.prepare("UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4").bind(actor.id, day2, amount, PERSON_NEURONS[actor.staff ? "staff" : "student"]).run();
   if (mine2.meta.changes !== 1) fail2(429, "daily_limit_reached");
   await db.prepare("INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,0) ON CONFLICT DO NOTHING").bind(day2).run();
-  const r = await db.prepare("UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3").bind(day2, amount, DAILY_NEURONS).run();
+  const r = await db.prepare("UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3").bind(day2, amount, cap).run();
   if (r.meta.changes !== 1) {
     await db.prepare("UPDATE ai_user_day SET neurons=max(0,neurons-?3) WHERE user_id=?1 AND day=?2").bind(actor.id, day2, amount).run();
     fail2(429, "daily_limit_reached");
@@ -52876,11 +52877,11 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const day2 = iso().slice(0, 10);
   const input = (new TextEncoder().encode(prompt + RULES).length / 2 + images.length * IMAGE_TOKENS) * RATE.input;
   const worst = input + maxTokens * RATE.output;
-  await reserveNeurons(c.db, actor, day2, worst);
+  await reserveNeurons(c.db, actor, day2, worst, dayCap(c.env));
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
   const slow = operation === "school_correction" || maxTokens <= 3e3 ? 15e3 : 45e3;
   let out, calls = 0, booked = Promise.resolve(worst);
-  const again = /* @__PURE__ */ __name(() => c.env.AI_SECOND_REQUEST === "yes" ? booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2) : Promise.reject(new Error("off")), "again");
+  const again = /* @__PURE__ */ __name(() => c.env.AI_SECOND_REQUEST === "yes" ? booked = reserveNeurons(c.db, actor, day2, worst, dayCap(c.env)).then(() => worst * 2) : Promise.reject(new Error("off")), "again");
   const held = /* @__PURE__ */ __name(() => booked.catch(() => worst), "held");
   try {
     out = await answer((signal) => (calls++, c.env.AI.run(MODEL, {
@@ -53210,7 +53211,8 @@ async function warnings(env2, now2 = Date.now()) {
   if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
   else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
   else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  if (n(ai) >= 320 || n(brain) >= 7200) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de 9000 neur\xF4nios`);
+  const cap = dayCap(env2);
+  if (n(ai) >= 320 || n(brain) >= cap * 0.8) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neur\xF4nios`);
   if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
   if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
   if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
@@ -54296,6 +54298,10 @@ async function runContract(app, env2, origin, part) {
       const keep = await used();
       await sql2("UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1", dayKey).run();
       ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      await sql2("UPDATE ai_neurons_day SET neurons=2990 WHERE day=?1", dayKey).run();
+      changes.AI_DAILY_NEURONS = "3000";
+      ok2("a lower daily budget of the site holds", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      delete changes.AI_DAILY_NEURONS;
       await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, keep).run();
       await sql2("UPDATE ai_user_day SET neurons=890 WHERE user_id=?1", B.id).run();
       ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9 && Math.abs(await used() - keep) < 0.01);
