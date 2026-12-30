@@ -115,7 +115,7 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 
 **WebKit de iPhone, uma falha em 29/12:** logo depois do segundo fator, a página do professor pediu login de novo. Passou no WebKit de mesa, no iPad e no Safari na mesma rodada. Causa provável, não repetida: o navegador saiu da página antes de guardar a sessão nova. Agora a página confere a sessão antes de sair.
 
-## Telas novas, 29/12/2026, commit `a5ced97`
+## Telas novas, 30/12/2026, commit `a1a56cd`
 
 | O quê | Resultado |
 |---|---|
@@ -123,7 +123,7 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 | Rotas das telas novas | 79 de 79 |
 | Regras quebradas de propósito | 70 de 70 percebidas |
 | Migração do Supabase, cópia diária, volta | todas |
-| Chromium, jornada inteira de aluno, professor e administrador | 53 de 53 |
+| Chromium, jornada inteira de aluno, professor e administrador | 54 de 54 |
 | axe, WCAG 2.2 AA e boas práticas, 41 páginas, claro e escuro | nada achado |
 | Largura de 320 px (página a 400%) | sem rolagem para o lado |
 | Firefox; Pixel 7; WebKit de mesa, iPhone e iPad | tudo passou |
@@ -133,6 +133,8 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 A jornada vai do convite à exclusão da conta: convite, idade, autorização, turma, atividade, escrita sem internet, entrega com resposta perdida, correção, retorno, correção do retorno, simulado com relógio, cartões, dados, segundo fator, suspensão, transferência e arquivo de turma.
 
 **Defeitos que os testes acharam, consertados:** sair do simulado não saía; um texto já entregue podia voltar como rascunho; o professor podia cair em páginas de aluno; uma parte da página que não carregava dava "algo deu errado" e o botão não resolvia; a administração sumia com a página ampliada a 400%.
+
+**No site publicado:** cada arquivo igual ao do commit; Turnstile recusa pedido sem resposta e com resposta inventada; a conferência carrega no Chromium e no WebKit; nenhuma quebra da política de segurança; nenhum erro nos registros. Logo depois da primeira publicação, uma página abriu vazia uma vez: agora ela avisa e oferece abrir de novo.
 
 **Comparação com o Penpot:** ETAPA_3_REDESIGN.md, seção 11.
 

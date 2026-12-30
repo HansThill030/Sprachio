@@ -1,11 +1,11 @@
 # Sprachio na Cloudflare: comece aqui
 
-Infraestrutura encerrada provisoriamente em 27/12/2026. Homologação no ar; migração definitiva não feita.
+Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não feita.
 
 | | Homologação Cloudflare | Produção Supabase |
 |---|---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev | https://sprachio.hanst030.com |
-| Código | commit `8356b1b` | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
+| Código | commit `a1a56cd` | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
 | Banco e contas | D1, contas fictícias | Supabase, contas reais |
 | IA | Workers AI | Gemini |
 
@@ -31,16 +31,15 @@ Infraestrutura encerrada provisoriamente em 27/12/2026. Homologação no ar; mig
 | entender o código | [ARCHITECTURE.md](ARCHITECTURE.md), [API_CONTRACT.md](API_CONTRACT.md), [DECISIONS.md](DECISIONS.md), [PARITY_MATRIX.md](PARITY_MATRIX.md) |
 | histórico | [PROGRESS.md](PROGRESS.md), [MIGRATION_STATUS.md](MIGRATION_STATUS.md) |
 
-## Resultados
+## Resultados, 30/12/2026
 
 | Suíte | Resultado |
 |---|---|
-| Regras no Worker e D1 reais | 170/170 |
-| Regras no GitHub | 171/171 |
-| Jornadas no site, IA real | 50/50 |
-| Carga até 500 alunos | 0 falhas após a correção |
-| Navegador: Chromium com WCAG; Firefox e Android; WebKit em três formatos | 85/85; 52/52 cada; 52/52 cada |
-| Safari real; iPhone e iPad simulados | 10/10 cada |
-| Migração com dados falsos; mutação; Turnstile | 24/24; 44/44; 5/5 |
+| Regras do servidor; rotas das telas novas | 211/211; 79/79 |
+| Regras quebradas de propósito | 70/70 percebidas |
+| Jornada inteira no Chromium; axe em 41 páginas, dois temas | 54/54; nada achado |
+| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 48/48 cada |
+| Safari real no Mac; iPhone e iPad simulados | 12/12 cada |
+| Site publicado: arquivos iguais ao commit, Turnstile, política de segurança | 9/9 |
 
 Limites de cada um em TEST_REPORT.md.

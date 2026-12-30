@@ -40,3 +40,4 @@
 - Aviso ao dono quando a cópia falha ou o uso passa do normal.
 - Teste de IA que qualquer pessoa pode repetir: `bench/`.
 - `fe2c812`: revisão independente, 13 falhas corrigidas. **Publicado.**
+- 30/12, `a1a56cd`: telas novas, todas as áreas. Migração 0007. **Publicado.** Dados de exemplo na homologação: uma turma, quatro atividades, duas entregas.

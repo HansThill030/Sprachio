@@ -1,6 +1,6 @@
 # Pendências
 
-29/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
+30/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
 
 ## Autenticação
 
@@ -37,6 +37,8 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | I3 | O que quer dizer `-external` no nome do modelo atual | carta, P1 | dados reais |
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |
+| I8 | Provar com o Gemma real as sugestões novas e o segundo pedido automático; depois ligar `AI_SECOND_REQUEST=yes`. Espera a cota grátis voltar | T | contar com a IA |
+| I9 | Professor de alemão rever os 30 enunciados, os 6 simulados e as listas de conferência | D | abrir a alunos |
 | I6 | Fotos e nomes vão ao modelo | D, com P2 | dados reais |
 
 ## Infraestrutura
