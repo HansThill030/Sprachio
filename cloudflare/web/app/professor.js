@@ -78,7 +78,7 @@ function corrige(d, c, publicado, outra) {
     troca(lugar, duas({ ...ver, outra: v.texto, usa: t => { fica = t; }, segue() { g.segue(v.base); poe(fica); } }));
   };
   const g = guarda(k, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga, d.guardado_em);
-  if (outra) briga(outra);
+  if (outra) { g.pausa(); briga(outra); }
   // The same text open in two tabs: the one behind follows.
   removeEventListener('storage', ouveAba);
   addEventListener('storage', ouveAba = ev => { const v = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue).valor; if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });

@@ -40,7 +40,9 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 
 Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão de outra pessoa: `409 account_changed`, nada é gravado e a página recarrega.
 
-`escrito-guardar`, `escrito-apagar`, `entregar` e `pratica-guardar` aceitam `aparelho` (id sorteado, some ao sair da conta) e `base` (a versão de onde a página partiu). Versão mais nova de outro aparelho nunca é coberta nem apagada: `409 conflict` ao guardar, `409 draft_conflict` ao entregar; a pessoa escolhe entre os dois textos.
+`escrito-guardar`, `escrito-apagar`, `correcao-guardar` e `entregar` recebem `aparelho`, `base` (a versão de onde partiu a edição) e, nas telas atuais, `revisao` (UUID). Com `revisao`, a versão também é conferida entre abas do mesmo navegador. Um conflito retorna `409 conflict` ao guardar ou descartar e `409 draft_conflict` ao entregar. A gravação confirmada retorna a versão em `em`. As rotas `versoes` e `versao-guardar` tratam as cópias preservadas da própria conta.
+
+`entregar` confirma a entrega com `id`, `em` e `mesmo_texto`. Uma repetição identifica a entrega existente e preserva uma variante diferente em Versões guardadas. `pratica-guardar` confirma o `id` salvo em Progresso e uma repetição preserva o rascunho atual.
 
 Fim da cota grátis da conta de IA: `429 daily_limit_reached`, não "tente daqui a pouco".
 
