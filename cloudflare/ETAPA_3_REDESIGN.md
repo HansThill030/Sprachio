@@ -188,7 +188,7 @@ Os testes de navegador usam textos e identificadores das telas atuais: mudam jun
 
 Direção: **Estufa com a margem de correção do Caderno**. O que se escreve é igual aos wireframes; o que se vê é igual às 14 telas de alta fidelidade do Penpot. As outras telas usam os mesmos componentes.
 
-**Comparação com o Penpot.** Medida sobre as 14 telas claras: para cada texto que existe nos dois lados, tamanho, peso, letra, cor, entrelinha e posição. Cores: 97 de 97 iguais, no claro e no escuro. A primeira medida achou diferenças que a vista não pegou, e foram corrigidas: letra e altura dos botões, altura do cabeçalho, tela de entrada, fundo do enunciado, números da margem, cartão de estudo, conta em duas colunas.
+**Comparação com o Penpot.** O Penpot não estava conectado na hora; as medidas vêm do arquivo `.penpot`, cujos textos e cores já tinham sido conferidos no Penpot aberto. Das 14 telas claras, 13 têm par no site; a pergunta de excluir cartão não foi medida: para cada texto que existe nos dois lados, tamanho, peso, letra, cor, entrelinha e posição. Cores: 97 de 97 iguais, no claro e no escuro. A primeira medida achou diferenças que a vista não pegou, e foram corrigidas: letra e altura dos botões, altura do cabeçalho, tela de entrada, fundo do enunciado, números da margem, cartão de estudo, conta em duas colunas.
 
 **Diferenças que ficaram, de propósito:**
 
