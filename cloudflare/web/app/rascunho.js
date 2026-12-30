@@ -44,7 +44,7 @@ export async function sobra(chave, entregue, guarda_ = chave) {
   const r = await busca(chave).catch(() => null);
   if (r && (r.texto.trim() === entregue.trim() || await separa(guarda_, r.texto))) await apaga(chave);
 }
-export async function apaga(chave) { const o = origem(chave); esquece(chave); await app('escrito-apagar', { chave, ...o }).catch(() => {}); }
+export async function apaga(chave) { await fila.catch(() => {}); const o = origem(chave); esquece(chave); await app('escrito-apagar', { chave, ...o }).catch(() => {}); }
 
 // Keeps a value: at once here, some seconds later on the server. `estado` tells the page in words.
 export function guarda(k, estado, briga, base0) {
@@ -64,7 +64,7 @@ export function guarda(k, estado, briga, base0) {
       if (e.codigo === 'conflict' && briga) { if (!vivo) return false; parado = true; estado('Guardado só neste aparelho', 'erro'); if (await briga() !== false) return false; parado = false; }
       if (e.status === 401) { if (vivo) estado('Guardado neste aparelho. Entre de novo para continuar.', 'erro'); return false; }
       if (vivo) estado(e.rede ? 'Guardado neste aparelho às ' + hora(Date.now()) : erroAqui ? 'Ainda não guardado. Não feche esta página.' : 'Guardado só neste aparelho', e.rede ? 'offline' : 'erro');
-      relogio = setTimeout(sobeEste, 20000);
+      if (vivo || erroAqui) relogio = setTimeout(sobeEste, 20000); // after leaving, what is on this device goes up with sobe(); a clock of its own could bring back a text already handed in
       return false;
     }
   };
@@ -77,7 +77,7 @@ export function guarda(k, estado, briga, base0) {
     // The person has chosen between two versions: from here on this is the base.
     adota(v) { ultimo = v; }, // written by another tab of this device
     segue(base) { parado = false; ultimo = { ...(ultimo || local.ler(k)), base }; local.por(k, ultimo); },
-    agora: sobeEste, para: () => { para(); ultimo = null; } // called when the text is delivered or thrown away: nothing may go up afterwards
+    agora: sobeEste, para: () => { para(); ultimo = null; erroAqui = false; } // called when the text is delivered or thrown away: nothing may go up afterwards
   };
 }
 export const avisoOffline = () => h('div', { class: 've-offline', hidden: true }, aviso('atencao', 'Sem internet. Pode continuar.', 'Tudo fica guardado neste aparelho e sobe sozinho quando a internet voltar.', { fala: true, i: 'offline' }));

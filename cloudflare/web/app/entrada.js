@@ -145,16 +145,17 @@ rota('/segundo-passo', async () => {
   const s = await api('auth/session');
   if (!s.user) { vai('/entrar'); return null; }
   if (s.user.role === 'student' || s.aal === 2) { location.replace('/'); return null; }
+  const sai = async () => { eu.id = s.user.id; await sair(); eu.id = null; }; // what this person has on this device goes with them
   if (s.enrolled) {
     const c = codigo6('Código de 6 números', 'Abra o aplicativo no seu celular. Pode colar.');
-    const f = formulario(async d => { try { await segundo(s.user.id, d.code); } catch (x) { if (x.codigo === 'invalid_code') { c.entrada.value = ''; c.entrada.focus(); } throw x; } }, paragrafo('A equipe confirma a entrada com o aplicativo autenticador.'), c, acoes(botao('Entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sair, { texto: true })), apoio('Perdeu o celular? Peça a um administrador para zerar o segundo passo.'));
+    const f = formulario(async d => { try { await segundo(s.user.id, d.code); } catch (x) { if (x.codigo === 'invalid_code') { c.entrada.value = ''; c.entrada.focus(); } throw x; } }, paragrafo('A equipe confirma a entrada com o aplicativo autenticador.'), c, acoes(botao('Entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sai, { texto: true })), apoio('Perdeu o celular? Peça a um administrador para zerar o segundo passo.'));
     return { titulo: 'Segundo passo', corpo: estreito(f), depois: () => c.entrada.focus() };
   }
   const liga = e => mostra({ titulo: 'Ligar o autenticador', corpo: estreito(formulario(d => segundo(s.user.id, d.code),
-    h('h2', { class: 've-secao' }, '1. Leia o código com o aplicativo'), chaveQR(e.uri, e.secret), h('h2', { class: 've-secao' }, '2. Confirme'), codigo6('Código de 6 números', 'O aplicativo troca o código a cada 30 segundos.'), aviso('info', 'Qualquer aplicativo serve', 'Procure por “autenticador” na loja do seu celular.'), acoes(botao('Confirmar e entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sair, { texto: true })))) });
+    h('h2', { class: 've-secao' }, '1. Leia o código com o aplicativo'), chaveQR(e.uri, e.secret), h('h2', { class: 've-secao' }, '2. Confirme'), codigo6('Código de 6 números', 'O aplicativo troca o código a cada 30 segundos.'), aviso('info', 'Qualquer aplicativo serve', 'Procure por “autenticador” na loja do seu celular.'), acoes(botao('Confirmar e entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sai, { texto: true })))) });
   const primeira = await api('auth/totp-enroll', {});
   if (!primeira.mailed) { liga(primeira); return null; }
-  const f = formulario(async d => liga(await api('auth/totp-enroll', { mailCode: limpo(d.code) })), paragrafo('Antes de ligar o autenticador, enviamos um código para o seu e-mail da escola.'), codigo6('Código do e-mail', 'Vale 15 minutos. Pode colar.'), acoes(botao('Confirmar', null, { cheio: true, tipo: 'submit' }), botao('Enviar outro código', async () => { try { await api('auth/totp-enroll', {}); f.falha('Outro código saiu', 'Só o mais novo vale. Olhe também o spam.'); } catch (x) { f.falha('Não saiu outro código', x.codigo === 'too_many_attempts' ? 'Espere 15 minutos.' : 'Tente de novo.'); } })), apoio('Assim, só a senha não basta para ligar um autenticador na sua conta.'));
+  const f = formulario(async d => liga(await api('auth/totp-enroll', { mailCode: limpo(d.code) })), paragrafo('Antes de ligar o autenticador, enviamos um código para o seu e-mail da escola.'), codigo6('Código do e-mail', 'Vale 15 minutos. Pode colar.'), acoes(botao('Confirmar', null, { cheio: true, tipo: 'submit' }), botao('Enviar outro código', async () => { try { await api('auth/totp-enroll', {}); f.falha('Outro código saiu', 'Só o mais novo vale. Olhe também o spam.'); } catch (x) { f.falha('Não saiu outro código', x.codigo === 'too_many_attempts' ? 'Espere 15 minutos.' : 'Tente de novo.'); } }), botao('Sair', sai, { texto: true })), apoio('Assim, só a senha não basta para ligar um autenticador na sua conta.'));
   return { titulo: 'Confirme que é você', corpo: estreito(f) };
 });
 const limpo = c => c.replace(/\D/g, '');

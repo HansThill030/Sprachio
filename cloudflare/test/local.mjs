@@ -66,7 +66,7 @@ export function serve(app, env, port = 0) {
     let path = url.pathname === '/' ? '/index' : url.pathname;
     if (!extname(path)) path += '.html';
     const file = join(root, 'dist', path);
-    if (path.includes('..') || path === '/_headers' || !existsSync(file)) { res.writeHead(404); return res.end(); }
+    if (path.includes('..') || path === '/_headers' || !existsSync(file)) { const r = await app.fetch(new Request(url, { method: req.method }), env, { waitUntil: p => p.catch(() => {}) }); res.writeHead(r.status, [...r.headers].flat()); return res.end(Buffer.from(await r.arrayBuffer())); } // as on Cloudflare: no file, so the Worker answers
     for (const [k, v] of headersFor(url.pathname)) if (k !== 'Strict-Transport-Security') res.setHeader(k, v);
     res.setHeader('Content-Type', TYPES[extname(path)] || 'application/octet-stream');
     res.end(readFileSync(file));

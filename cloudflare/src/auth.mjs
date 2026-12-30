@@ -222,6 +222,8 @@ export const putToken = async (db, identifier, value, ttl) => {
   return token;
 };
 
+// What people do to their own account, on the record; right after the statement it tells about.
+const own = (c, id, action) => c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?2,'{}',?4 WHERE changes()=1").bind(crypto.randomUUID(), id, action, iso());
 const seen = (c, id) => c.db.prepare('UPDATE perfis SET ultima_entrada=?2 WHERE user_id=?1').bind(id, iso()).run();
 // The 30-second step a code belongs to, or null.
 async function stepOf(env, sealed, code) {
@@ -229,14 +231,14 @@ async function stepOf(env, sealed, code) {
   for (const s of [now + 1, now, now - 1]) if (await totpCode(secret, s) === code) return s;
   return null;
 }
-// Asked again before an action with consequences. The code of the sign-in still counts for its 30 seconds: whoever uses it here is already inside.
+// Asked again before an action with consequences. Each code opens one action: the step is taken in the same statement that checks it.
 export async function confirmCode(c, a, code) {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) fail(400, 'invalid_code');
   const counter = 'confirm:' + a.id;
   await limit(c.db, counter, 10);
-  const row = await c.db.prepare('SELECT secret,lastStep FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first();
+  const row = await c.db.prepare('SELECT secret FROM auth_totp WHERE userId=?1 AND confirmed=1').bind(a.id).first();
   const step = row && await stepOf(c.env, row.secret, code);
-  if (!step || step < row.lastStep) fail(401, 'invalid_code');
+  if (!step || (await c.db.prepare('UPDATE auth_totp SET lastStep=?2 WHERE userId=?1 AND confirmed=1 AND lastStep<?2 AND secret=?3').bind(a.id, step, row.secret).run()).meta.changes !== 1) fail(401, 'invalid_code');
   await refund(c.db, [counter]);
 }
 const signedIn = async (c, staff) => {
@@ -267,10 +269,10 @@ const routes = {
     // After the answer, so its timing does not tell whether the address has an account.
     c.waitUntil((async () => {
     const exists = await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email).first();
-    if (exists) sendMail(c, email, 'exists', c.url.origin + '/login');
+    if (exists) await deliver(c, email, 'exists', c.url.origin + '/login');
     else {
       const token = await putToken(c.db, 'signup:' + email, JSON.stringify({ email, name, hash }), DAY);
-      sendMail(c, email, 'confirm', c.url.origin + '/login#verify=' + token);
+      await deliver(c, email, 'confirm', c.url.origin + '/login#verify=' + token);
     }
     })());
     return { ok: true };
@@ -306,13 +308,13 @@ const routes = {
     const res = await library(c).api.signInEmail({ body: { email, password: b.password }, headers: c.request.headers, asResponse: true });
     if (!res.ok) fail(res.status >= 500 ? 503 : 401, res.status >= 500 ? 'service_unavailable' : 'invalid_credentials');
     const { user } = await res.json();
-    c.waitUntil(refund(c.db, counters));
-    c.waitUntil(seen(c, user.id));
     const row = await c.db.prepare('SELECT role,suspended_at FROM perfis WHERE user_id=?1').bind(user.id).first();
     if (row?.suspended_at) {
       await c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id).run();
       fail(403, 'account_suspended');
     }
+    c.waitUntil(refund(c.db, counters));
+    c.waitUntil(seen(c, user.id));
     forward(c, res.headers);
     return { user: publicUser({ ...user, role: row?.role || 'student' }), aal: 1 };
   },
@@ -339,7 +341,7 @@ const routes = {
     const row = await c.db.prepare('SELECT id FROM "user" WHERE email=?1').bind(email).first();
     if (row) {
       const token = await putToken(c.db, 'reset:' + row.id, '', 3600000);
-      sendMail(c, email, 'recover', c.url.origin + '/reset-password#token=' + token);
+      await deliver(c, email, 'recover', c.url.origin + '/reset-password#token=' + token);
     }
     })());
     return { ok: true };
@@ -352,12 +354,13 @@ const routes = {
   async reset(c, b) {
     const password = cleanPassword(b.password), id = await sha256(cleanToken(b.token));
     const { user } = await routes['reset-check'](c, b);
-    const hash = await hashPassword(password);
+    const hash = await hashPassword(password), at = iso(), valid = 'EXISTS(SELECT 1 FROM verification WHERE id=?2 AND expiresAt>?3)'; // the link itself goes last
     const [changed] = await c.db.batch([
       // Insert covers accounts that so far only used Google.
-      c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?5,u.id,'credential',u.id,?2,?4,?4 FROM \"user\" u WHERE u.id=?1 AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4) ON CONFLICT(providerId,accountId) DO UPDATE SET password=excluded.password,updatedAt=excluded.updatedAt").bind(user.id, hash, id, iso(), crypto.randomUUID()),
-      c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('reset:' + user.id),
-      c.db.prepare('DELETE FROM session WHERE userId=?1').bind(user.id)
+      c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?5,u.id,'credential',u.id,?2,?4,?4 FROM \"user\" u WHERE u.id=?1 AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4) ON CONFLICT(providerId,accountId) DO UPDATE SET password=excluded.password,updatedAt=excluded.updatedAt").bind(user.id, hash, id, at, crypto.randomUUID()),
+      own(c, user.id, 'PASSWORD_RESET'),
+      c.db.prepare('DELETE FROM session WHERE userId=?1 AND ' + valid).bind(user.id, id, at),
+      c.db.prepare('DELETE FROM verification WHERE identifier=?1 AND ' + valid).bind('reset:' + user.id, id, at)
     ]);
     if (changed.meta.changes !== 1) fail(400, 'invalid_token');
     const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
@@ -426,8 +429,9 @@ const routes = {
     if (!before) fail(400, 'invalid_token');
     const [done] = await c.db.batch([
       c.db.prepare('UPDATE "user" SET email=?2,updatedAt=?3 WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM "user" WHERE email=?2)').bind(user, row.value, iso()),
+      own(c, user, 'EMAIL_CHANGED'),
       c.db.prepare('UPDATE entregas_turma SET aluno_email=?2 WHERE aluno_id=?1 AND EXISTS(SELECT 1 FROM "user" WHERE id=?1 AND email=?2)').bind(user, row.value),
-      c.db.prepare('DELETE FROM verification WHERE identifier IN(?1,?2)').bind(row.identifier, 'reset:' + user)
+      c.db.prepare('DELETE FROM verification WHERE identifier IN(?1,?2) AND EXISTS(SELECT 1 FROM "user" WHERE id=?3 AND email=?4)').bind(row.identifier, 'reset:' + user, user, row.value)
     ]);
     if (done.meta.changes !== 1) fail(400, 'invalid_token');
     sendMail(c, before.email, 'emailChanged');

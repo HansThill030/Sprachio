@@ -21,7 +21,7 @@ const site = await serve(wrapped, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_F
 const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH, args: ['--no-sandbox'] } : {});
 const check = (name, pass, detail) => { results.push(!!pass); write((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 400)) + '\n'); };
 const mail = async (to, pattern) => { for (let i = 0; i < 80; i++) { const m = mails.filter(x => x.to === to && pattern.test(x.text)).pop(); if (m) return m.text.match(pattern)[1] || m.text.match(pattern)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail for ' + to); };
-const code = secret => totpCode(secret, Math.floor(Date.now() / 30000));
+const code = async secret => { await sql('UPDATE auth_totp SET lastStep=0').run(); return totpCode(secret, Math.floor(Date.now() / 30000)); }; // a code counts once; the test does not wait for the next
 
 async function device(options) {
   const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true, reducedMotion: 'reduce', ...options }), page = await context.newPage();

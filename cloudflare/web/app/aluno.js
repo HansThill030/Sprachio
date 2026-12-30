@@ -2,7 +2,7 @@
 import { h, eu, app, recibo, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
-import { busca, editor, esquece, origem, sobra, versoes } from './rascunho.js';
+import { apaga, busca, editor, origem, sobra, versoes } from './rascunho.js';
 import { pedeTurma } from './entrada.js';
 import { CONFERIR } from './acervo.js';
 
@@ -93,7 +93,7 @@ rota('/escrever/:chave', async ({ chave }) => {
   if (!['fazer', 'devolvida'].includes(fase(t)) || t.prova_min) { vai('/tarefa/' + id); return null; }
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: t.titulo, texto: r?.texto ?? t.texto ?? '', min: t.min_palavras || 0, outra: r?.outra });
   const segue = botao('Conferir e entregar', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/entregar/' + id); }, { cheio: true });
-  return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
+  return { titulo: 'Escrever', voltar: '/tarefa/' + id, semMenu: true, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
     h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })), ed.guardadas)) };
 });
 rota('/entregar/:id', async ({ id }) => {
@@ -110,7 +110,7 @@ rota('/entregar/:id', async ({ id }) => {
       if (e.codigo === 'draft_conflict') { vai('/escrever/' + encodeURIComponent(chave)); diz('Este texto mudou em outro aparelho. Escolha com qual continua.'); return; }
       throw e;
     }
-    esquece(chave); local.tirar('tarefa:' + id);
+    apaga(chave); local.tirar('tarefa:' + id);
     mostra(chegou(t, r_.outra));
   };
   const incerto = () => ({ titulo: 'Envio', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('atencao', 'Não sabemos se chegou', 'A internet caiu durante o envio. Seu texto está guardado neste aparelho. Nada se perdeu.', { fala: true, i: 'offline' }), paragrafo('Verifique antes de enviar de novo. Assim o texto não vai duas vezes.'),
