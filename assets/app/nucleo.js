@@ -30,6 +30,8 @@ export async function api(caminho, corpo, tempo = 25000) {
   return d;
 }
 export const app = (nome, dados = {}) => api('app/' + nome, dados);
+// "It arrived" only with a receipt from the server; anything else counts as an answer that got lost.
+export const recibo = async (nome, dados, estado) => { const r = await app(nome, dados); if (r?.estado !== estado) throw new Falha(0, 'sem_rede'); return r; };
 export const admin = (nome, dados = {}) => api('admin/' + nome, dados);
 export const novoId = () => crypto.randomUUID();
 // Same words everywhere for the same trouble.
@@ -45,6 +47,7 @@ export function explica(e) {
     invalid_password: ['Senha curta demais', 'Use pelo menos 12 caracteres. Uma frase serve.'],
     invalid_email: ['E-mail incompleto', 'Confira o endereço.'],
     invalid_code: ['Este código não vale', 'Ele muda a cada 30 segundos. Espere o próximo e confira se a hora do celular está certa.'],
+    step_unconfirmed: ['A entrada não foi confirmada', 'O site não confirmou o segundo passo. Espere o próximo código e tente de novo.'],
     conflict: ['Mudou em outro lugar', 'Alguém, ou outra aba sua, já guardou uma versão mais nova. Abra de novo para ver.'],
     account_exists: ['Já existe conta com este e-mail', 'Entre com ela, ou crie uma senha nova.'],
     service_unavailable: ['O site não respondeu', 'O problema é do nosso lado. Tente de novo em alguns minutos.']

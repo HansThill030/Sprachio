@@ -106,9 +106,12 @@ async function comeca() {
   if (portaria) return (await import('./entrada.js')).comeca(s);
   if (!s.user) return location.replace(antes ? '/login#/sessao' : '/login'); // it ended by itself, or there never was one
   if (eu.papel !== 'student' && eu.aal < 2) return location.replace('/login#/segundo-passo');
+  // The text faces first, for a moment at most: a page that changes its letters while someone reads it jumps.
+  const letras = Promise.race([Promise.all(['Atkinson Hyperlegible Next', 'Source Serif 4'].map(f => document.fonts.load("1rem '" + f + "'"))).catch(() => {}), new Promise(r => setTimeout(r, 600))]);
   const partes = { student: ['./aluno.js', './praticar.js'], teacher: ['./professor.js'], admin: ['./admin.js'] }[eu.papel];
   for (const p of ['./conta.js', ...partes]) await import(p); // in this order: the role has the last word on '/'
-  if (eu.papel === 'student') sobe();
+  await letras;
+  sobe();
   await abre();
 }
 export { apoio, rota, vai, pendentes };

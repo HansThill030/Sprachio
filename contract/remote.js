@@ -51894,6 +51894,7 @@ var cleanup = /* @__PURE__ */ __name((db) => db.batch([
   db.prepare("DELETE FROM auth_rate WHERE slot<?1").bind(Math.floor(Date.now() / SLOT_MS) - 1),
   db.prepare("DELETE FROM mail_day WHERE day<?1").bind(iso(Date.now() - 30 * DAY2).slice(0, 10)),
   db.prepare("DELETE FROM uso_diario WHERE dia<?1").bind(iso(Date.now() - 7 * DAY2).slice(0, 10)),
+  db.prepare("DELETE FROM versoes WHERE em<?1").bind(iso(Date.now() - 30 * DAY2)),
   db.prepare("DELETE FROM avisos WHERE criado_em<?1").bind(iso(Date.now() - 120 * DAY2)),
   db.prepare("DELETE FROM convites WHERE vence_em<?1").bind(iso(Date.now() - 30 * DAY2))
   // the address of someone who never came
@@ -52898,6 +52899,8 @@ var works = "(SELECT id FROM entregas_turma WHERE aluno_id=?1)";
 var ERASE = [
   "ai_school_attempts WHERE delivery_id IN " + works,
   "ai_school_review_versions WHERE delivery_id IN " + works,
+  "versoes WHERE chave IN(SELECT 'correcao:'||id FROM entregas_turma WHERE aluno_id=?1)",
+  // remarks quote the pupil's text
   ...["access_join_attempts", "ai_reservations", "ai_user_day", "privacy_events", "privacy_preferences", "turma_membros", "turma_pedidos", "historico", "vocabulario", "rascunhos", "uso_diario", "professores"].map((t) => t + " WHERE user_id=?1"),
   'convites WHERE email=(SELECT email FROM "user" WHERE id=?1)',
   '"user" WHERE id=?1',
@@ -52907,7 +52910,7 @@ var ERASE = [
 ];
 
 // src/admin.mjs
-var OWN = { escritos: "user_id", avisos: "user_id", perfis: "user_id", turma_membros: "user_id", entregas_turma: "aluno_id", historico: "user_id", erros_aprendizagem: "user_id", vocabulario: "user_id", rascunhos: "user_id", privacy_preferences: "user_id", privacy_events: "user_id", privacy_requests: "user_id", ai_reservations: "user_id" };
+var OWN = { escritos: "user_id", versoes: "user_id", avisos: "user_id", perfis: "user_id", turma_membros: "user_id", entregas_turma: "aluno_id", historico: "user_id", erros_aprendizagem: "user_id", vocabulario: "user_id", rascunhos: "user_id", privacy_preferences: "user_id", privacy_events: "user_id", privacy_requests: "user_id", ai_reservations: "user_id" };
 async function exportData(c, actor) {
   if (actor.staff && actor.aal < 2) fail2(403, "mfa_required");
   const names = Object.keys(OWN);
@@ -52929,6 +52932,7 @@ async function sendInvite(c, id, email3) {
 }
 __name(sendInvite, "sendInvite");
 var log = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) VALUES(?1,?2,?3,?4,?5,?6)").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "log");
+var logDone = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "logDone");
 var CONFIRM = /* @__PURE__ */ new Set(["invite-cancel", "invite-guardian", "link", "suspend", "factor-reset", "role", "email", "close-account", "class-transfer", "class-archive", "class-reopen", "close-request"]);
 var cleanEmail2 = /* @__PURE__ */ __name((v) => {
   const e = typeof v === "string" ? v.trim().toLowerCase() : "";
@@ -52976,13 +52980,15 @@ var operations = {
   },
   async "invite-resend"(c, a, b) {
     const i = await c.db.prepare("SELECT id,email FROM convites WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id)).first();
-    return i ? { id: i.id, ...await sendInvite(c, i.id, i.email) } : fail2(404, "not_found");
+    if (!i) fail2(404, "not_found");
+    await log(c.db, a.id, "INVITE_RESEND", null, { convite: i.id }).run();
+    return { id: i.id, ...await sendInvite(c, i.id, i.email) };
   },
   async "invite-cancel"(c, a, b) {
     const [r] = await c.db.batch([
       c.db.prepare("UPDATE convites SET cancelado_em=?2 WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), iso()),
-      c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind("invite:" + b.id),
-      log(c.db, a.id, "INVITE_CANCEL", null, { convite: b.id })
+      logDone(c.db, a.id, "INVITE_CANCEL", null, { convite: b.id }),
+      c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind("invite:" + b.id)
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
@@ -52991,7 +52997,7 @@ var operations = {
     const day2 = typeof b.day === "string" && /^\d{4}-\d\d-\d\d$/.test(b.day) && !Number.isNaN(Date.parse(b.day)) && b.day <= iso(Date.now() + 864e5).slice(0, 10) ? b.day : fail2(400, "invalid_field");
     const [r] = await c.db.batch([
       c.db.prepare("UPDATE convites SET autorizado_por=?2,autorizado_em=?3 WHERE id=?1 AND papel='student' AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), said(b.who, 120), day2),
-      log(c.db, a.id, "INVITE_GUARDIAN", null, { convite: b.id })
+      logDone(c.db, a.id, "INVITE_GUARDIAN", null, { convite: b.id })
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
@@ -53008,8 +53014,8 @@ var operations = {
     if (typeof b.on !== "boolean") fail2(400, "invalid_field");
     const [r] = await c.db.batch([
       c.db.prepare("UPDATE perfis SET suspended_at=?2 WHERE user_id=?1 AND role<>'admin'").bind(theId(b.id), b.on ? iso() : null),
-      c.db.prepare("DELETE FROM session WHERE userId=?1 AND changes()=1").bind(b.id),
-      log(c.db, a.id, b.on ? "ACCOUNT_SUSPEND" : "ACCOUNT_RESTORE", b.id, b.on ? { motivo: said(b.reason, 500) } : {})
+      logDone(c.db, a.id, b.on ? "ACCOUNT_SUSPEND" : "ACCOUNT_RESTORE", b.id, b.on ? { motivo: said(b.reason, 500) } : {}),
+      c.db.prepare("DELETE FROM session WHERE userId=?1 AND changes()=1").bind(b.id)
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
@@ -53058,16 +53064,16 @@ var operations = {
   async "class-archive"(c, a, b) {
     const [r] = await c.db.batch([
       c.db.prepare("UPDATE turmas SET arquivada_em=?2,aberta=0 WHERE id=?1 AND arquivada_em IS NULL").bind(theId(b.id), iso()),
+      logDone(c.db, a.id, "CLASS_ARCHIVE", null, { turma_id: b.id }),
       c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1").bind(b.id),
-      c.db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1").bind(b.id),
-      log(c.db, a.id, "CLASS_ARCHIVE", null, { turma_id: b.id })
+      c.db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1").bind(b.id)
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
   async "class-reopen"(c, a, b) {
     const [r] = await c.db.batch([
       c.db.prepare('UPDATE turmas SET arquivada_em=NULL,professor_id=?2 WHERE id=?1 AND arquivada_em IS NOT NULL AND EXISTS(SELECT 1 FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?2 AND ' + STAFF + ")").bind(theId(b.id), theId(b.to)),
-      log(c.db, a.id, "CLASS_REOPEN", b.to, { turma_id: b.id })
+      logDone(c.db, a.id, "CLASS_REOPEN", b.to, { turma_id: b.id })
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
@@ -53077,13 +53083,13 @@ var operations = {
     if (!to) return { state: "unavailable" };
     const [r] = await c.db.batch([
       c.db.prepare("UPDATE turmas SET professor_id=?2 WHERE id=?1 AND professor_id<>?2").bind(theId(b.id), to.id),
-      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1").bind(b.id),
-      log(c.db, a.id, "CLASS_TRANSFER", to.id, { turma_id: b.id })
+      logDone(c.db, a.id, "CLASS_TRANSFER", to.id, { turma_id: b.id }),
+      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1").bind(b.id)
     ]);
     return { state: r.meta.changes ? "saved" : "unavailable" };
   },
   async log(c, a, b) {
-    const only = { senhas: ["PASSWORD_LINK", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_INVITE", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
+    const only = { senhas: ["PASSWORD_LINK", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
     const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? " WHERE l.action IN (SELECT value FROM json_each(?1))" : " WHERE ?1 IS NULL") + " ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200").bind(only ? JSON.stringify(only) : null).all();
     return results;
   },
@@ -53172,9 +53178,9 @@ async function expire(env2, now2 = Date.now()) {
 }
 __name(expire, "expire");
 async function warnings(env2, now2 = Date.now()) {
-  const since = iso(now2 - DAY3), day2 = since.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
+  const since2 = iso(now2 - DAY3), day2 = since2.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
   const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
-    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since),
+    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since2),
     one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
     one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today3),
     one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
@@ -53242,7 +53248,26 @@ var audit2 = /* @__PURE__ */ __name((c, actor, action, target, metadata) => q(c,
 var tell = /* @__PURE__ */ __name((c, user, tipo, titulo, texto, rota) => q(c, "INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE changes()=1", crypto.randomUUID(), user, tipo, titulo, texto, rota, iso()), "tell");
 var RANDOM_ID = "lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))";
 var tellClass = /* @__PURE__ */ __name((c, turma, tipo, titulo, texto, rota) => q(c, `INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) SELECT ${RANDOM_ID},user_id,?2,?3,?4,?5,?6 FROM turma_membros WHERE turma_id=?1 AND changes()=1`, turma, tipo, titulo, texto, rota, iso()), "tellClass");
+var VERSION_DAYS = 30;
+var VERSION_KEEP = 20;
+var versionKey = /* @__PURE__ */ __name((v) => typeof v === "string" && /^(tarefa|pratica|prova|livre|correcao)(:[\w-]{1,60})?$/.test(v) ? v : bad2(), "versionKey");
+var device = /* @__PURE__ */ __name((v) => v === void 0 ? null : typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : bad2(), "device");
+var since = /* @__PURE__ */ __name((v) => v === void 0 || v === null ? null : text3(v, 40), "since");
+var keepOther = /* @__PURE__ */ __name((c, a, chave, table2, now2, mim, base, where, novo) => q(c, `INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,x.${table2.texto},?4 FROM ${table2.nome} x WHERE ${where} AND trim(x.${table2.texto})<>'' AND substr(?6,1,length(x.${table2.texto}))<>x.${table2.texto} AND (?7 IS NULL OR x.atualizado_em IS ?8 AND coalesce(${table2.de},?7)<>?7) AND NOT EXISTS(SELECT 1 FROM versoes v WHERE v.user_id=?1 AND v.chave=?3 AND v.texto=x.${table2.texto})`, a.id, crypto.randomUUID(), chave, now2, chave.replace("correcao:", ""), novo, mim, base), "keepOther");
+var keepVersion = /* @__PURE__ */ __name((c, a, id, chave, texto) => c.db.batch([
+  q(c, "INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM versoes WHERE user_id=?1 AND chave=?3 AND texto=?4) ON CONFLICT DO NOTHING", a.id, id, chave, texto, iso()),
+  q(c, "DELETE FROM versoes WHERE user_id=?1 AND chave=?2 AND id NOT IN(SELECT id FROM versoes WHERE user_id=?1 AND chave=?2 ORDER BY em DESC LIMIT ?3)", a.id, chave, VERSION_KEEP)
+]), "keepVersion");
+var DRAFT = { nome: "escritos", texto: "texto", de: "json_extract(x.dados,'$.de')" };
+var REMARKS = { nome: "correcoes", texto: "rascunho", de: "x.aparelho" };
 var all = {
+  async versoes(c, a, b) {
+    return rows(c, "SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 ORDER BY em DESC LIMIT ?4", a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
+  },
+  async "versao-guardar"(c, a, b) {
+    await keepVersion(c, a, uuid3(b.id), versionKey(b.chave), text3(b.texto, 1e5));
+    return { ok: true };
+  },
   async avisos(c, a) {
     return rows(c, "SELECT id,tipo,titulo,texto,rota,criado_em,visto_em FROM avisos WHERE user_id=?1 ORDER BY criado_em DESC LIMIT 60", a.id);
   },
@@ -53303,13 +53328,18 @@ var TASK = `k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung en
 var DONE = "e.id entrega,e.status,e.enviado_em,e.corrigido_em,e.recado,e.devolvida_em,e.atrasada,e.lido_em,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') versoes";
 var task = /* @__PURE__ */ __name((c, a, id, more = "") => q(c, `SELECT ${TASK},${DONE}${more} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.id=?2 AND (e.id IS NOT NULL OR ${SEES})`, a.id, uuid3(id)).first(), "task");
 var parse3 = /* @__PURE__ */ __name((r) => r && typeof r.feedback === "string" ? { ...r, feedback: JSON.parse(r.feedback) } : r, "parse");
-var device = /* @__PURE__ */ __name((v) => v === void 0 ? null : typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : bad2(), "device");
-var dropDraft = /* @__PURE__ */ __name((c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), b.base == null ? null : text3(b.base, 40)), "dropDraft");
+var dropDraft = /* @__PURE__ */ __name((c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), since(b.base)), "dropDraft");
 var key = /* @__PURE__ */ __name((v) => typeof v === "string" && /^(tarefa|pratica|prova|livre)(:[\w-]{1,60})?$/.test(v) ? v : bad2(), "key");
+async function handed(c, a, t, texto) {
+  const outra = t.texto?.trim() !== texto.trim();
+  if (outra) await keepVersion(c, a, crypto.randomUUID(), "tarefa:" + t.id, texto);
+  return { estado: "entregue", em: t.enviado_em, repetida: true, ...outra ? { outra } : {} };
+}
+__name(handed, "handed");
 var pupil = {
   async painel(c, a) {
     const [tarefas, turmas, pedidos, escritos, cards, avisos, recusas] = (await c.db.batch([
-      q(c, `SELECT ${TASK},${DONE} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE ${SEES} AND t.arquivada_em IS NULL ORDER BY k.created_at DESC LIMIT 200`, a.id),
+      q(c, `SELECT ${TASK},${DONE} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.turma_id IN(SELECT turma_id FROM turma_membros WHERE user_id=?1) AND (k.so_para IS NULL OR k.so_para=?1) AND t.arquivada_em IS NULL ORDER BY k.created_at DESC LIMIT 200`, a.id),
       q(c, 'SELECT t.id,t.nome,t.nivel,u.name professor FROM turma_membros m JOIN turmas t ON t.id=m.turma_id JOIN "user" u ON u.id=t.professor_id WHERE m.user_id=?1 AND t.arquivada_em IS NULL', a.id),
       q(c, 'SELECT t.id,t.nome,u.name professor,r.created_at FROM turma_pedidos r JOIN turmas t ON t.id=r.turma_id JOIN "user" u ON u.id=t.professor_id WHERE r.user_id=?1', a.id),
       q(c, "SELECT chave,titulo,dados,texto,atualizado_em FROM escritos WHERE user_id=?1 ORDER BY atualizado_em DESC LIMIT 30", a.id),
@@ -53327,10 +53357,10 @@ var pupil = {
   },
   // Safe to send twice: the second one finds the first and says so.
   async entregar(c, a, b) {
-    const texto = text3(b.texto, 2e4), t = await task(c, a, b.tarefa), now2 = iso();
+    const texto = text3(b.texto, 2e4), t = await task(c, a, b.tarefa, ",e.texto"), now2 = iso();
     if (!t) fail2(404, "not_found");
     const again = t.status === "recusada";
-    if (t.entrega && !again) return { estado: "entregue", em: t.enviado_em, repetida: true };
+    if (t.entrega && !again) return handed(c, a, t, texto);
     const late = !!t.prazo && t.prazo < now2;
     if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail2(409, "task_closed");
     const mim = device(b.aparelho), draft = await q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, "tarefa:" + t.id).first();
@@ -53344,8 +53374,8 @@ var pupil = {
       q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND atualizado_em IS ?4 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)", a.id, "tarefa:" + t.id, t.id, draft?.atualizado_em ?? null)
     ]);
     if (done.meta.changes !== 1) {
-      const now22 = await task(c, a, t.id);
-      return now22?.entrega && now22.status !== "recusada" ? { estado: "entregue", em: now22.enviado_em, repetida: true } : fail2(409, "task_closed");
+      const now22 = await task(c, a, t.id, ",e.texto");
+      return now22?.entrega && now22.status !== "recusada" ? handed(c, a, now22, texto) : fail2(409, "task_closed");
     }
     return { estado: "entregue", em: now2 };
   },
@@ -53368,19 +53398,19 @@ var pupil = {
   },
   // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async "escrito-guardar"(c, a, b) {
-    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json2(b.dados || {}, 8e3)), de: mim ?? void 0 }), base = b.base === void 0 || b.base === null ? null : text3(b.base, 40);
-    const r = await q(
+    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json2(b.dados || {}, 8e3)), de: mim ?? void 0 }), base = since(b.base), texto = text3(b.texto, 2e4, 0);
+    const [, r] = await c.db.batch([keepOther(c, a, key(b.chave), DRAFT, em, mim, base, "x.user_id=?1 AND x.chave=?3", texto), q(
       c,
       "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
       a.id,
-      key(b.chave),
+      b.chave,
       text3(b.titulo, 200),
       dados,
-      text3(b.texto, 2e4, 0),
+      texto,
       em,
       mim,
       base
-    ).run();
+    )]);
     if (r.meta.changes) return { em };
     return fail2(409, await q(c, "SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2", a.id, b.chave).first() ? "conflict" : "too_many_drafts");
   },
@@ -53501,13 +53531,14 @@ function feedback(f, original, ready) {
 __name(feedback, "feedback");
 var work = /* @__PURE__ */ __name((c, a, id) => q(c, `SELECT e.id,e.status,e.texto,e.feedback,e.enviado_em,e.corrigido_em,e.atrasada,e.recado,e.aluno_id,s.name aluno,s.email aluno_email,k.id tarefa,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.min_palavras,k.prova_min,k.so_para IS NOT NULL proprio,t.id turma_id,t.nome turma,(SELECT max(version) FROM ai_school_review_versions v WHERE v.delivery_id=e.id) versao,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') publicadas FROM entregas_turma e JOIN aufgabas_turma k ON k.id=e.tarefa_id JOIN turmas t ON t.id=e.turma_id JOIN "user" s ON s.id=e.aluno_id WHERE e.id=?1 AND t.professor_id=?2`, uuid3(id), a.id).first(), "work");
 var mine = /* @__PURE__ */ __name((c, a, id) => q(c, "SELECT * FROM turmas WHERE id=?1 AND professor_id=?2", uuid3(id), a.id).first().then((t) => t || fail2(404, "not_found")), "mine");
-var activity = /* @__PURE__ */ __name((c, a, id) => q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.prazo,k.min_palavras,k.aceita_atraso,k.encerrada_em,k.prova_min,k.tempo_extra,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id) entregues FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE k.id=?1 AND t.professor_id=?2 AND k.so_para IS NULL`, uuid3(id), a.id).first().then((t) => t || fail2(404, "not_found")), "activity");
+var INSIDE = "EXISTS(SELECT 1 FROM turma_membros x WHERE x.turma_id=e.turma_id AND x.user_id=e.aluno_id)";
+var activity = /* @__PURE__ */ __name((c, a, id) => q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.prazo,k.min_palavras,k.aceita_atraso,k.encerrada_em,k.prova_min,k.tempo_extra,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=k.id) presa FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE k.id=?1 AND t.professor_id=?2 AND k.so_para IS NULL`, uuid3(id), a.id).first().then((t) => t || fail2(404, "not_found")), "activity");
 var CODE = /* @__PURE__ */ __name(() => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b & 31]).join(""), "CODE");
 var teacher = {
   async painel(c, a) {
     const [turmas, atividades, fila, avisos] = (await c.db.batch([
       q(c, "SELECT t.id,t.nome,t.nivel,t.codigo,t.aberta,t.created_at,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM turma_pedidos r WHERE r.turma_id=t.id) pedidos FROM turmas t WHERE t.professor_id=?1 AND t.arquivada_em IS NULL ORDER BY t.nome LIMIT 200", a.id),
-      q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.prazo,k.encerrada_em,k.prova_min,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada') entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1 AND t.arquivada_em IS NULL AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 300`, a.id),
+      q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.prazo,k.encerrada_em,k.prova_min,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1 AND t.arquivada_em IS NULL AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 300`, a.id),
       q(c, `SELECT e.id,s.name aluno,${TITLE} titulo,t.id turma_id,t.nome turma,e.enviado_em,e.atrasada,k.prova_min,k.id tarefa,EXISTS(SELECT 1 FROM correcoes r WHERE r.entrega_id=e.id) comecada FROM entregas_turma e JOIN aufgabas_turma k ON k.id=e.tarefa_id JOIN turmas t ON t.id=e.turma_id JOIN "user" s ON s.id=e.aluno_id WHERE t.professor_id=?1 AND e.status IN('enviada','em_correcao_ia','corrigida_ia') ORDER BY e.enviado_em LIMIT 500`, a.id),
       q(c, "SELECT count(*) n FROM avisos WHERE user_id=?1 AND visto_em IS NULL", a.id)
     ])).map((r) => r.results);
@@ -53521,18 +53552,21 @@ var teacher = {
       if (stuck && (await schoolAttempt(c.db, a, d.id, stuck.request_id, "recover")).state === "recovered") d = await work(c, a, b.id);
     }
     const [draft, ai, gate] = await Promise.all([
-      q(c, "SELECT rascunho,atualizado_em FROM correcoes WHERE entrega_id=?1", d.id).first(),
+      q(c, "SELECT rascunho,atualizado_em,aparelho FROM correcoes WHERE entrega_id=?1", d.id).first(),
       d.status === "corrigida_ia" ? q(c, "SELECT feedback FROM ai_school_review_versions WHERE delivery_id=?1 AND origin='ai' ORDER BY version DESC LIMIT 1", d.id).first() : null,
       privacyGate(c.db, a, "school_correction", d.id)
     ]);
-    return { ...parse3(d), rascunho: draft ? JSON.parse(draft.rascunho) : null, guardado_em: draft?.atualizado_em || null, automatico: ai ? JSON.parse(ai.feedback) : null, ia_permitida: gate === "allowed" };
+    return { ...parse3(d), rascunho: draft ? JSON.parse(draft.rascunho) : null, guardado_em: draft?.atualizado_em || null, guardado_de: draft?.aparelho || null, automatico: ai ? JSON.parse(ai.feedback) : null, ia_permitida: gate === "allowed" };
   },
   async "correcao-guardar"(c, a, b) {
     const d = await work(c, a, b.id);
     if (!d || d.status === "recusada") fail2(404, "not_found");
-    const em = iso();
-    await q(c, "INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em) VALUES(?1,?2,?3,?4) ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,atualizado_em=excluded.atualizado_em", d.id, a.id, JSON.stringify(feedback(b.correcao, d.texto, false)), em).run();
-    return { em };
+    const em = iso(), mim = device(b.aparelho), base = since(b.base), novo = JSON.stringify(feedback(b.correcao, d.texto, false));
+    const [, r] = await c.db.batch([
+      keepOther(c, a, "correcao:" + d.id, REMARKS, em, mim, base, "x.entrega_id=?5", novo),
+      q(c, "INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em,aparelho) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,atualizado_em=excluded.atualizado_em,aparelho=excluded.aparelho WHERE ?5 IS NULL OR correcoes.atualizado_em IS ?6 OR coalesce(correcoes.aparelho,?5)=?5 OR correcoes.rascunho=excluded.rascunho", d.id, a.id, novo, em, mim, base)
+    ]);
+    return r.meta.changes ? { em } : fail2(409, "conflict");
   },
   // `pedido` makes a retry harmless, `versao` stops one tab from publishing over another.
   async publicar(c, a, b) {
@@ -53682,7 +53716,7 @@ var teacher = {
   // Counts what was marked in published feedback. No pupil is named or compared.
   async analise(c, a, b) {
     const t = await mine(c, a, b.turma);
-    const list = await rows(c, `SELECT k.id,${TITLE} titulo,k.prazo,k.encerrada_em,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada') entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status='corrigida_professora') corrigidos FROM aufgabas_turma k WHERE k.turma_id=?1 AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 50`, t.id);
+    const list = await rows(c, `SELECT k.id,${TITLE} titulo,k.prazo,k.encerrada_em,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status='corrigida_professora' AND ${INSIDE}) corrigidos FROM aufgabas_turma k WHERE k.turma_id=?1 AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 50`, t.id);
     const texts = await rows(c, "SELECT tarefa_id,feedback FROM entregas_turma e WHERE turma_id=?1 AND status='corrigida_professora' AND feedback IS NOT NULL ORDER BY corrigido_em DESC LIMIT 500", t.id);
     const count = /* @__PURE__ */ __name((only) => {
       const n = {};
@@ -53696,7 +53730,7 @@ var teacher = {
     return { turma: { id: t.id, nome: t.nome, alunos: (await q(c, "SELECT count(*) n FROM turma_membros WHERE turma_id=?1", t.id).first()).n }, atividades: list, ...count(b.atividade ? uuid3(b.atividade) : null) };
   }
 };
-var READS = /* @__PURE__ */ new Set(["avisos", "conta", "painel", "tarefa", "escrito", "progresso", "texto", "cartoes", "entrega", "turma", "aluno", "atividade", "analise"]);
+var READS = /* @__PURE__ */ new Set(["avisos", "conta", "painel", "tarefa", "escrito", "progresso", "texto", "cartoes", "entrega", "turma", "aluno", "atividade", "analise", "versoes"]);
 async function appRoute(c, actor, name, body) {
   if (c.request.method !== "POST") fail2(405, "method_not_allowed");
   if (actor.staff && actor.aal < 2) fail2(403, "mfa_required");
@@ -54281,7 +54315,10 @@ async function runContract(app, env2, origin, part) {
       const doubles = await Promise.all([1, 2].map(() => call(guest, "POST", "auth/invite-accept", accept(two, { faixa: "menor" }))));
       ok2("accepting twice makes one account", doubles.filter((x) => x.status === 200).length === 1 && (await sql2('SELECT count(*) n FROM "user" WHERE email=?1', guest.email).first()).n === 1, doubles.map((x) => x.data));
       ok2("the account keeps the age group and who checked", (r = await sql2('SELECT p.faixa,p.autorizacao FROM perfis p JOIN "user" u ON u.id=p.user_id WHERE u.email=?1', guest.email).first()).faixa === "menor" && /Secretaria/.test(r.autorizacao));
+      const trail = /* @__PURE__ */ __name(async (action) => (await sql2("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action=?2", M.id, action).first()).n, "trail"), cancels = await trail("INVITE_CANCEL");
+      ok2("sending an invitation again is on the record", await trail("INVITE_RESEND") === 1);
       ok2("an accepted invitation is closed", (await call(null, "POST", "auth/invite-check", { token: two })).status === 400 && (await admin(M, "invite-cancel", { id: invited })).data.state === "unavailable");
+      ok2("what did not happen is not on the record", await trail("INVITE_CANCEL") === cancels && (await admin(M, "class-transfer", { id: crypto.randomUUID(), to: T.id })).data.state === "unavailable" && (await admin(M, "suspend", { id: M.id, on: true, reason: "x" })).data.state === "unavailable" && await trail("CLASS_TRANSFER") === 0 && await trail("ACCOUNT_SUSPEND") === 0);
       await call(guest, "POST", "auth/login", { email: guest.email, password: PASS });
       changes = { EMAIL: void 0 };
       r = (await admin(M, "invite", { ...guest, email: "outra-" + run + "@example.test" })).data;

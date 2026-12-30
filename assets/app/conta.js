@@ -1,6 +1,6 @@
 // Notices and account, for pupils and staff.
 import { h, eu, app, api, rota, vai, quando, dia, prazo, plural, NIVEL, troca, Falha } from './nucleo.js';
-import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, lista, campo, codigo6, chave, formulario, reclama, escolha, confirma, diz, titulo, alemao } from './pecas.js';
+import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, lista, campo, codigo6, chave, formulario, reclama, escolha, confirma, diz, titulo, alemao, nome } from './pecas.js';
 import { mostra, novidades, sair } from './main.js';
 import { chavesIA, chaveQR, pedeTurma } from './entrada.js';
 
@@ -12,9 +12,9 @@ const VOLTA = { voltar: '/conta', menu: '' };
 const TIPO = { retorno: ['Retorno', 'sucesso', 'certo'], versao: ['Versão nova', 'sucesso', 'certo'], devolvido: ['Para mudar', 'atencao', 'devolver'], tarefa: ['Tarefa', 'info', 'tarefa'], prazo: ['Prazo', 'info', 'prazo'], entregue: ['Entregue', 'sucesso', 'certo'], entrega: ['Entrega', 'info', 'caixa'], pedido: ['Pedido', 'atencao', 'turma'], aceito: ['Turma', 'sucesso', 'turma'], recusa: ['Turma', 'atencao', 'turma'], conta: ['Conta', 'info', 'perfil'] };
 rota('/avisos', async () => {
   const l = await app('avisos'), novos = l.filter(a => !a.visto_em), vistos = l.filter(a => a.visto_em), extra = [];
-  if (!aluno() && eu.papel === 'teacher') { const p = await app('painel').catch(() => null), ate = new Date(Date.now() + 36 * 36e5).toISOString(), agora = new Date().toISOString(); for (const a of p?.atividades || []) if (!a.encerrada_em && a.prazo > agora && a.prazo < ate && a.entregues < a.alunos) extra.push(cartao({ href: '#/atividade/' + a.id, etiqueta: etiqueta('Prazo', 'info', 'prazo'), titulo: 'Prazo ' + prazo(a.prazo, true), detalhe: a.titulo + ' · ' + a.entregues + ' de ' + a.alunos + ' entregaram' })); }
+  if (!aluno() && eu.papel === 'teacher') { const p = await app('painel').catch(() => null), ate = new Date(Date.now() + 36 * 36e5).toISOString(), agora = new Date().toISOString(); for (const a of p?.atividades || []) if (!a.encerrada_em && a.prazo > agora && a.prazo < ate && a.entregues < a.alunos) extra.push(cartao({ href: '#/atividade/' + a.id, etiqueta: etiqueta('Prazo', 'info', 'prazo'), titulo: 'Prazo ' + prazo(a.prazo, true), detalhe: h('span', null, nome(a.titulo), ' · ' + a.entregues + ' de ' + a.alunos + ' entregaram') })); }
   if (novos.length) app('avisos-vistos').then(() => novidades(0), () => {});
-  const linha = a => { const [t, tom, i] = TIPO[a.tipo] || ['Aviso', 'info', 'info']; return cartao({ href: a.rota ? a.rota : undefined, etiqueta: etiqueta(t, tom, i), titulo: a.titulo, detalhe: [a.texto, quando(a.criado_em)].filter(Boolean).join(' · ') }); };
+  const linha = a => { const [t, tom, i] = TIPO[a.tipo] || ['Aviso', 'info', 'info']; return cartao({ href: a.rota ? a.rota : undefined, etiqueta: etiqueta(t, tom, i), titulo: a.titulo, detalhe: h('span', null, /^(entregue|entrega|retorno|versao|devolvido|tarefa|prazo)$/.test(a.tipo) ? [nome(a.texto.split(' · ')[0]), a.texto.replace(/^.*?(?= · |$)/, '')] : a.texto, a.texto && ' · ', quando(a.criado_em)) }); };
   if (!l.length && !extra.length) return { titulo: 'Notificações', voltar: '/', menu: '', corpo: vazio('sino', 'Nada novo', aluno() ? 'Avisamos aqui quando a turma responder ou quando houver um retorno.' : 'Avisamos aqui quando alguém entregar ou pedir para entrar.', botao('Voltar ao Início', '#/', { cheio: true })) };
   return { titulo: 'Notificações', voltar: '/', menu: '', corpo: texto(novos.length || extra.length ? bloco('Novas', lista([...extra, ...novos.map(linha)])) : apoio('Nada novo.'), vistos.length ? bloco('Já vistas', lista(vistos.map(linha))) : null) };
 });

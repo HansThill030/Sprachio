@@ -1,8 +1,8 @@
 // Pupil: start, activities, writing for the class, delivering, feedback.
-import { h, eu, app, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
+import { h, eu, app, recibo, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
-import { busca, editor, esquece, origem } from './rascunho.js';
+import { busca, editor, esquece, origem, sobra, versoes } from './rascunho.js';
 import { pedeTurma } from './entrada.js';
 import { CONFERIR } from './acervo.js';
 
@@ -65,12 +65,15 @@ rota('/atividades', async () => {
 
 const dadosTarefa = t => [t.turma, NIVEL[t.nivel], t.prazo ? (t.prova_min ? 'fazer até ' : 'entregar até ') + prazo(t.prazo, true) : 'sem prazo'].join(' · ');
 export const caixaEnunciado = (texto, aberto = true) => h('details', { class: 've-enunciado', open: aberto }, h('summary', null, 'Enunciado'), alemao(texto));
+// On a text that was handed in: to look at, not to change.
+export const guardadas = (t, chave) => versoes({ chave, agora: () => t.texto }).raiz;
 rota('/tarefa/:id', async ({ id }) => {
   const t = await app('tarefa', { id }), f = fase(t);
   if (f === 'retorno') { vai('/retorno/' + id); return null; }
   if (t.prova_min) return (await import('./praticar.js')).tarefaProva(t);
   const topo = [h('h2', { class: 've-titulo' }, nome(t.titulo)), apoio(dadosTarefa(t))], escrever = '#/escrever/' + encodeURIComponent('tarefa:' + id), base = { titulo: 'Tarefa', voltar: '/atividades' };
-  if (f === 'entregue') return { ...base, titulo: 'Meu texto', corpo: h('div', { class: 've-texto ve-pilha' }, topo, aviso('sucesso', 'Entregue ' + quando(t.enviado_em), t.professor + ' ainda não publicou o retorno. Você recebe um aviso.' + (t.atrasada ? ' O texto chegou marcado como atrasado.' : '')), apoio(plural(palavras(t.texto), 'palavra', 'palavras')), alemao(t.texto, { class: 've-leitura ve-papel' })) };
+  if (f === 'entregue') await sobra('tarefa:' + id, t.texto);
+  if (f === 'entregue') return { ...base, titulo: 'Meu texto', corpo: h('div', { class: 've-texto ve-pilha' }, topo, aviso('sucesso', 'Entregue ' + quando(t.enviado_em), t.professor + ' ainda não publicou o retorno. Você recebe um aviso.' + (t.atrasada ? ' O texto chegou marcado como atrasado.' : '')), apoio(plural(palavras(t.texto), 'palavra', 'palavras')), alemao(t.texto, { class: 've-leitura ve-papel' }), guardadas(t, 'tarefa:' + id)) };
   if (f === 'fechada') return { ...base, corpo: h('div', { class: 've-texto ve-pilha' }, topo, aviso('atencao', 'Esta tarefa não aceita mais textos', 'O prazo passou, ou seu professor encerrou. Fale com ele. Seu rascunho continua guardado.'), caixaEnunciado(t.enunciado, false), acoes(botao('Ver as atividades', '#/atividades', { cheio: true }), botao('Praticar por conta própria', '#/praticar'))) };
   const r = await busca('tarefa:' + id), atrasou = t.prazo && t.prazo < new Date().toISOString();
   return { ...base, corpo: h('div', { class: 've-texto ve-pilha' }, topo,
@@ -90,8 +93,8 @@ rota('/escrever/:chave', async ({ chave }) => {
   if (!['fazer', 'devolvida'].includes(fase(t)) || t.prova_min) { vai('/tarefa/' + id); return null; }
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: t.titulo, texto: r?.texto ?? t.texto ?? '', min: t.min_palavras || 0, outra: r?.outra });
   const segue = botao('Conferir e entregar', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/entregar/' + id); }, { cheio: true });
-  return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
-    h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })))) };
+  return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
+    h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })), ed.guardadas)) };
 });
 rota('/entregar/:id', async ({ id }) => {
   const chave = 'tarefa:' + id, r = await busca(chave), t = await app('tarefa', { id }).catch(e => { if (e.rede) return local.ler('tarefa:' + id); throw e; });
@@ -99,7 +102,8 @@ rota('/entregar/:id', async ({ id }) => {
   if (r.outra) { vai('/escrever/' + encodeURIComponent(chave)); return null; } // two versions: choose first
   const n = palavras(r.texto), falta = (t.min_palavras || 0) - n;
   const envia = async () => {
-    try { await app('entregar', { tarefa: id, texto: r.texto, ...origem(chave) }); }
+    let r_;
+    try { r_ = await recibo('entregar', { tarefa: id, texto: r.texto, ...origem(chave) }, 'entregue'); }
     catch (e) {
       if (e.rede) return mostra(incerto());
       if (e.codigo === 'task_closed') { vai('/tarefa/' + id); return; }
@@ -107,10 +111,10 @@ rota('/entregar/:id', async ({ id }) => {
       throw e;
     }
     esquece(chave); local.tirar('tarefa:' + id);
-    mostra(chegou(t));
+    mostra(chegou(t, r_.outra));
   };
   const incerto = () => ({ titulo: 'Envio', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('atencao', 'Não sabemos se chegou', 'A internet caiu durante o envio. Seu texto está guardado neste aparelho. Nada se perdeu.', { fala: true, i: 'offline' }), paragrafo('Verifique antes de enviar de novo. Assim o texto não vai duas vezes.'),
-    acoes(botao('Verificar a entrega', async () => { try { const agora = await app('tarefa', { id }); if (agora.entrega && agora.status !== 'recusada') { esquece(chave); mostra(chegou(agora)); } else mostra(naoChegou()); } catch (e) { if (!e.rede) throw e; diz('Ainda sem internet. Tente de novo em um minuto.'); } }, { cheio: true }), botao('Ver meu texto', '#/escrever/' + encodeURIComponent(chave)))) });
+    acoes(botao('Verificar a entrega', async () => { try { const agora = await app('tarefa', { id }); if (agora.entrega && agora.status !== 'recusada') { await sobra(chave, agora.texto); mostra(chegou(agora, agora.texto.trim() !== r.texto.trim())); } else mostra(naoChegou()); } catch (e) { if (!e.rede) throw e; diz('Ainda sem internet. Tente de novo em um minuto.'); } }, { cheio: true }), botao('Ver meu texto', '#/escrever/' + encodeURIComponent(chave)))) });
   const naoChegou = () => ({ titulo: 'Envio', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('erro', 'Seu texto não chegou', 'Ele está guardado neste aparelho. Pode entregar de novo: não vai duplicar.', { fala: true }), acoes(botao('Entregar de novo', envia, { cheio: true }), botao('Ver meu texto', '#/escrever/' + encodeURIComponent(chave)))) });
   return { titulo: 'Conferir e entregar', voltar: '/escrever/' + encodeURIComponent(chave), menu: '/atividades', corpo: colunas([
     bloco('Seu texto', apoio(plural(n, 'palavra', 'palavras') + (t.min_palavras ? ' · mínimo ' + t.min_palavras : '')), alemao(r.texto, { class: 've-leitura ve-papel' })), falta > 0 ? aviso('atencao', plural(falta, 'palavra falta', 'palavras faltam') + ' para o mínimo', 'Você pode voltar ao texto ou entregar assim.') : null], [
@@ -118,7 +122,7 @@ rota('/entregar/:id', async ({ id }) => {
     aviso('info', 'Depois de entregar, o texto não muda', 'Se precisar corrigir algo, fale com ' + t.professor + '.'),
     acoes(botao('Entregar', envia, { cheio: true }), botao('Voltar ao texto', '#/escrever/' + encodeURIComponent(chave)))]) };
 });
-export const chegou = t => ({ titulo: 'Entregue', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('sucesso', 'Seu texto chegou', t.professor + ' já pode ler.', { fala: true }),
+export const chegou = (t, outra) => ({ titulo: 'Entregue', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('sucesso', 'Seu texto chegou', t.professor + ' já pode ler.', { fala: true }), outra ? [aviso('atencao', 'Chegou a versão de outro aparelho', 'Este texto já tinha sido entregue de lá. O daqui ficou em Versões guardadas, junto do texto entregue, por 30 dias.'), acoes(botao('Ver as duas versões', '#/tarefa/' + t.id))] : null,
   bloco('O que acontece agora', h('ol', { class: 've-passos' }, h('li', null, t.professor + ' lê e comenta.'), h('li', null, 'Você recebe uma notificação.'), h('li', null, 'O retorno aparece em Atividades.'))), acoes(botao('Ir para o Início', '#/', { cheio: true }), botao('Ver atividades', '#/atividades'))) });
 
 /* ---------- Feedback ---------- */
