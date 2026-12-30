@@ -1,12 +1,12 @@
 # Estado da migração
 
-29/12/2026. **Homologação publicada e testada. Migração definitiva não feita: depende do dono.**
+30/12/2026. **Homologação publicada e testada. Migração definitiva não feita: depende do dono.**
 
 | | |
 |---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev |
-| No ar | versão `4b6d04e6`, commit `fe2c812`: e-mails pelo Resend (desligado até existir a chave), cópia diária, avisos ao dono |
-| Pacote | branch `cloudflare-build`, commit `63a54f2`; código e página nova conferidos por SHA-256 na publicação |
+| No ar | versão `0d061c3e` (42), commit `a1a56cd`: telas novas |
+| Pacote | branch `cloudflare-build`, commit `8b9f0f8`; cada arquivo no ar conferido por SHA-256 |
 | D1 | migrações 0001 a 0007 |
 | Turnstile | ligado; segredos herdados da versão anterior |
 | IA | Workers AI real |
