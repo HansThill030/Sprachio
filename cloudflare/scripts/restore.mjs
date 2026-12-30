@@ -8,7 +8,7 @@ import { emptyTarget } from './migrate.mjs';
 import { SKIP } from '../src/care.mjs';
 import { ERASE } from '../src/erase.mjs';
 
-const YOUNG = ['avisos', 'convites', 'correcoes', 'escritos']; // copies made before migration 0007 do not have them
+const YOUNG = ['avisos', 'convites', 'correcoes', 'escritos', 'versoes']; // copies made before migrations 0007 and 0008 do not have them
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 

@@ -410,7 +410,10 @@ export async function runContract(app, env, origin, part) {
     const doubles = await Promise.all([1, 2].map(() => call(guest, 'POST', 'auth/invite-accept', accept(two, { faixa: 'menor' }))));
     ok('accepting twice makes one account', doubles.filter(x => x.status === 200).length === 1 && (await sql('SELECT count(*) n FROM "user" WHERE email=?1', guest.email).first()).n === 1, doubles.map(x => x.data));
     ok('the account keeps the age group and who checked', (r = await sql('SELECT p.faixa,p.autorizacao FROM perfis p JOIN "user" u ON u.id=p.user_id WHERE u.email=?1', guest.email).first()).faixa === 'menor' && /Secretaria/.test(r.autorizacao));
+    const trail = async action => (await sql('SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action=?2', M.id, action).first()).n, cancels = await trail('INVITE_CANCEL');
+    ok('sending an invitation again is on the record', await trail('INVITE_RESEND') === 1);
     ok('an accepted invitation is closed', (await call(null, 'POST', 'auth/invite-check', { token: two })).status === 400 && (await admin(M, 'invite-cancel', { id: invited })).data.state === 'unavailable');
+    ok('what did not happen is not on the record', await trail('INVITE_CANCEL') === cancels && (await admin(M, 'class-transfer', { id: crypto.randomUUID(), to: T.id })).data.state === 'unavailable' && (await admin(M, 'suspend', { id: M.id, on: true, reason: 'x' })).data.state === 'unavailable' && await trail('CLASS_TRANSFER') === 0 && await trail('ACCOUNT_SUSPEND') === 0);
     await call(guest, 'POST', 'auth/login', { email: guest.email, password: PASS });
     changes = { EMAIL: undefined };
     r = (await admin(M, 'invite', { ...guest, email: 'outra-' + run + '@example.test' })).data;

@@ -106,4 +106,12 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-escrever .ve-enunciado{background:var(--ve-fundo-2);box-shadow:none}.ve-escrever .ve-enunciado summary{color:var(--ve-texto)}
 @media(min-width:64rem){.ve-colunas{gap:var(--ve-espaco-32)}.ve-pagina{padding-top:var(--ve-espaco-32)}}
 /* Writing has the whole screen: no menu below it, as in Penpot. "Sair e guardar" and the arrow lead out. */
-@media(max-width:63.99rem){.ve-com-menu:has(#texto)>.ve-menu{display:none}}
+@media(max-width:63.99rem){.ve-com-menu:has(#texto,.ve-corrigir)>.ve-menu{display:none}}
+/* Two versions of one text: what only one of them has is underlined and tinted, never only tinted. */
+.ve-versao mark{background:var(--ve-info-suave);color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}.ve-versao{max-height:20rem;overflow:auto}.ve-lado-a-lado h3{font-size:var(--ve-tamanho-texto);line-height:var(--ve-linha-texto);font-weight:700}.ve-versoes li>details>summary{color:var(--ve-acao);font-weight:400;min-height:2.75rem;display:list-item;padding-block:var(--ve-espaco-8)}
+/* Fields grow with the text, so that on a phone the main button stays in sight, as in Penpot. */
+.ve .ve-campo textarea{field-sizing:content;min-height:4.5rem;max-height:75dvh}.ve .ve-campo #texto{min-height:13rem}
+@media(min-width:37.5rem){.ve .ve-campo #texto{min-height:20rem}}
+@media(max-width:37.49rem){.ve-escrever .ve-nome-tarefa{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* The rubric: the remark on a criterion opens from its own line, so the four rows stay together. */
+.ve .ve-criterio{position:relative;gap:0;max-width:28rem}.ve-criterio details[open]{margin-top:var(--ve-espaco-8)}.ve-criterio summary{position:absolute;top:0;right:0;min-height:1.75rem}

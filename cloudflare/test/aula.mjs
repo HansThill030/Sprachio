@@ -1,6 +1,6 @@
 // node cloudflare/test/aula.mjs — the routes behind the new screens, on a fresh local database. People are invented.
 import app from '../src/worker.mjs';
-import { hashPassword, totpCode, unbase32, iso } from '../src/auth.mjs';
+import { hashPassword, totpCode, unbase32, iso, cleanup } from '../src/auth.mjs';
 import { localD1, AUTH_SECRET } from './local.mjs';
 
 const log = console.log, origin = 'https://sprach.test', PASS = 'Senha-inventada-1', DB = localD1(), mails = [], jobs = [], results = [];
@@ -10,7 +10,7 @@ let env = base;
 const ok = (name, pass, detail) => { results.push(!!pass); if (!pass) log('FAIL', name, JSON.stringify(detail)?.slice(0, 400) || ''); };
 const sql = (q, ...a) => DB.prepare(q).bind(...a), uid = () => crypto.randomUUID();
 async function call(who, path, body) {
-  const res = await app.fetch(new Request(origin + '/api/v1/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(who?.cookie ? { Cookie: who.cookie } : {}), ...(who?.page ? { 'X-Conta': who.page } : {}) }, body: JSON.stringify(body || {}) }), env, { waitUntil: p => jobs.push(p) });
+  const res = await app.fetch(new Request(origin + '/api/v1/' + path, { method: path === 'export' ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(who?.cookie ? { Cookie: who.cookie } : {}), ...(who?.page ? { 'X-Conta': who.page } : {}) }, body: path === 'export' ? undefined : JSON.stringify(body || {}) }), env, { waitUntil: p => jobs.push(p) });
   const set = res.headers.getSetCookie().pop();
   if (who && set) who.cookie = set.split(';')[0];
   return { status: res.status, data: await res.json(), error: null };
@@ -89,6 +89,17 @@ ok('strange draft names are refused', (await on(lena, 'escrito-guardar', { chave
   await on(lena, 'escrito-apagar', { chave: 'livre:zwei', aparelho: P1, base: a });
   ok('throwing away an old version keeps the newer one', (await on(lena, 'escrito', { chave: 'livre:zwei' })).data?.texto === 'zwei!');
   ok('after choosing, the chosen text is kept', b && (await put(P1, (await on(lena, 'escrito', { chave: 'livre:zwei' })).data.atualizado_em, 'drei')).status === 200);
+  const old = async (who = lena, chave = 'livre:zwei') => (await on(who, 'versoes', { chave })).data;
+  ok('the text that was not chosen stays, for its author only', (await old()).some(v => v.texto === 'zwei!') && (await old(ben)).length === 0, await old());
+  const n = (await old()).length; await put(P2, (await on(lena, 'escrito', { chave: 'livre:zwei' })).data.atualizado_em, 'drei und mehr');
+  ok('going on with the same text keeps no extra version', (await old()).length === n);
+  const v = { id: uid(), chave: 'livre:zwei', texto: 'von Hand beiseite gelegt' };
+  await on(lena, 'versao-guardar', v); await on(lena, 'versao-guardar', v); await on(ben, 'versao-guardar', { ...v, texto: 'von Ben' });
+  ok('putting a version aside twice keeps one, and nobody writes into the list of another', (await old()).filter(x => x.texto === v.texto).length === 1 && !(await old()).some(x => x.texto === 'von Ben') && (await old(ben)).length === 1);
+  ok('versions leave with the download', (await call(lena, 'export')).data.versoes.length === (await old()).length);
+  await sql("UPDATE versoes SET em=?1 WHERE texto='zwei!'", iso(Date.now() - 31 * 864e5)).run();
+  ok('after 30 days a version is not shown', !(await old()).some(x => x.texto === 'zwei!')); await cleanup(DB);
+  ok('and the daily run deletes it', !await sql("SELECT 1 x FROM versoes WHERE texto='zwei!'").first() && (await old()).length > 0);
   await on(lena, 'escrito-apagar', { chave: 'livre:zwei' });
   await on(lena, 'escrito-guardar', { chave: key, titulo: 'Leserbrief', texto: 'anderer Text', aparelho: P2 });
   const r = await on(lena, 'entregar', { tarefa: T.id, texto: text, aparelho: P1, base: a });
@@ -106,11 +117,28 @@ await on(weber, 'atividade-prazo', { id: T.id, prazo: iso(Date.now() - 1000), ac
 ok('late is marked when it is allowed', (await on(ben, 'entregar', { tarefa: T.id, texto: 'zu spät, aber da' })).data.estado === 'entregue' && (await on(weber, 'painel')).data.fila.find(x => x.aluno === 'Ben').atrasada === 1);
 ok('a stranger delivers nothing', (await on(rui, 'entregar', { tarefa: T.id, texto: 'x' })).status === 403);
 
+{ // the same task delivered from the second device with another text
+  const r = (await on(lena, 'entregar', { tarefa: T.id, texto: 'Vom anderen Gerät.' })).data;
+  ok('a second delivery with another text says so and keeps it', r.repetida && r.outra === true && (await on(lena, 'versoes', { chave: key })).data.some(v => v.texto === 'Vom anderen Gerät.') && (await on(lena, 'tarefa', { id: T.id })).data.texto === text, r);
+  ok('the same text again is no other version', (await on(lena, 'entregar', { tarefa: T.id, texto: text })).data.outra === undefined);
+  await sql('DELETE FROM turma_membros WHERE user_id=?1', ben.id).run();
+  const k = (await on(weber, 'atividade', { id: T.id })).data, p = (await on(weber, 'painel')).data.atividades.find(x => x.id === T.id), z = (await on(weber, 'analise', { turma: azul.id })).data.atividades.find(x => x.id === T.id);
+  ok('who left the class does not make "2 of 1 delivered"', [k, p, z].every(x => x.entregues === 1) && k.alunos === 1 && k.presa === 1 && p.corrigir === 2, [k, p, z]);
+  await sql('INSERT INTO turma_membros(turma_id,user_id,joined_at) VALUES(?1,?2,?3)', azul.id, ben.id, iso()).run();
+}
+
 /* feedback */
 const d = (await on(weber, 'painel')).data.fila.find(x => x.aluno === 'Lena').id, at = text.indexOf('weil');
 const good = { geral: 'Gut.', pontos: { conteudo: 3, estrutura: 4, vocabulario: 3, gramatica: 2 }, notas: { conteudo: 'fehlt', estrutura: '', vocabulario: '', gramatica: '' }, frases: [{ inicio: at, trecho: 'weil wir sprechen jeden Tag darüber', melhor: 'weil wir jeden Tag darüber sprechen', comentario: 'Verb ans Ende', categoria: 'gramatica', tipo: 'Lugar do verbo' }] };
 ok('only the teacher of the class opens the text', (await on(rui, 'entrega', { id: d })).status === 404 && (await on(weber, 'entrega', { id: d })).data.texto === text);
 ok('unfinished feedback is kept with missing points', (await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, pontos: { conteudo: 3 } } })).status === 200 && (await on(weber, 'entrega', { id: d })).data.rascunho.pontos.gramatica === null && (await on(weber, 'painel')).data.fila.find(x => x.id === d).comecada === 1);
+{ // a teacher on two devices
+  const save = (aparelho, base, geral) => on(weber, 'correcao-guardar', { id: d, aparelho, base, correcao: { ...good, geral } }), now = async () => (await on(weber, 'entrega', { id: d })).data;
+  const a = (await now()).guardado_em; await new Promise(y => setTimeout(y, 3)); await save('laptop-001', a, 'Am Laptop.'); const late = await save('phone-0001', a, 'Am Handy.');
+  ok('remarks from another device are not written over', late.data.error === 'conflict' && (r = await now()).rascunho.geral === 'Am Laptop.' && r.guardado_de === 'laptop-001', late);
+  await save('phone-0001', r.guardado_em, 'Am Handy.');
+  ok('after choosing, the other remarks stay among the versions of the teacher', (await now()).rascunho.geral === 'Am Handy.' && (await on(weber, 'versoes', { chave: 'correcao:' + d })).data.some(v => JSON.parse(v.texto).geral === 'Am Laptop.') && (await on(rui, 'versoes', { chave: 'correcao:' + d })).data.length === 0);
+}
 ok('the pupil sees nothing before it is published', (await on(lena, 'tarefa', { id: T.id })).data.feedback === null);
 ok('publishing asks for the four points', (await on(weber, 'publicar', { id: d, pedido: uid(), versao: -1, correcao: { ...good, pontos: { conteudo: 3 } } })).data.error === 'points_missing');
 ok('a remark must sit on the text it quotes', (await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, frases: [{ ...good.frases[0], inicio: 0 }] } })).status === 400);

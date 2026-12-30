@@ -1,5 +1,5 @@
 // Entry: start, sign in, invitation, new password, second step. Lives at /login, /convite and /reset-password only.
-import { h, eu, api, app, rota, vai, dia, troca } from './nucleo.js';
+import { h, eu, api, app, rota, vai, dia, troca, Falha } from './nucleo.js';
 import { aviso, botao, acoes, campo, codigo6, escolha, chave, formulario, reclama, pilha, paragrafo, apoio, etiqueta, titulo } from './pecas.js';
 import { abre, mostra, sair } from './main.js';
 import { desenho } from './qr.js';
@@ -130,9 +130,16 @@ export function pedeTurma(feito, ...outros) {
 
 /* ---------- Second step of the staff ---------- */
 export const chaveQR = (uri, segredo) => { const q = desenho(uri); return h('div', { class: 've-pilha' }, h('svg', { class: 've-qr', viewBox: `0 0 ${q.lado} ${q.lado}`, role: 'img', 'aria-label': 'Código para ler com o aplicativo' }, h('path', { d: `M0 0h${q.lado}v${q.lado}H0z`, fill: '#fff' }), h('path', { d: q.d, fill: '#000' })), h('p', null, 'Ou digite esta chave:'), h('code', { class: 've-chave-texto' }, segredo.match(/.{1,4}/g).join(' ')), apoio('Ela só aparece aqui, uma vez.'), h('p', null, h('a', { href: uri }, 'Abrir no aplicativo deste aparelho'))); };
-async function entrou() { // the browser must really send the new cookie before the page changes
-  for (let i = 0; i < 10 && (await api('auth/session')).aal !== 2; i++) await new Promise(r => setTimeout(r, 200));
-  location.replace('/');
+// The code, and then the proof: the page changes only when the server says that this same person passed the second step.
+async function segundo(quem, code) {
+  try { await api('auth/totp-verify', { code: limpo(code) }); } catch (e) { if (!e.rede) throw e; } // the answer may be lost, not the step
+  for (let i = 0; i < 10; i++) {
+    const s = await api('auth/session').catch(e => { if (!e.rede) throw e; });
+    if (s && s.user?.id !== quem) return location.replace('/login#/sessao');
+    if (s?.aal === 2) return location.replace('/');
+    await new Promise(r => setTimeout(r, 300));
+  }
+  throw new Falha(503, 'step_unconfirmed');
 }
 rota('/segundo-passo', async () => {
   const s = await api('auth/session');
@@ -140,10 +147,10 @@ rota('/segundo-passo', async () => {
   if (s.user.role === 'student' || s.aal === 2) { location.replace('/'); return null; }
   if (s.enrolled) {
     const c = codigo6('Código de 6 números', 'Abra o aplicativo no seu celular. Pode colar.');
-    const f = formulario(async d => { try { await api('auth/totp-verify', { code: limpo(d.code) }); } catch (x) { if (x.codigo === 'invalid_code') { c.entrada.value = ''; c.entrada.focus(); } throw x; } await entrou(); }, paragrafo('A equipe confirma a entrada com o aplicativo autenticador.'), c, acoes(botao('Entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sair, { texto: true })), apoio('Perdeu o celular? Peça a um administrador para zerar o segundo passo.'));
+    const f = formulario(async d => { try { await segundo(s.user.id, d.code); } catch (x) { if (x.codigo === 'invalid_code') { c.entrada.value = ''; c.entrada.focus(); } throw x; } }, paragrafo('A equipe confirma a entrada com o aplicativo autenticador.'), c, acoes(botao('Entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sair, { texto: true })), apoio('Perdeu o celular? Peça a um administrador para zerar o segundo passo.'));
     return { titulo: 'Segundo passo', corpo: estreito(f), depois: () => c.entrada.focus() };
   }
-  const liga = e => mostra({ titulo: 'Ligar o autenticador', corpo: estreito(formulario(async d => { await api('auth/totp-verify', { code: limpo(d.code) }); await entrou(); },
+  const liga = e => mostra({ titulo: 'Ligar o autenticador', corpo: estreito(formulario(d => segundo(s.user.id, d.code),
     h('h2', { class: 've-secao' }, '1. Leia o código com o aplicativo'), chaveQR(e.uri, e.secret), h('h2', { class: 've-secao' }, '2. Confirme'), codigo6('Código de 6 números', 'O aplicativo troca o código a cada 30 segundos.'), aviso('info', 'Qualquer aplicativo serve', 'Procure por “autenticador” na loja do seu celular.'), acoes(botao('Confirmar e entrar', null, { cheio: true, tipo: 'submit' }), botao('Sair', sair, { texto: true })))) });
   const primeira = await api('auth/totp-enroll', {});
   if (!primeira.mailed) { liga(primeira); return null; }

@@ -169,6 +169,7 @@ export const cleanup = db => db.batch([
   db.prepare('DELETE FROM auth_rate WHERE slot<?1').bind(Math.floor(Date.now() / SLOT_MS) - 1),
   db.prepare('DELETE FROM mail_day WHERE day<?1').bind(iso(Date.now() - 30 * DAY).slice(0, 10)),
   db.prepare('DELETE FROM uso_diario WHERE dia<?1').bind(iso(Date.now() - 7 * DAY).slice(0, 10)),
+  db.prepare('DELETE FROM versoes WHERE em<?1').bind(iso(Date.now() - 30 * DAY)),
   db.prepare('DELETE FROM avisos WHERE criado_em<?1').bind(iso(Date.now() - 120 * DAY)),
   db.prepare('DELETE FROM convites WHERE vence_em<?1').bind(iso(Date.now() - 30 * DAY)) // the address of someone who never came
 ]);

@@ -45,6 +45,7 @@ export function explica(e) {
     invalid_password: ['Senha curta demais', 'Use pelo menos 12 caracteres. Uma frase serve.'],
     invalid_email: ['E-mail incompleto', 'Confira o endereço.'],
     invalid_code: ['Este código não vale', 'Ele muda a cada 30 segundos. Espere o próximo e confira se a hora do celular está certa.'],
+    step_unconfirmed: ['A entrada não foi confirmada', 'O site não confirmou o segundo passo. Espere o próximo código e tente de novo.'],
     conflict: ['Mudou em outro lugar', 'Alguém, ou outra aba sua, já guardou uma versão mais nova. Abra de novo para ver.'],
     account_exists: ['Já existe conta com este e-mail', 'Entre com ela, ou crie uma senha nova.'],
     service_unavailable: ['O site não respondeu', 'O problema é do nosso lado. Tente de novo em alguns minutos.']

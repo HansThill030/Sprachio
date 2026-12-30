@@ -25,8 +25,28 @@ const tell = (c, user, tipo, titulo, texto, rota) => q(c, 'INSERT INTO avisos(id
 const RANDOM_ID = "lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))";
 const tellClass = (c, turma, tipo, titulo, texto, rota) => q(c, `INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) SELECT ${RANDOM_ID},user_id,?2,?3,?4,?5,?6 FROM turma_membros WHERE turma_id=?1 AND changes()=1`, turma, tipo, titulo, texto, rota, iso());
 
+/* ---------- Texts that were not chosen ---------- */
+const VERSION_DAYS = 30, VERSION_KEEP = 20;
+const versionKey = v => typeof v === 'string' && /^(tarefa|pratica|prova|livre|correcao)(:[\w-]{1,60})?$/.test(v) ? v : bad();
+const device = v => v === undefined ? null : typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : bad();
+const since = v => v === undefined || v === null ? null : text(v, 40);
+// What a device that has seen it writes over, unless the new text only goes on from it. Runs in the same batch, before the write.
+const keepOther = (c, a, chave, table, now, mim, base, where, novo) => q(c, `INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,x.${table.texto},?4 FROM ${table.nome} x WHERE ${where} AND trim(x.${table.texto})<>'' AND substr(?6,1,length(x.${table.texto}))<>x.${table.texto} AND (?7 IS NULL OR x.atualizado_em IS ?8 AND coalesce(${table.de},?7)<>?7) AND NOT EXISTS(SELECT 1 FROM versoes v WHERE v.user_id=?1 AND v.chave=?3 AND v.texto=x.${table.texto})`, a.id, crypto.randomUUID(), chave, now, chave.replace('correcao:', ''), novo, mim, base);
+const keepVersion = (c, a, id, chave, texto) => c.db.batch([
+  q(c, 'INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM versoes WHERE user_id=?1 AND chave=?3 AND texto=?4) ON CONFLICT DO NOTHING', a.id, id, chave, texto, iso()),
+  q(c, 'DELETE FROM versoes WHERE user_id=?1 AND chave=?2 AND id NOT IN(SELECT id FROM versoes WHERE user_id=?1 AND chave=?2 ORDER BY em DESC LIMIT ?3)', a.id, chave, VERSION_KEEP)
+]);
+const DRAFT = { nome: 'escritos', texto: 'texto', de: "json_extract(x.dados,'$.de')" }, REMARKS = { nome: 'correcoes', texto: 'rascunho', de: 'x.aparelho' };
+
 /* ---------- Everybody ---------- */
 const all = {
+  async versoes(c, a, b) {
+    return rows(c, 'SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 ORDER BY em DESC LIMIT ?4', a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
+  },
+  async 'versao-guardar'(c, a, b) {
+    await keepVersion(c, a, uuid(b.id), versionKey(b.chave), text(b.texto, 100000));
+    return { ok: true };
+  },
   async avisos(c, a) {
     return rows(c, 'SELECT id,tipo,titulo,texto,rota,criado_em,visto_em FROM avisos WHERE user_id=?1 ORDER BY criado_em DESC LIMIT 60', a.id);
   },
@@ -80,15 +100,20 @@ const TASK = `k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung 
 const DONE = "e.id entrega,e.status,e.enviado_em,e.corrigido_em,e.recado,e.devolvida_em,e.atrasada,e.lido_em,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') versoes";
 const task = (c, a, id, more = '') => q(c, `SELECT ${TASK},${DONE}${more} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.id=?2 AND (e.id IS NOT NULL OR ${SEES})`, a.id, uuid(id)).first();
 const parse = r => r && typeof r.feedback === 'string' ? { ...r, feedback: JSON.parse(r.feedback) } : r;
-const device = v => v === undefined ? null : typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : bad();
 // Removes a draft, unless another device has written a version this page has not seen.
-const dropDraft = (c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), b.base == null ? null : text(b.base, 40));
+const dropDraft = (c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), since(b.base));
 const key = v => typeof v === 'string' && /^(tarefa|pratica|prova|livre)(:[\w-]{1,60})?$/.test(v) ? v : bad();
 
+// Already handed in. If it was another text, from another device, this one is kept and the page says so.
+async function handed(c, a, t, texto) {
+  const outra = t.texto?.trim() !== texto.trim();
+  if (outra) await keepVersion(c, a, crypto.randomUUID(), 'tarefa:' + t.id, texto);
+  return { estado: 'entregue', em: t.enviado_em, repetida: true, ...(outra ? { outra } : {}) };
+}
 const pupil = {
   async painel(c, a) {
     const [tarefas, turmas, pedidos, escritos, cards, avisos, recusas] = (await c.db.batch([
-      q(c, `SELECT ${TASK},${DONE} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE ${SEES} AND t.arquivada_em IS NULL ORDER BY k.created_at DESC LIMIT 200`, a.id),
+      q(c, `SELECT ${TASK},${DONE} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.turma_id IN(SELECT turma_id FROM turma_membros WHERE user_id=?1) AND (k.so_para IS NULL OR k.so_para=?1) AND t.arquivada_em IS NULL ORDER BY k.created_at DESC LIMIT 200`, a.id),
       q(c, 'SELECT t.id,t.nome,t.nivel,u.name professor FROM turma_membros m JOIN turmas t ON t.id=m.turma_id JOIN "user" u ON u.id=t.professor_id WHERE m.user_id=?1 AND t.arquivada_em IS NULL', a.id),
       q(c, 'SELECT t.id,t.nome,u.name professor,r.created_at FROM turma_pedidos r JOIN turmas t ON t.id=r.turma_id JOIN "user" u ON u.id=t.professor_id WHERE r.user_id=?1', a.id),
       q(c, 'SELECT chave,titulo,dados,texto,atualizado_em FROM escritos WHERE user_id=?1 ORDER BY atualizado_em DESC LIMIT 30', a.id),
@@ -106,10 +131,10 @@ const pupil = {
   },
   // Safe to send twice: the second one finds the first and says so.
   async entregar(c, a, b) {
-    const texto = text(b.texto, 20000), t = await task(c, a, b.tarefa), now = iso();
+    const texto = text(b.texto, 20000), t = await task(c, a, b.tarefa, ',e.texto'), now = iso();
     if (!t) fail(404, 'not_found');
     const again = t.status === 'recusada';
-    if (t.entrega && !again) return { estado: 'entregue', em: t.enviado_em, repetida: true };
+    if (t.entrega && !again) return handed(c, a, t, texto);
     const late = !!t.prazo && t.prazo < now;
     if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');
     // A draft written on another device is never thrown away unseen: the person chooses first.
@@ -124,7 +149,7 @@ const pupil = {
       tell(c, owner.professor_id, 'entrega', a.name + (t.prova_min ? ' entregou um simulado' : ' entregou um texto'), t.titulo + ' · ' + t.turma, '#/correcao/' + id),
       q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND atualizado_em IS ?4 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)', a.id, 'tarefa:' + t.id, t.id, draft?.atualizado_em ?? null)
     ]);
-    if (done.meta.changes !== 1) { const now2 = await task(c, a, t.id); return now2?.entrega && now2.status !== 'recusada' ? { estado: 'entregue', em: now2.enviado_em, repetida: true } : fail(409, 'task_closed'); }
+    if (done.meta.changes !== 1) { const now2 = await task(c, a, t.id, ',e.texto'); return now2?.entrega && now2.status !== 'recusada' ? handed(c, a, now2, texto) : fail(409, 'task_closed'); }
     return { estado: 'entregue', em: now };
   },
   // A mock exam done alone, sent to one's own teacher.
@@ -146,9 +171,9 @@ const pupil = {
   },
   // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async 'escrito-guardar'(c, a, b) {
-    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined }), base = b.base === undefined || b.base === null ? null : text(b.base, 40);
-    const r = await q(c, "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
-      a.id, key(b.chave), text(b.titulo, 200), dados, text(b.texto, 20000, 0), em, mim, base).run();
+    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined }), base = since(b.base), texto = text(b.texto, 20000, 0);
+    const [, r] = await c.db.batch([keepOther(c, a, key(b.chave), DRAFT, em, mim, base, 'x.user_id=?1 AND x.chave=?3', texto), q(c, "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
+      a.id, b.chave, text(b.titulo, 200), dados, texto, em, mim, base)]);
     if (r.meta.changes) return { em };
     return fail(409, await q(c, 'SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2', a.id, b.chave).first() ? 'conflict' : 'too_many_drafts');
   },
@@ -252,7 +277,9 @@ function feedback(f, original, ready) {
 // The delivery, only for the teacher of the class.
 const work = (c, a, id) => q(c, `SELECT e.id,e.status,e.texto,e.feedback,e.enviado_em,e.corrigido_em,e.atrasada,e.recado,e.aluno_id,s.name aluno,s.email aluno_email,k.id tarefa,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.min_palavras,k.prova_min,k.so_para IS NOT NULL proprio,t.id turma_id,t.nome turma,(SELECT max(version) FROM ai_school_review_versions v WHERE v.delivery_id=e.id) versao,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') publicadas FROM entregas_turma e JOIN aufgabas_turma k ON k.id=e.tarefa_id JOIN turmas t ON t.id=e.turma_id JOIN "user" s ON s.id=e.aluno_id WHERE e.id=?1 AND t.professor_id=?2`, uuid(id), a.id).first();
 const mine = (c, a, id) => q(c, 'SELECT * FROM turmas WHERE id=?1 AND professor_id=?2', uuid(id), a.id).first().then(t => t || fail(404, 'not_found'));
-const activity = (c, a, id) => q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.prazo,k.min_palavras,k.aceita_atraso,k.encerrada_em,k.prova_min,k.tempo_extra,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id) entregues FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE k.id=?1 AND t.professor_id=?2 AND k.so_para IS NULL`, uuid(id), a.id).first().then(t => t || fail(404, 'not_found'));
+// Of the people who are in the class now: who left must not make "3 of 2 handed in".
+const INSIDE = 'EXISTS(SELECT 1 FROM turma_membros x WHERE x.turma_id=e.turma_id AND x.user_id=e.aluno_id)';
+const activity = (c, a, id) => q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung enunciado,k.prazo,k.min_palavras,k.aceita_atraso,k.encerrada_em,k.prova_min,k.tempo_extra,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=k.id) presa FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE k.id=?1 AND t.professor_id=?2 AND k.so_para IS NULL`, uuid(id), a.id).first().then(t => t || fail(404, 'not_found'));
 const CODE = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b & 31]).join('');
 
 /* ---------- Teachers ---------- */
@@ -260,7 +287,7 @@ const teacher = {
   async painel(c, a) {
     const [turmas, atividades, fila, avisos] = (await c.db.batch([
       q(c, 'SELECT t.id,t.nome,t.nivel,t.codigo,t.aberta,t.created_at,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM turma_pedidos r WHERE r.turma_id=t.id) pedidos FROM turmas t WHERE t.professor_id=?1 AND t.arquivada_em IS NULL ORDER BY t.nome LIMIT 200', a.id),
-      q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.prazo,k.encerrada_em,k.prova_min,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada') entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1 AND t.arquivada_em IS NULL AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 300`, a.id),
+      q(c, `SELECT k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.prazo,k.encerrada_em,k.prova_min,k.created_at,t.nome turma,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1 AND t.arquivada_em IS NULL AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 300`, a.id),
       q(c, `SELECT e.id,s.name aluno,${TITLE} titulo,t.id turma_id,t.nome turma,e.enviado_em,e.atrasada,k.prova_min,k.id tarefa,EXISTS(SELECT 1 FROM correcoes r WHERE r.entrega_id=e.id) comecada FROM entregas_turma e JOIN aufgabas_turma k ON k.id=e.tarefa_id JOIN turmas t ON t.id=e.turma_id JOIN "user" s ON s.id=e.aluno_id WHERE t.professor_id=?1 AND e.status IN('enviada','em_correcao_ia','corrigida_ia') ORDER BY e.enviado_em LIMIT 500`, a.id),
       q(c, 'SELECT count(*) n FROM avisos WHERE user_id=?1 AND visto_em IS NULL', a.id)
     ])).map(r => r.results);
@@ -274,18 +301,21 @@ const teacher = {
       if (stuck && (await school.schoolAttempt(c.db, a, d.id, stuck.request_id, 'recover')).state === 'recovered') d = await work(c, a, b.id);
     }
     const [draft, ai, gate] = await Promise.all([
-      q(c, 'SELECT rascunho,atualizado_em FROM correcoes WHERE entrega_id=?1', d.id).first(),
+      q(c, 'SELECT rascunho,atualizado_em,aparelho FROM correcoes WHERE entrega_id=?1', d.id).first(),
       d.status === 'corrigida_ia' ? q(c, "SELECT feedback FROM ai_school_review_versions WHERE delivery_id=?1 AND origin='ai' ORDER BY version DESC LIMIT 1", d.id).first() : null,
       school.privacyGate(c.db, a, 'school_correction', d.id)
     ]);
-    return { ...parse(d), rascunho: draft ? JSON.parse(draft.rascunho) : null, guardado_em: draft?.atualizado_em || null, automatico: ai ? JSON.parse(ai.feedback) : null, ia_permitida: gate === 'allowed' };
+    return { ...parse(d), rascunho: draft ? JSON.parse(draft.rascunho) : null, guardado_em: draft?.atualizado_em || null, guardado_de: draft?.aparelho || null, automatico: ai ? JSON.parse(ai.feedback) : null, ia_permitida: gate === 'allowed' };
   },
   async 'correcao-guardar'(c, a, b) {
     const d = await work(c, a, b.id);
     if (!d || d.status === 'recusada') fail(404, 'not_found');
-    const em = iso();
-    await q(c, 'INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em) VALUES(?1,?2,?3,?4) ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,atualizado_em=excluded.atualizado_em', d.id, a.id, JSON.stringify(feedback(b.correcao, d.texto, false)), em).run();
-    return { em };
+    const em = iso(), mim = device(b.aparelho), base = since(b.base), novo = JSON.stringify(feedback(b.correcao, d.texto, false));
+    const [, r] = await c.db.batch([
+      keepOther(c, a, 'correcao:' + d.id, REMARKS, em, mim, base, 'x.entrega_id=?5', novo),
+      q(c, 'INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em,aparelho) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,atualizado_em=excluded.atualizado_em,aparelho=excluded.aparelho WHERE ?5 IS NULL OR correcoes.atualizado_em IS ?6 OR coalesce(correcoes.aparelho,?5)=?5 OR correcoes.rascunho=excluded.rascunho', d.id, a.id, novo, em, mim, base)
+    ]);
+    return r.meta.changes ? { em } : fail(409, 'conflict');
   },
   // `pedido` makes a retry harmless, `versao` stops one tab from publishing over another.
   async publicar(c, a, b) {
@@ -431,14 +461,14 @@ const teacher = {
   // Counts what was marked in published feedback. No pupil is named or compared.
   async analise(c, a, b) {
     const t = await mine(c, a, b.turma);
-    const list = await rows(c, `SELECT k.id,${TITLE} titulo,k.prazo,k.encerrada_em,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada') entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status='corrigida_professora') corrigidos FROM aufgabas_turma k WHERE k.turma_id=?1 AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 50`, t.id);
+    const list = await rows(c, `SELECT k.id,${TITLE} titulo,k.prazo,k.encerrada_em,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status<>'recusada' AND ${INSIDE}) entregues,(SELECT count(*) FROM entregas_turma e WHERE e.tarefa_id=k.id AND e.status='corrigida_professora' AND ${INSIDE}) corrigidos FROM aufgabas_turma k WHERE k.turma_id=?1 AND k.so_para IS NULL ORDER BY k.created_at DESC LIMIT 50`, t.id);
     const texts = await rows(c, "SELECT tarefa_id,feedback FROM entregas_turma e WHERE turma_id=?1 AND status='corrigida_professora' AND feedback IS NOT NULL ORDER BY corrigido_em DESC LIMIT 500", t.id);
     const count = only => { const n = {}; let total = 0; for (const x of texts) if (!only || x.tarefa_id === only) { total++; for (const e of new Set(errors(JSON.parse(x.feedback)))) n[e] = (n[e] || 0) + 1; } return { total, erros: Object.entries(n).sort((x, y) => y[1] - x[1]).slice(0, 8) }; };
     return { turma: { id: t.id, nome: t.nome, alunos: (await q(c, 'SELECT count(*) n FROM turma_membros WHERE turma_id=?1', t.id).first()).n }, atividades: list, ...count(b.atividade ? uuid(b.atividade) : null) };
   }
 };
 
-const READS = new Set(['avisos', 'conta', 'painel', 'tarefa', 'escrito', 'progresso', 'texto', 'cartoes', 'entrega', 'turma', 'aluno', 'atividade', 'analise']);
+const READS = new Set(['avisos', 'conta', 'painel', 'tarefa', 'escrito', 'progresso', 'texto', 'cartoes', 'entrega', 'turma', 'aluno', 'atividade', 'analise', 'versoes']);
 export async function appRoute(c, actor, name, body) {
   if (c.request.method !== 'POST') fail(405, 'method_not_allowed');
   if (actor.staff && actor.aal < 2) fail(403, 'mfa_required');

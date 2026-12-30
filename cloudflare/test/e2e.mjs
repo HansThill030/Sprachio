@@ -26,6 +26,10 @@ const code = secret => totpCode(secret, Math.floor(Date.now() / 30000));
 async function device(options) {
   const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true, reducedMotion: 'reduce', ...options }), page = await context.newPage();
   page.setDefaultTimeout(20000);
+  await page.addInitScript(() => { // remembers what reacts to a click, to ask later whether the keyboard gets there
+    const add = EventTarget.prototype.addEventListener; window.clickable = new Set();
+    EventTarget.prototype.addEventListener = function (type, ...rest) { if (type === 'click' && this instanceof Element) window.clickable.add(this); return add.call(this, type, ...rest); };
+  });
   page.on('request', r => { const u = new URL(r.url()); if (u.origin !== site.origin && !['data:', 'blob:'].includes(u.protocol)) problems.push('external ' + r.url()); });
   page.on('console', m => { if (/Content.Security.Policy|Refused to/i.test(m.text())) problems.push('policy ' + m.text().slice(0, 200)); else if (m.type() === 'error' && !/Failed to load|ERR_|NetworkError|Load failed|access control checks|due to/i.test(m.text())) problems.push('console ' + m.text().slice(0, 200)); });
   page.on('pageerror', e => { if (!/Load failed|NetworkError|aborted/i.test(e.message)) problems.push('error ' + page.url() + ' ' + e.message.slice(0, 200)); });
@@ -41,6 +45,16 @@ async function device(options) {
   });
 }
 const text = p => p.locator('main').innerText();
+const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+// Axe on a state that no address opens, in both themes.
+const inspect = async (page, name) => {
+  if (!axe) return;
+  const was = page.viewportSize(), found = [];
+  await page.setViewportSize({ width: was.width, height: 3000 });
+  for (const colorScheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' }); await page.evaluate(axe + ';0'); for (const v of (await page.evaluate(only => axe.run(document, { runOnly: only }), RULES)).violations) found.push(colorScheme + ' ' + v.id + ' ' + v.nodes[0].html.slice(0, 120)); }
+  await page.setViewportSize(was);
+  check('axe finds nothing: ' + name, !found.length, found);
+};
 const steps = async (name, f) => { try { await f(); } catch (e) { check(name + ' (stopped)', false, String(e.message).split('\n').slice(0, 4).join(' ')); for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) await p.screenshot({ path: `${shots}stop-${results.length}-${browser.contexts().indexOf(c)}${i}.png` }).catch(() => {}); } };
 
 /* ---------- The first administrator is made by the operator ---------- */
@@ -117,6 +131,11 @@ await steps('activities', async () => {
   await T.tap('Publicar para a turma'); await T.sees('A Turma Azul já pode ver');
   await T.tap('Criar outra'); await T.tap(/Buscar no acervo/); await T.type('Buscar no acervo', 'xyz'); await T.sees('Nada encontrado para “xyz”'); await T.tap('Limpar a busca'); await T.tap(/Einladung zum Geburtstag/); await T.tap('Conferir'); await T.tap('Publicar para a turma'); await T.sees('já pode ver');
   await T.tap('Criar outra'); await T.tap(/Usar um simulado/); await T.tap('Conferir'); await T.sees('Cada aluno começa quando quiser'); await T.tap('Publicar para a turma'); await T.sees('já pode ver');
+  // Two classes: the teacher has to say which, and a class that is gone is asked again.
+  await T.evaluate(async () => { await fetch('/api/v1/app/turma-criar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: crypto.randomUUID(), nome: 'Turma Verde', nivel: 'B1' }) }); });
+  await T.at('/atividade-nova'); await T.reload(); await T.sees('Para qual turma?'); check('with two classes none is chosen for the teacher', await T.getByRole('radio', { checked: true }).count() === 0); await T.tap('Continuar'); await T.sees('Escolha uma turma.');
+  await T.getByRole('radio', { name: /Turma Verde/ }).check(); await T.tap('Continuar'); await T.type('Título', 'Für Verde'); await T.type('Enunciado', 'Schreib etwas.'); await T.tap('Continuar com o meu texto'); check('the level follows the class', await T.getByRole('radio', { name: /DSD I \(B1\)/ }).isChecked()); await T.tap('Conferir'); await T.sees(/Turma Verde · /);
+  await sql("UPDATE turmas SET arquivada_em=?1 WHERE nome='Turma Verde'", iso()).run(); await T.reload(); await T.title(/atividade/); check('an archived class is never kept as the target', !/Turma Verde/.test(await text(T))); await sql("DELETE FROM turmas WHERE nome='Turma Verde'").run(); await T.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.endsWith(':atividade-nova')) localStorage.removeItem(k); });
   await L.reload(); await L.title('Olá, Lena');
   check('the class sees the activities and a notice', /Próxima tarefa/.test(await text(L)) && await L.getByRole('link', { name: /Notificações, \d+ novas/ }).count() === 1);
 });
@@ -142,15 +161,24 @@ await steps('writing', async () => {
   await two.type('Seu texto', 'Am Computer geschrieben.'); await two.locator('#titulo').click(); await two.sees(/Guardado às/);
   await L.type('Seu texto', HOSTILE + ' Lena'); await L.locator('#titulo').click(); await L.sees('Este texto também mudou em outro aparelho');
   check('two devices: the other text is not written over', (await sql('SELECT texto FROM escritos').first()).texto === 'Am Computer geschrieben.' && await L.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena');
-  await L.reload(); await L.sees('Este texto também mudou em outro aparelho'); await L.getByText('Ver o texto do outro aparelho').click(); await L.sees('Am Computer geschrieben.');
-  await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho'); await L.tap('Continuar com este'); await L.sees(/Guardado às/);
+  await L.reload(); await L.sees('Este texto também mudou em outro aparelho'); await L.getByRole('group', { name: 'Outro aparelho' }).getByText('Am Computer geschrieben.').waitFor();
+  check('both texts stand side by side, with the difference marked and counted', await L.locator('.ve-versao mark').count() > 1 && /palavras só aqui/.test(await text(L)));
+  await inspect(L, 'two versions of a text'); await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho'); await L.tap('Ficar com este'); await L.sees(/Guardado às/);
   check('and the person chooses, before delivering', (await sql('SELECT texto FROM escritos').first()).texto === HOSTILE + ' Lena'); await two.reload(); await two.title('Escrever');
   check('the other device then opens the chosen text', await two.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena'); await two.context().close();
+  const field = L.getByLabel('Seu texto'), kept_ = L.locator('.ve-versoes'), open = async () => { await kept_.locator('summary').first().click(); await kept_.locator('li summary', { hasText: '3 palavras' }).first().click(); };
+  await open(); await L.tap('Juntar com o texto de agora'); await L.waitForFunction(() => /Computer/.test(document.getElementById('texto').value));
+  check('the text that was not chosen can be joined', (await field.inputValue()).includes('Ich finde Handys gut') && (await field.inputValue()).includes('Am Computer geschrieben.'), await field.inputValue());
+  await open(); await inspect(L, 'kept versions'); await L.tap('Voltar a esta versão'); await L.waitForFunction(() => document.getElementById('texto').value === 'Am Computer geschrieben.');
+  await L.reload(); await L.title('Escrever'); check('or brought back, and the joined one stays too', await field.inputValue() === 'Am Computer geschrieben.' && await kept_.locator('summary', { hasText: /Versões guardadas \(\d\)/ }).waitFor().then(() => true) && (await sql("SELECT count(*) n FROM versoes WHERE texto LIKE '%Handys gut%Computer%'").first()).n === 1);
+  const tab2 = await L.context().newPage(); await tab2.goto(L.url()); await tab2.getByLabel('Seu texto').fill('Aus dem zweiten Tab.'); await L.waitForFunction(() => document.getElementById('texto').value === 'Aus dem zweiten Tab.'); await tab2.close();
+  check('two tabs of one device show the same text', true);
   await L.type('Seu texto', HOSTILE); await L.locator('#titulo').click(); await L.sees(/Guardado às/);
   await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
   lost = '/app/entregar';
   await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); lost = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto chegou');
   check('a lost answer never delivers twice', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1);
+  await L.at('/atividades'); await L.tap(/Leserbrief: Handys/); await L.title('Meu texto'); await L.locator('.ve-versoes summary').first().waitFor(); check('after delivery the other versions can be read, not used', await L.getByRole('button', { name: 'Voltar a esta versão' }).count() === 0);
   check('the device keeps no copy after delivery', !await L.evaluate(t => Object.values(localStorage).some(v => v.includes(t)), 'weil wir sprechen'));
   await B.reload(); await B.menu('Atividades'); await B.tap(/Leserbrief: Handys/); await B.tap('Começar a escrever'); await B.type('Seu texto', 'Nein.'); await B.tap('Conferir e entregar'); await B.sees('4 palavras faltam para o mínimo'); await B.tap('Entregar'); await B.sees('Seu texto chegou');
 });
@@ -165,6 +193,14 @@ await steps('feedback', async () => {
   await T.getByRole('button', { name: 'Conferir e publicar' }).click({ force: true });
   check('without the four points nothing is published', (await T.locator('#titulo').innerText()).startsWith('Correção') && (await sql('SELECT count(*) n FROM ai_school_review_versions').first()).n === 0);
   await points(T, { Conteúdo: 3, Estrutura: 4, Vocabulário: 3, Gramática: 2 }); await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees(/Guardado às/);
+  // Without internet, and the page closed: what was written goes up from any other page.
+  site.down = true; await T.type('Comentário geral', 'Ohne Netz geschrieben.'); await T.locator('#titulo').click(); await T.sees(/Guardado neste aparelho/); await T.goto('about:blank'); site.down = false; await T.at('/turmas'); await T.title('Turma Azul');
+  for (let i = 0; i < 50 && !/Ohne Netz/.test((await sql('SELECT rascunho FROM correcoes').first()).rascunho); i++) await T.waitForTimeout(100);
+  check('remarks written without internet are not lost when the page closes', /Ohne Netz/.test((await sql('SELECT rascunho FROM correcoes').first()).rascunho));
+  await T.at('/correcoes'); await T.tap(/Lena Beispiel/); await T.title(/Correção: Lena/); await sql("UPDATE correcoes SET aparelho='other-device',atualizado_em='2099-01-01T00:00:00.000Z',rascunho=json_set(rascunho,'$.geral','Vom anderen Gerät.')").run();
+  await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees('Este texto também mudou em outro aparelho'); await T.getByRole('group', { name: 'Outro aparelho' }).getByText(/Vom anderen Gerät/).waitFor(); await inspect(T, 'remarks from two devices'); await T.tap('Juntar os dois');
+  await T.waitForFunction(() => /clara\. Vom anderen Gerät/.test(document.querySelector('[name=geral]').value)); check('remarks of two devices are joined, points and sheet stay', await T.locator('.ve-margem li').count() === 1 && await T.getByRole('radio', { checked: true }).count() === 4);
+  await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees(/Guardado às/);
   await T.reload(); await T.title(/Correção: Lena/);
   check('unfinished feedback is still there after a reload', await T.getByLabel('Comentário geral').inputValue() === 'Sua opinião está clara.' && await T.locator('.ve-margem li').count() === 1);
   await T.getByRole('button', { name: 'Conferir e publicar' }).click(); await T.title('Conferir e publicar'); site.down = true; await T.tap('Publicar'); await T.sees('O retorno não foi publicado'); site.down = false; await T.tap('Publicar'); await T.title('Publicado');
@@ -237,7 +273,7 @@ await steps('account', async () => {
 const PAGES = [[() => L, ['/', '/atividades', '/praticar', '/acervo', '/enunciado/b1-handys', '/escrever/pratica%3Aa2-tier', '/simulados', '/simulado/p-a2-1', '/vocabulario', '/cartao/novo', '/progresso', '/avisos', '/conta', '/conta/perfil', '/conta/privacidade', '/conta/seguranca', '/conta/aparencia', '/conta/dados', '/conta/turmas', '/folha', '/politica']], [() => T, ['/', '/correcoes', '/turmas', '/atividade-nova', '/turma-nova', '/analise', '/avisos', '/conta/seguranca']], [() => A, ['/', '/convites', '/convites/novo', '/turmas', '/pedidos', '/registro']]];
 const settle = page => page.waitForFunction(() => document.querySelector('#titulo') && document.querySelector('#titulo').textContent !== 'Carregando');
 await steps('accessibility', async () => {
-  const wide = [], bad = [], extra = { T: [], A: [] };
+  const wide = [], bad = [], unreachable = [], extra = { T: [], A: [] };
   extra.T.push('/correcao/' + (await sql("SELECT id FROM entregas_turma WHERE status='enviada'").first()).id, '/correcao/' + (await sql("SELECT id FROM entregas_turma WHERE status='corrigida_professora'").first()).id, '/atividade/' + (await sql('SELECT id FROM aufgabas_turma WHERE so_para IS NULL').first()).id);
   extra.A.push('/conta-de/' + (await sql('SELECT user_id id FROM perfis WHERE role=\'teacher\'').first()).id, '/turmas/' + (await sql('SELECT id FROM turmas').first()).id);
   PAGES[0][1].push('/retorno/' + (await sql("SELECT tarefa_id id FROM entregas_turma WHERE status='corrigida_professora'").first()).id); PAGES[1][1].push(...extra.T); PAGES[2][1].push(...extra.A);
@@ -249,13 +285,15 @@ await steps('accessibility', async () => {
         if (!process.env.DEVICE && !adminPage) await page.setViewportSize({ width: 320, height: 640 }); // 1280 px at 400 %
         await page.goto('about:blank'); await page.at(path); await settle(page); await page.waitForTimeout(150);
         if (!adminPage && await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(path);
+        unreachable.push(...(await page.evaluate(() => [...window.clickable].filter(e => e.isConnected && e.getClientRects().length && !e.matches('a[href],button,input,select,textarea,summary,label') && e.tabIndex < 0).map(e => e.outerHTML.slice(0, 100)))).map(x => path + ' ' + x));
         if (was) await page.setViewportSize({ width: was.width, height: 3000 }); // all of the page at once: what lies under the bottom menu only waits to be scrolled
-        if (axe) { await page.evaluate(axe + ';0'); const r = await page.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })); for (const v of r.violations) bad.push(scheme + ' ' + path + ' ' + v.id + ' ' + v.nodes[0].html.slice(0, 120)); }
+        if (axe) { await page.evaluate(axe + ';0'); const r = await page.evaluate(only => axe.run(document, { runOnly: only }), RULES); for (const v of r.violations) bad.push(scheme + ' ' + path + ' ' + v.id + ' ' + v.nodes[0].html.slice(0, 120)); }
       }
     }
   }
   for (const p of [L, T, A]) await p.setViewportSize(p === L ? phone.viewport : desk.viewport);
   check('no sideways scrolling at 320 px', !wide.length, wide);
+  check('whatever reacts to a click is reached by the keyboard', !unreachable.length, unreachable);
   if (axe) check('axe finds nothing on ' + PAGES.reduce((n, p) => n + p[1].length, 0) + ' pages in both themes', !bad.length, bad.slice(0, 12)); else write('SKIP axe-core is not installed\n');
   if (engine === 'chromium' && !process.env.DEVICE) {
     await L.at('/'); await L.reload(); await L.title('Olá, Lena'); await L.evaluate(() => document.activeElement.blur()); await L.keyboard.press('Tab');
@@ -293,6 +331,10 @@ await steps('leaving', async () => {
   await T.at('/conta'); await T.title('Conta'); await T.tap('Sair da conta'); await T.sees('Escreva em alemão com calma');
   check('signing out leaves nothing of the person on the device', await T.evaluate(() => Object.keys(localStorage).filter(k => k !== 'sprachio:aparencia').length) === 0);
   await T.goto(site.origin + '/#/correcoes'); await T.sees('Escreva em alemão com calma'); check('and closes the pages', true);
+  // The second step: the page believes the session, not the answer to the code.
+  const enter = async () => { await T.goto(site.origin + '/login#/entrar'); await T.reload(); await T.type('E-mail', teacher.email); await T.type('Senha', PASS); await T.tap('Entrar'); await T.title('Segundo passo'); await T.type('Código de 6 números', await code(teacher.secret)); };
+  await T.route('**/auth/totp-verify', r => r.fulfill({ json: { aal: 2 } })); await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); await T.unroute('**/auth/totp-verify');
+  lost = '/auth/totp-verify'; await T.type('Código de 6 números', await code(teacher.secret)); await T.tap('Entrar'); await T.sees('Entre de novo'); lost = null; check('a lost answer leads back to the door, never inside', true);
 });
 check('no call outside the site, no policy breach, no error in the console', !problems.length, [...new Set(problems)].slice(0, 8));
 await browser.close(); site.close();
