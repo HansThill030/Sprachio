@@ -97,7 +97,8 @@ test('leaving at the second step takes what this person had on the device', asyn
   await entra(page, P);
   await page.evaluate(async () => { const s = await (await fetch('/api/v1/auth/session')).json(); localStorage.setItem('sprachio:' + s.user.id + ':correcao:x', '{"valor":"segredo"}'); });
   await botao(page, 'Sair').click();
-  await expect.poll(() => page.evaluate(() => Object.values(localStorage).filter(v => v.includes('segredo')).length)).toBe(0);
+  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible();
+  expect(await page.evaluate(() => Object.values(localStorage).filter(v => v.includes('segredo')).length)).toBe(0);
 });
 
 test('words of a text and of the automatic answer stay words', async ({ page }) => {
