@@ -128,7 +128,7 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   // A school correction takes 4 to 9 seconds, a full practice correction up to 40; a second request before that would be waste.
   const slow = operation === 'school_correction' || maxTokens <= 3000 ? 15000 : 45000;
   let out, calls = 0, booked = Promise.resolve(worst);
-  // shortcut: the second request is off until it has been tried with the real model; then set AI_SECOND_REQUEST=yes.
+  // Tried with the real model on 2026-12-30. Off unless AI_SECOND_REQUEST=yes.
   const again = () => c.env.AI_SECOND_REQUEST === 'yes' ? booked = reserveNeurons(c.db, actor, day, worst).then(() => worst * 2) : Promise.reject(new Error('off'));
   const held = () => booked.catch(() => worst);
   try { out = await answer(signal => (calls++, c.env.AI.run(MODEL, {

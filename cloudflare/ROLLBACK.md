@@ -24,8 +24,9 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `6414cab2-eba2-4de5-84fe-724655f5dd81` | **no ar** desde 30/12, 15:36 UTC: commit `39a4535`, com Turnstile |
-| `b7619196-0408-4160-9286-c0b23353376c` | volta imediata, sem mexer no banco: commit `414b35b`, telas novas, com Turnstile. Testada com a migração 0008 |
+| `66f77576-1dd2-41e0-9563-83463b80c070` | **no ar** desde 30/12, 20:12 UTC: commit `39a4535`, com Turnstile e `AI_SECOND_REQUEST=yes` |
+| `6414cab2-eba2-4de5-84fe-724655f5dd81` | volta imediata, sem mexer no banco: o mesmo commit `39a4535`, sem o segundo pedido à IA |
+| `b7619196-0408-4160-9286-c0b23353376c` | sem mexer no banco: commit `414b35b`, telas novas, com Turnstile. Testada com a migração 0008 |
 | `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | no ar de 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
 | `de0764e7-5393-4edf-8751-ecf2b8cd9b68` | commit `26615c7`, telas novas, primeira meia hora |
 | `4b6d04e6-cb7e-4c7c-9126-e4a0c585451a` | **para voltar às telas antigas**: commit `fe2c812`, com Turnstile. Funciona com o banco de hoje: testada com a migração 0007 |

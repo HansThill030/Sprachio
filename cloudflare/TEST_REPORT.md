@@ -176,4 +176,17 @@ A jornada vai do convite à exclusão da conta: convite, idade, autorização, t
 
 A suíte veio da revisão de 30/12, feita por outra pessoa sobre um commit anterior. O que lá só era medido aqui é exigido. As nove corridas foram rodadas também no código de antes: sete falhavam.
 
-**Continua sem teste:** entrar no site publicado (o Turnstile barra robô, de propósito), Gemma com a cota de volta, Resend e Google reais, aparelho na mão, leitor de tela com uma pessoa. **Não conta como aprovado:** conteúdo de alemão e questões de lei.
+**Continua sem teste:** entrar no site publicado (o Turnstile barra robô, de propósito), Resend e Google reais, aparelho na mão, leitor de tela com uma pessoa. **Não conta como aprovado:** conteúdo de alemão e questões de lei.
+
+### Gemma real, 30/12, 20:11 UTC
+
+`@cf/google/gemma-4-26b-a4b-it`, um texto inventado de 36 palavras (A2). As funções `practiceRequest`, `answer` e `tidy` do commit `39a4535`, chamadas pela API da Cloudflare, fora do Worker. Os dois atrasos de 0,3 s, a falta de cota e a recusa foram provocados.
+
+| Caso | Pedidos | Respostas entregues | Tempo |
+|---|---|---|---|
+| normal | 1 | 1 | 9,4 s |
+| segundo pedido depois de 0,3 s | 2 | 1 | 5,0 s |
+| sem cota para o segundo | 1 | 1 | 5,7 s |
+| primeiro recusado por serviço cheio | 2, só o segundo chegou ao modelo | 1 | 7,9 s |
+
+Nos quatro: JSON válido, todos os campos, 16 de 16 trechos iguais ao texto. Gasto: uns 69 neurons, perto de 14 por pedido. Neste teste o pedido perdedor não foi cortado: ele também gastou. Depois disso `AI_SECOND_REQUEST=yes` foi ao ar. **Não provado:** um atraso de verdade, foto, correção escolar nesta rodada, e a qualidade do alemão, que espera um professor.
