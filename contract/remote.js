@@ -52867,7 +52867,7 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
   const slow = operation === "school_correction" || maxTokens <= 3e3 ? 15e3 : 45e3;
   let out, calls = 0, booked = Promise.resolve(worst);
-  const again = /* @__PURE__ */ __name(() => booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2), "again");
+  const again = /* @__PURE__ */ __name(() => c.env.AI_SECOND_REQUEST === "yes" ? booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2) : Promise.reject(new Error("off")), "again");
   const held = /* @__PURE__ */ __name(() => booked.catch(() => worst), "held");
   try {
     out = await answer((signal) => (calls++, c.env.AI.run(MODEL, {
@@ -54149,7 +54149,7 @@ async function runContract(app, env2, origin, part) {
     }
     if (part !== 1) {
       const seen2 = [], reply = { text: "{}", finish: "stop", neurons: 20 };
-      changes = { AI_PROVIDER: "workers-ai", AI: { run: /* @__PURE__ */ __name(async (model, input) => {
+      changes = { AI_PROVIDER: "workers-ai", AI_SECOND_REQUEST: "yes", AI: { run: /* @__PURE__ */ __name(async (model, input) => {
         seen2.push({ model, input });
         if (reply.wait) await new Promise((y) => setTimeout(y, reply.wait));
         if (reply.busy) {
@@ -54192,12 +54192,16 @@ async function runContract(app, env2, origin, part) {
       ok2("a busy service is asked once more, and both requests count", r.status === 200 && seen2.length === sofar + 4 && Math.abs(await used() - cost - 40) < 0.01, [r, seen2.length - sofar, await used() - cost]);
       reply.busy = 9;
       ok2("two requests are the limit", (await call(B, "POST", "practice", { texto: "x" })).status === 503 && seen2.length === sofar + 6 && reply.busy === 7);
+      changes.AI_SECOND_REQUEST = void 0;
+      reply.busy = 1;
+      ok2("without the switch a busy service is not asked again", (await call(B, "POST", "practice", { texto: "x" })).status === 503 && seen2.length === sofar + 7);
+      changes.AI_SECOND_REQUEST = "yes";
       reply.busy = 0;
       reply.wait = 300;
       const twins = await Promise.all([1, 2, 3].map(() => call(B, "POST", "practice", { texto: "x" })));
-      ok2("a double click or second tab reaches the model once", twins.filter((t) => t.status === 200).length === 1 && twins.filter((t) => t.status === 409 && t.data.error === "request_already_reserved").length === 2 && seen2.length === sofar + 7, twins);
+      ok2("a double click or second tab reaches the model once", twins.filter((t) => t.status === 200).length === 1 && twins.filter((t) => t.status === 409 && t.data.error === "request_already_reserved").length === 2 && seen2.length === sofar + 8, twins);
       reply.wait = 0;
-      ok2("afterwards the next request is accepted", (await call(B, "POST", "practice", { texto: "x" })).status === 200 && seen2.length === sofar + 8);
+      ok2("afterwards the next request is accepted", (await call(B, "POST", "practice", { texto: "x" })).status === 200 && seen2.length === sofar + 9);
       const slowly = /* @__PURE__ */ __name((ms, v) => (signal) => new Promise((y, n) => {
         setTimeout(v instanceof Error ? n : y, ms, v);
         signal.addEventListener("abort", () => dropped++);
@@ -54218,10 +54222,10 @@ async function runContract(app, env2, origin, part) {
       ok2("no answer at all ends as a timeout", await answer((s) => (turn++, slowly(500, "late")(s)), book, 20, 60).then(() => 0, (e) => e.status === 504 && e.code === "model_timeout" && turn === 2));
       const keep = await used();
       await sql2("UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1", dayKey).run();
-      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 8);
+      ok2("free daily budget stops the call before the model", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
       await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, keep).run();
       await sql2("UPDATE ai_user_day SET neurons=890 WHERE user_id=?1", B.id).run();
-      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 8 && Math.abs(await used() - keep) < 0.01);
+      ok2("one person cannot use up the budget of the day", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9 && Math.abs(await used() - keep) < 0.01);
       await sql2("UPDATE ai_user_day SET neurons=0 WHERE user_id=?1", B.id).run();
       const task4 = { ...task2, id: uid() };
       await call(T, "POST", "aufgabas_turma", task4);

@@ -52861,7 +52861,7 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
   const content = images.length ? [{ type: "text", text: prompt + PHOTO }, ...images.map((i) => ({ type: "image_url", image_url: { url: "data:" + i.mimeType + ";base64," + i.data } }))] : prompt;
   const slow = operation === "school_correction" || maxTokens <= 3e3 ? 15e3 : 45e3;
   let out, calls = 0, booked = Promise.resolve(worst);
-  const again = /* @__PURE__ */ __name(() => booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2), "again");
+  const again = /* @__PURE__ */ __name(() => c.env.AI_SECOND_REQUEST === "yes" ? booked = reserveNeurons(c.db, actor, day2, worst).then(() => worst * 2) : Promise.reject(new Error("off")), "again");
   const held = /* @__PURE__ */ __name(() => booked.catch(() => worst), "held");
   try {
     out = await answer((signal) => (calls++, c.env.AI.run(MODEL, {
