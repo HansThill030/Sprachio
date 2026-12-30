@@ -3,6 +3,7 @@
 import { fail, iso } from './auth.mjs';
 import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
 import { generate as mock } from './mock.mjs';
+import { dayCap } from './day.mjs';
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const RATE = { input: 9091 / 1e6, output: 27273 / 1e6 }; // neurons per token, Cloudflare price list 2026-12
@@ -77,12 +78,12 @@ export function tidy(text, operation, photo) {
   return JSON.stringify(data);
 }
 
-async function reserveNeurons(db, actor, day, amount) {
+async function reserveNeurons(db, actor, day, amount, cap) {
   await db.prepare('INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING').bind(actor.id, day).run(); // the day may have changed since the request was counted
   const mine = await db.prepare('UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4').bind(actor.id, day, amount, PERSON_NEURONS[actor.staff ? 'staff' : 'student']).run();
   if (mine.meta.changes !== 1) fail(429, 'daily_limit_reached');
   await db.prepare('INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,0) ON CONFLICT DO NOTHING').bind(day).run();
-  const r = await db.prepare('UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3').bind(day, amount, DAILY_NEURONS).run();
+  const r = await db.prepare('UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3').bind(day, amount, cap).run();
   if (r.meta.changes !== 1) {
     await db.prepare('UPDATE ai_user_day SET neurons=max(0,neurons-?3) WHERE user_id=?1 AND day=?2').bind(actor.id, day, amount).run();
     fail(429, 'daily_limit_reached');
@@ -123,13 +124,13 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
   // Worst case first, corrected with the real usage after the answer. A crash in between only over-counts.
   const input = (new TextEncoder().encode(prompt + RULES).length / 2 + images.length * IMAGE_TOKENS) * RATE.input;
   const worst = input + maxTokens * RATE.output;
-  await reserveNeurons(c.db, actor, day, worst);
+  await reserveNeurons(c.db, actor, day, worst, dayCap(c.env));
   const content = images.length ? [{ type: 'text', text: prompt + PHOTO }, ...images.map(i => ({ type: 'image_url', image_url: { url: 'data:' + i.mimeType + ';base64,' + i.data } }))] : prompt;
   // A school correction takes 4 to 9 seconds, a full practice correction up to 40; a second request before that would be waste.
   const slow = operation === 'school_correction' || maxTokens <= 3000 ? 15000 : 45000;
   let out, calls = 0, booked = Promise.resolve(worst);
   // Tried with the real model on 2026-12-30. Off unless AI_SECOND_REQUEST=yes.
-  const again = () => c.env.AI_SECOND_REQUEST === 'yes' ? booked = reserveNeurons(c.db, actor, day, worst).then(() => worst * 2) : Promise.reject(new Error('off'));
+  const again = () => c.env.AI_SECOND_REQUEST === 'yes' ? booked = reserveNeurons(c.db, actor, day, worst, dayCap(c.env)).then(() => worst * 2) : Promise.reject(new Error('off'));
   const held = () => booked.catch(() => worst);
   try { out = await answer(signal => (calls++, c.env.AI.run(MODEL, {
     messages: [{ role: 'system', content: RULES }, { role: 'user', content }],

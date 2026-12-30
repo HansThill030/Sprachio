@@ -1,5 +1,5 @@
 // Daily, from the cron trigger: a copy of the database in R2, and a warning to the owner when something needs a person.
-import { iso } from './day.mjs';
+import { iso, dayCap } from './day.mjs';
 import { mailer, MAIL_DAY, NOTICE_DAY, SIGNUP_DAY } from './mail.mjs';
 
 const KEEP_DAYS = 30, DAY = 86400000;
@@ -38,7 +38,8 @@ export async function warnings(env, now = Date.now()) {
   if (n(mails) >= MAIL_DAY) out.push('Limite diário de e-mail atingido');
   else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
   else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  if (n(ai) >= 320 || n(brain) >= 7200) out.push(`Correção automática perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de 9000 neurônios`);
+  const cap = dayCap(env);
+  if (n(ai) >= 320 || n(brain) >= cap * .8) out.push(`Correção automática perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neurônios`);
   if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Correção automática falhando: ${failed.results[0].bad} de ${n(failed)}`);
   if (n(asked)) out.push(`Pedidos de dados esperando há mais de 7 dias: ${n(asked)}`);
   if (mb >= 20) out.push(`Banco com ${mb} MB: a cópia diária precisa ser feita em partes`);

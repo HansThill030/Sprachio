@@ -30,6 +30,8 @@ assert.throws(() => restore({ ...data, tables: { ...data.tables, turma_membros: 
 assert.deepEqual(await warnings(env), []);
 await q('INSERT INTO mail_day(day,sent) VALUES(?1,60)', at.slice(0, 10)); await q('INSERT INTO ai_global_day(day,calls,tokens) VALUES(?1,350,0) ON CONFLICT(day) DO UPDATE SET calls=350', at.slice(0, 10));
 const w = await warnings(env); assert.equal(w.length, 2, w.join()); assert.ok(!/example\.test/.test(w.join()));
+await q('UPDATE ai_global_day SET calls=0'); await q('INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,2500)', at.slice(0, 10));
+assert.ok(!(await warnings(env)).some(x => /neurônios/.test(x))); assert.ok((await warnings({ ...env, AI_DAILY_NEURONS: '3000' })).some(x => /2500 de 3000 neurônios/.test(x)), 'the warning follows the budget of the site');
 // the whole nightly run, with a bucket that refuses the copy: the owner still hears about it, and old copies still go
 const mails = [], say = console.error, log = console.log; console.error = console.log = () => {};
 const sick = { ...env, MAIL_FROM: 'a@example.test', ALERT_EMAIL: 'dono@example.test', TURNSTILE_SECRET: 'x', EMAIL: { send: async m => { mails.push(m); } }, STORAGE: { ...STORAGE, put: async () => { throw new Error('no space'); } } };

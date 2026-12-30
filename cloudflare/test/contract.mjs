@@ -367,6 +367,10 @@ export async function runContract(app, env, origin, part) {
     const keep = await used();
     await sql('UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1', dayKey).run();
     ok('free daily budget stops the call before the model', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    await sql('UPDATE ai_neurons_day SET neurons=2990 WHERE day=?1', dayKey).run();
+    changes.AI_DAILY_NEURONS = '3000';
+    ok('a lower daily budget of the site holds', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    delete changes.AI_DAILY_NEURONS;
     await sql('UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1', dayKey, keep).run();
     await sql('UPDATE ai_user_day SET neurons=890 WHERE user_id=?1', B.id).run();
     ok('one person cannot use up the budget of the day', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9 && Math.abs(await used() - keep) < .01);

@@ -97,7 +97,8 @@ const MUTANTS = [
   ['ai.mjs', "|| !task && b?.enunciado", '', 'a task that is too long'],
   ['ai.mjs', "  if (photo && operation !== 'school_correction') return text.trim();", '', 'a photo is read as text'],
   ['ai.mjs', "await db.prepare('INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING').bind(actor.id, day).run();", '', 'the day changes during a request'],
-  ['ai.mjs', 'spent, once),', 'spent),', 'a lost request on the bill of the person']
+  ['ai.mjs', 'spent, once),', 'spent),', 'a lost request on the bill of the person'],
+  ['ai.mjs', 'day, worst, dayCap(c.env));', 'day, worst, DAILY_NEURONS);', 'the lower budget of the site']
 ];
 const only = process.env.ONLY; // ONLY=aula: the second half alone
 if (!only && spawnSync(process.execPath, [run]).status !== 0 || spawnSync(process.execPath, [aula]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
