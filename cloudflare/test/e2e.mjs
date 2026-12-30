@@ -175,6 +175,7 @@ await steps('writing', async () => {
   check('two tabs of one device show the same text', true);
   await L.type('Seu texto', HOSTILE); await L.locator('#titulo').click(); await L.sees(/Guardado às/);
   await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
+  await L.route('**/app/entregar', r => r.fulfill({ json: {} })); await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); check('without a receipt nothing is called delivered', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0); await L.unroute('**/app/entregar'); await L.tap('Verificar a entrega'); await L.sees('Seu texto não chegou'); await L.tap('Ver meu texto'); await L.title('Escrever'); await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
   lost = '/app/entregar';
   await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); lost = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto chegou');
   check('a lost answer never delivers twice', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1);

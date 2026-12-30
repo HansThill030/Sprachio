@@ -1,5 +1,5 @@
 // Pupil: start, activities, writing for the class, delivering, feedback.
-import { h, eu, app, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
+import { h, eu, app, recibo, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
 import { busca, editor, esquece, origem, sobra, versoes } from './rascunho.js';
@@ -103,7 +103,7 @@ rota('/entregar/:id', async ({ id }) => {
   const n = palavras(r.texto), falta = (t.min_palavras || 0) - n;
   const envia = async () => {
     let r_;
-    try { r_ = await app('entregar', { tarefa: id, texto: r.texto, ...origem(chave) }); }
+    try { r_ = await recibo('entregar', { tarefa: id, texto: r.texto, ...origem(chave) }, 'entregue'); }
     catch (e) {
       if (e.rede) return mostra(incerto());
       if (e.codigo === 'task_closed') { vai('/tarefa/' + id); return; }

@@ -1,5 +1,5 @@
 // Teacher: queue, feedback, classes, activities, analysis.
-import { h, eu, app, api, rota, vai, quando, prazo, dia, faz, plural, palavras, NIVEL, novoId, troca, local, saida, paraCampo, Falha, explica } from './nucleo.js';
+import { h, eu, app, recibo, api, rota, vai, quando, prazo, dia, faz, plural, palavras, NIVEL, novoId, troca, local, saida, paraCampo, Falha, explica } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, nota, campo, chave, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera, tabela, CRITERIO } from './pecas.js';
 import { mostra, novidades } from './main.js';
 import { guarda, avisoOffline, brigam, duas, junta, versoes } from './rascunho.js';
@@ -128,7 +128,7 @@ function corrige(d, c, publicado, outra) {
   const conferir = () => {
     const r = retorno({ v: 2, ...c }, d.texto), falha = h('div');
     const publica = async () => {
-      try { await app('publicar', { id: d.id, pedido, versao: d.versao ?? -1, correcao: c }); } catch (e) {
+      try { await recibo('publicar', { id: d.id, pedido, versao: d.versao ?? -1, correcao: c }, 'publicado'); } catch (e) {
         if (e.codigo === 'conflict') { troca(falha, aviso('erro', ...explica(e), { fala: true })); return; }
         troca(falha, aviso('erro', 'O retorno não foi publicado', [d.aluno + ' ainda não vê nada de novo. Sua correção está guardada.', e.rede ? 'Publicar espera a internet voltar.' : 'Tente de novo.'], { fala: true })); return falha.scrollIntoView({ block: 'nearest' });
       }

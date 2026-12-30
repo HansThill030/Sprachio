@@ -30,6 +30,8 @@ export async function api(caminho, corpo, tempo = 25000) {
   return d;
 }
 export const app = (nome, dados = {}) => api('app/' + nome, dados);
+// "It arrived" only with a receipt from the server; anything else counts as an answer that got lost.
+export const recibo = async (nome, dados, estado) => { const r = await app(nome, dados); if (r?.estado !== estado) throw new Falha(0, 'sem_rede'); return r; };
 export const admin = (nome, dados = {}) => api('admin/' + nome, dados);
 export const novoId = () => crypto.randomUUID();
 // Same words everywhere for the same trouble.
