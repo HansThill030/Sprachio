@@ -210,8 +210,8 @@ Muda só o Worker: um teto de IA por dia que a homologação pode baixar. Os arq
 | Regras quebradas de propósito | GitHub | 93/93 percebidas |
 | Migração; cópia diária e avisos; jornada no Chromium; suíte independente | GitHub | passou |
 | Firefox; Pixel 7 | GitHub | passou |
-| WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | falta: o GitHub não tinha máquina Apple livre |
-| Site publicado: arquivos, Turnstile, política de segurança | GitHub | em curso |
+| WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | passou, na segunda vez: na primeira não havia máquina livre |
+| Site publicado: arquivos, Turnstile, política de segurança | GitHub | passou; nenhum erro no registro do Worker |
 
 Na versão 45 a suíte independente falhou uma vez, na saída pela tela do segundo passo. Era o teste: lia a página no meio da troca. Agora ele espera. Passou três vezes seguidas aqui e no GitHub.
 
