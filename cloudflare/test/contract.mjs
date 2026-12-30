@@ -309,7 +309,7 @@ export async function runContract(app, env, origin, part) {
     if (part !== 1) {
     /* ---------- real provider, with a stand-in for the model ---------- */
     const seen = [], reply = { text: '{}', finish: 'stop', neurons: 20 };
-    changes = { AI_PROVIDER: 'workers-ai', AI: { run: async (model, input) => { seen.push({ model, input }); if (reply.wait) await new Promise(y => setTimeout(y, reply.wait)); if (reply.busy) { reply.busy--; throw new Error('3040: Capacity temporarily exceeded, please try again.'); } if (reply.fail) throw new Error('down'); return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } }; } } };
+    changes = { AI_PROVIDER: 'workers-ai', AI_SECOND_REQUEST: 'yes', AI: { run: async (model, input) => { seen.push({ model, input }); if (reply.wait) await new Promise(y => setTimeout(y, reply.wait)); if (reply.busy) { reply.busy--; throw new Error('3040: Capacity temporarily exceeded, please try again.'); } if (reply.fail) throw new Error('down'); return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } }; } } };
     const dayKey = iso().slice(0, 10), used = async () => (await sql('SELECT neurons FROM ai_neurons_day WHERE day=?1', dayKey).first())?.neurons || 0;
     await consent(B);
     const before = await used();
@@ -341,11 +341,13 @@ export async function runContract(app, env, origin, part) {
     ok('a busy service is asked once more, and both requests count', r.status === 200 && seen.length === sofar + 4 && Math.abs(await used() - cost - 40) < .01, [r, seen.length - sofar, await used() - cost]);
     reply.busy = 9;
     ok('two requests are the limit', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 503 && seen.length === sofar + 6 && reply.busy === 7);
-    reply.busy = 0; reply.wait = 300;
+    changes.AI_SECOND_REQUEST = undefined; reply.busy = 1;
+    ok('without the switch a busy service is not asked again', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 503 && seen.length === sofar + 7);
+    changes.AI_SECOND_REQUEST = 'yes'; reply.busy = 0; reply.wait = 300;
     const twins = await Promise.all([1, 2, 3].map(() => call(B, 'POST', 'practice', { texto: 'x' })));
-    ok('a double click or second tab reaches the model once', twins.filter(t => t.status === 200).length === 1 && twins.filter(t => t.status === 409 && t.data.error === 'request_already_reserved').length === 2 && seen.length === sofar + 7, twins);
+    ok('a double click or second tab reaches the model once', twins.filter(t => t.status === 200).length === 1 && twins.filter(t => t.status === 409 && t.data.error === 'request_already_reserved').length === 2 && seen.length === sofar + 8, twins);
     reply.wait = 0;
-    ok('afterwards the next request is accepted', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 200 && seen.length === sofar + 8);
+    ok('afterwards the next request is accepted', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 200 && seen.length === sofar + 9);
     const slowly = (ms, v) => signal => new Promise((y, n) => { setTimeout(v instanceof Error ? n : y, ms, v); signal.addEventListener('abort', () => dropped++); });
     let dropped = 0, turn = 0, booked = 0;
     const book = async () => { booked++; }, full = async () => { booked++; throw new Error('limit'); };
@@ -358,10 +360,10 @@ export async function runContract(app, env, origin, part) {
     ok('no answer at all ends as a timeout', await firstAnswer(s => (turn++, slowly(500, 'late')(s)), book, 20, 60).then(() => 0, e => e.status === 504 && e.code === 'model_timeout' && turn === 2));
     const keep = await used();
     await sql('UPDATE ai_neurons_day SET neurons=8990 WHERE day=?1', dayKey).run();
-    ok('free daily budget stops the call before the model', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 8);
+    ok('free daily budget stops the call before the model', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
     await sql('UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1', dayKey, keep).run();
     await sql('UPDATE ai_user_day SET neurons=890 WHERE user_id=?1', B.id).run();
-    ok('one person cannot use up the budget of the day', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 8 && Math.abs(await used() - keep) < .01);
+    ok('one person cannot use up the budget of the day', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9 && Math.abs(await used() - keep) < .01);
     await sql('UPDATE ai_user_day SET neurons=0 WHERE user_id=?1', B.id).run();
     const task4 = { ...task, id: uid() };
     await call(T, 'POST', 'aufgabas_turma', task4);

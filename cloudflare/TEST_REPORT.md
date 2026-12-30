@@ -114,3 +114,29 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 **Defeitos achados e consertados:** a correção mostrava o total que a IA dizia, sem conferir a soma; uma resposta sem nível ou sem pontos virava correção no histórico; na correção livre, recarregar a página perdia o texto, e "Nova correção" limpava mesmo sem o histórico confirmar.
 
 **WebKit de iPhone, uma falha em 29/12:** logo depois do segundo fator, a página do professor pediu login de novo. Passou no WebKit de mesa, no iPad e no Safari na mesma rodada. Causa provável, não repetida: o navegador saiu da página antes de guardar a sessão nova. Agora a página confere a sessão antes de sair.
+
+## Telas novas, 29/12/2026, commit `a5ced97`
+
+| O quê | Resultado |
+|---|---|
+| Regras do servidor | 211 de 211 |
+| Rotas das telas novas | 79 de 79 |
+| Regras quebradas de propósito | 70 de 70 percebidas |
+| Migração do Supabase, cópia diária, volta | todas |
+| Chromium, jornada inteira de aluno, professor e administrador | 53 de 53 |
+| axe, WCAG 2.2 AA e boas práticas, 41 páginas, claro e escuro | nada achado |
+| Largura de 320 px (página a 400%) | sem rolagem para o lado |
+| Firefox; Pixel 7; WebKit de mesa, iPhone e iPad | tudo passou |
+| Safari no Mac, simuladores de iPhone e iPad | 12 de 12 cada |
+| Versão antiga com o banco novo (volta de código) | 182 de 184; os 2 que faltam dependem da biblioteca de login real e falham igual sem a mudança |
+
+A jornada vai do convite à exclusão da conta: convite, idade, autorização, turma, atividade, escrita sem internet, entrega com resposta perdida, correção, retorno, correção do retorno, simulado com relógio, cartões, dados, segundo fator, suspensão, transferência e arquivo de turma.
+
+**Defeitos que os testes acharam, consertados:** sair do simulado não saía; um texto já entregue podia voltar como rascunho; o professor podia cair em páginas de aluno; uma parte da página que não carregava dava "algo deu errado" e o botão não resolvia; a administração sumia com a página ampliada a 400%.
+
+**Comparação com o Penpot:** ETAPA_3_REDESIGN.md, seção 11.
+
+**Gemma real:** não testado nesta rodada. A cota grátis da Cloudflare, gasta em 29/12, ainda respondia "esgotada" às 00:17 UTC de 30/12, embora a documentação diga que vira às 00:00. Por isso o segundo pedido automático vai ao ar desligado.
+
+**Não testado:** pessoas de verdade, leitor de tela, aparelho de verdade, folha escrita à mão por aluno. No site publicado, nenhuma jornada com login: o Turnstile fica ligado.
+

@@ -22,7 +22,7 @@ Reaproveitado sem alteração: `supabase/functions/gemini-proxy-v2/{handler,priv
 - Uma página só serve todos os endereços. As portas (`/login`, `/convite`, `/reset-password`) ficam fora da parte com sessão, e só `/login` pode carregar o Turnstile. A política de segurança não aceita script nem estilo dentro da página.
 - O Worker roda ao lado do D1 (`placement`), limpa sessões e contadores vencidos às 03:17 UTC e repete quando o banco está ocupado.
 - **D1**: tudo que é dado. Escritas concorrentes usam `db.batch()` com `changes()=1`.
-- **Workers AI**: `@cf/google/gemma-4-26b-a4b-it`, texto e foto.
+- **Workers AI**: `@cf/google/gemma-4-26b-a4b-it`, texto e foto. O segundo pedido automático, para quando o serviço trava, fica desligado até ser provado com o modelo real: variável `AI_SECOND_REQUEST=yes`.
 - **KV**: usado só durante a publicação. **R2**: guarda a cópia do banco; o site não usa.
 - **Segredos**: lista em `wrangler.jsonc`.
 
