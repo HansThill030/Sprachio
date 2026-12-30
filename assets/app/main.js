@@ -73,11 +73,26 @@ export function problema(e, caminho = aqui()) {
 export async function sair() {
   const faltam = await sobe();
   if (faltam && !await confirma({ titulo: 'Há texto que ainda não subiu', texto: 'Sem internet, ele só existe neste aparelho. Se sair agora, ele some daqui.', sim: 'Sair e perder', nao: 'Ficar', perigo: true })) return;
-  try { await api('auth/logout', {}); } catch (e) { if (e.status !== 401) return void troca(palco, moldura({ titulo: e.rede ? 'Sem internet' : 'Você ainda não saiu', corpo: [aviso('erro', 'A conta continua aberta', (e.rede ? 'Para sair é preciso internet.' : 'O site não respondeu.') + ' Tente de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] })); }
+  try {
+    if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed');
+  } catch (e) {
+    if (e.status !== 401) {
+      troca(palco, moldura({ titulo: e.rede ? 'Sem internet' : 'Você ainda não saiu', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
+      return;
+    }
+  }
   for (const k of local.chaves()) local.tirar(k);
   try { localStorage.removeItem('sprachio:eu'); sessionStorage.clear(); } catch { /* private window */ }
   location.replace('/login');
 }
+
+// A button whose request failed and that has no words of its own for it.
+addEventListener('unhandledrejection', e => {
+  if (!(e.reason instanceof Falha)) return;
+  document.getElementById('falhou')?.remove();
+  const lugar = h('div', { id: 'falhou' }, aviso('erro', ...explica(e.reason), { fala: true }));
+  document.getElementById('conteudo')?.prepend(lugar); lugar.scrollIntoView({ block: 'nearest' });
+});
 
 /* ---------- Start ---------- */
 async function comeca() {
@@ -99,8 +114,13 @@ async function comeca() {
   try { antes = localStorage.getItem('sprachio:eu'); } catch { /* private window */ }
   try { s = await api('auth/session'); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
   catch (e) {
-    try { s = JSON.parse(localStorage.getItem('sprachio:eu')); } catch { /* nothing kept */ }
     if (!e.rede && e.status === 503) return mostra({ titulo: 'Voltamos já', corpo: [aviso('atencao', 'O site está em manutenção', 'Volte em alguns minutos. O que você já entregou está seguro.'), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] }, '/', true);
+    if (!e.rede) {
+      const falha = problema(e);
+      if (falha) mostra(falha, '/', true);
+      return;
+    }
+    try { s = JSON.parse(localStorage.getItem('sprachio:eu')); } catch { /* nothing kept */ }
     if (!s?.user || portaria) return mostra({ titulo: 'Sem internet', corpo: [aviso('erro', 'Não deu para abrir', 'Confira a internet e tente de novo.', { i: 'offline' }), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] }, '/', true);
     eu.offline = true;
   }

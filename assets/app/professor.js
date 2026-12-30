@@ -2,7 +2,7 @@
 import { h, eu, app, recibo, api, rota, vai, quando, prazo, dia, faz, plural, palavras, NIVEL, novoId, troca, local, saida, paraCampo, Falha, explica } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, nota, campo, chave, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera, tabela, ocupa, CRITERIO } from './pecas.js';
 import { mostra, novidades } from './main.js';
-import { guarda, avisoOffline, brigam, duas, junta, versoes } from './rascunho.js';
+import { guarda, avisoOffline, brigam, duas, junta, separa, versoes } from './rascunho.js';
 import { retorno, soltas, pontos as mostraPontos } from './aluno.js';
 import { caixaAcervo } from './praticar.js';
 import { PROVAS, prova } from './acervo.js';
@@ -55,7 +55,7 @@ rota('/correcao/:id', async ({ id }) => {
   const daqui = local.ler(kLocal), publicado = d.status === 'corrigida_professora', c = daqui?.falta ? daqui.valor : d.rascunho || daPublicada(d.feedback, d.texto);
   if (publicado && !d.rascunho && !daqui?.falta) return lida(d);
   if (daqui && !daqui.falta) local.tirar(kLocal); // the server has it, or something newer
-  return corrige(d, c, publicado, d.rascunho && brigam(kLocal, d.guardado_em, d.guardado_de) && porExtenso(c) !== porExtenso(d.rascunho) ? { texto: JSON.stringify(d.rascunho), base: d.guardado_em } : null);
+  return corrige(d, c, publicado, d.rascunho && brigam(kLocal, d.guardado_em) && ![c, daqui.semRecibo?.valor].some(x => x && porExtenso(x) === porExtenso(d.rascunho)) ? { texto: JSON.stringify(d.rascunho), base: d.guardado_em } : null);
 });
 // Remarks in words, to compare two versions of them, and both put together. Where both speak of the same words, the first one counts.
 const porExtenso = c => [c.geral, ...Object.keys(CRITERIO).filter(k => c.pontos[k] != null || c.notas[k]).map(k => CRITERIO[k] + ': ' + [c.pontos[k] == null ? '' : c.pontos[k] + ' de 4.', c.notas[k]].filter(Boolean).join(' ')), ...c.frases.map(f => '„' + f.trecho + '“' + (f.melhor ? ' → ' + f.melhor : '') + (f.tipo ? ' (' + f.tipo + ')' : '') + (f.comentario ? ': ' + f.comentario : ''))].filter(Boolean).join('\n');
@@ -78,10 +78,10 @@ function corrige(d, c, publicado, outra) {
     troca(lugar, duas({ ...ver, outra: v.texto, usa: t => { fica = t; }, segue() { g.segue(v.base); poe(fica); } }));
   };
   const g = guarda(k, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga, d.guardado_em);
-  if (outra) briga(outra);
+  if (outra) { g.pausa(); briga(outra); }
   // The same text open in two tabs: the one behind follows.
   removeEventListener('storage', ouveAba);
-  addEventListener('storage', ouveAba = ev => { const v = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue).valor; if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });
+  addEventListener('storage', ouveAba = ev => { const o = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue), v = o?.valor; if (v && JSON.stringify(v) !== agora() && g.cruzou(o)) separa(k, agora()); if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });
   saida.limpar.push(() => removeEventListener('storage', ouveAba));
   const mexeu = () => { g.por({ valor: c }); estado.textContent = 'Guardando…'; libera(); };
   const faltam = () => Object.values(c.pontos).filter(p => p === null || p === undefined).length;

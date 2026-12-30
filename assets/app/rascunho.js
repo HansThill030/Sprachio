@@ -3,81 +3,176 @@ import { h, eu, app, local, palavras, plural, hora, quando, saida, novoId, troca
 import { aviso, botao, acoes, apoio, diz } from './pecas.js';
 
 // Which device wrote a version: a newer one from another device is shown, never written over.
-let este = null;
-const aparelho = () => este ||= local.ler('aparelho') || (local.por('aparelho', este = novoId()), este); // goes away with the person when they sign out
-export const origem = chave => ({ aparelho: aparelho(), base: local.ler('texto:' + chave)?.base ?? null });
-// One at a time, in the order they were written: an old text can never land after a newer one.
-let fila = Promise.resolve();
-const envia = (k, v) => fila = fila.catch(() => {}).then(() => manda(k, v));
-async function manda(k, v) {
+let este = null, dono = null;
+function aparelho() {
+  if (dono !== eu.id) { dono = eu.id; este = null; }
+  return este ||= local.ler('aparelho') || (local.por('aparelho', este = novoId()), este);
+}
+export const origem = (chave, base = local.ler('texto:' + chave)?.base ?? null) => ({ aparelho: aparelho(), base, revisao: novoId() });
+function envia(k, v) {
   if (k.startsWith('versao:')) return app('versao-guardar', { id: k.slice(7), chave: v.chave, texto: v.texto });
-  if (k.startsWith('correcao:')) return app('correcao-guardar', { id: k.slice(9), correcao: v.valor, aparelho: aparelho(), base: v.base ?? null });
-  if (k.startsWith('texto:')) return app('escrito-guardar', { chave: k.slice(6), titulo: v.titulo, dados: v.dados, texto: v.texto, aparelho: aparelho(), base: v.base ?? null });
-  return null;
+  if (k.startsWith('correcao:')) return app('correcao-guardar', { id: k.slice(9), correcao: v.valor, ...origem(k, v.base ?? null) });
+  if (k.startsWith('texto:')) return app('escrito-guardar', { chave: k.slice(6), titulo: v.titulo, dados: v.dados, texto: v.texto, aparelho: aparelho(), base: v.base ?? null, revisao: v.revisao ?? novoId(), anterior: v.anterior });
+  throw new Falha(400, 'invalid_draft');
+}
+// A copy without a revision (a new exam, or one kept by an older page) gets it before anybody goes on from it.
+function comRevisao(k) {
+  const v = local.ler(k);
+  if (!v || v.revisao || k.startsWith('versao:')) return v;
+  const novo = { ...v, revisao: novoId() };
+  local.por(k, novo);
+  return novo;
+}
+const revisao = v => v?.revisao;
+const fila = (conta, chave) => conta + ':' + chave;
+const enviando = new Map();
+function sobeChave(k) {
+  const conta = eu.id, id = fila(conta, k);
+  if (enviando.has(id)) return enviando.get(id);
+  const pronto = (async () => {
+    let recibo = null, v, atual;
+    while (conta === eu.id && (atual = comRevisao(k))?.falta) {
+      // An answer that got lost: the same text goes again first. Only its receipt tells which version to go on from.
+      v = atual.semRecibo ?? atual;
+      if (!atual.semRecibo && !k.startsWith('versao:')) local.por(k, { ...atual, semRecibo: v });
+      try { recibo = await envia(k, v); }
+      catch (e) {
+        atual = conta === eu.id && local.ler(k);
+        if (atual && e.status >= 400 && e.status < 500) local.por(k, { ...atual, semRecibo: undefined });
+        if (e.codigo === 'conflict' && atual?.falta && revisao(atual) !== revisao(v)) continue;
+        throw e;
+      }
+      if (k.startsWith('versao:')) {
+        if (recibo?.ok !== true) throw new Falha(502, 'draft_unconfirmed');
+        if (conta === eu.id) local.tirar(k);
+        return recibo;
+      }
+      if (typeof recibo?.em !== 'string' || !Number.isFinite(Date.parse(recibo.em))) throw new Falha(502, 'draft_unconfirmed');
+      if (conta !== eu.id) break;
+      atual = local.ler(k);
+      if (atual && revisao(atual) === revisao(v)) local.por(k, { ...atual, falta: false, base: recibo.em, semRecibo: undefined });
+      else if (atual?.falta) local.por(k, { ...atual, semRecibo: undefined, ...((atual.editor === v.editor || atual.anterior === revisao(v)) && atual.base === v.base ? { base: recibo.em } : {}) });
+    }
+    return recibo;
+  })().finally(() => enviando.delete(id));
+  enviando.set(id, pronto);
+  return pronto;
 }
 // What has not reached the server yet. Returns how many are still missing.
 let subindo = null;
 export const pendentes = () => local.chaves().filter(k => local.ler(k)?.falta);
 export function sobe() {
   return subindo ||= (async () => {
-    let faltam = 0;
-    for (const k of pendentes()) { const v = local.ler(k); try { const r = await envia(k, v), a = local.ler(k); if (k.startsWith('versao:')) local.tirar(k); else if (a) local.por(k, { ...a, falta: a.em !== v.em, base: r?.em ?? a.base }); } catch { faltam++; } }
-    return faltam;
+    const conta = eu.id;
+    for (const k of pendentes()) {
+      if (conta !== eu.id) break;
+      try { await sobeChave(k); } catch { /* still pending */ }
+    }
+    return conta === eu.id ? pendentes().length : 0;
   })().finally(() => { subindo = null; });
 }
 // The copy to go on with: { titulo, dados, texto } or null. With `outra` when both devices have something new.
 export async function busca(chave) {
-  const c = local.ler('texto:' + chave);
+  const k = 'texto:' + chave;
   let s = null;
-  try { s = await app('escrito', { chave }); } catch (e) { if (!(e instanceof Falha) || !e.rede) throw e; if (!c) throw e; return c; }
+  await aguardaRascunho(chave); // a save on its way: asked before it lands, the site would answer with the older text
+  try { s = await app('escrito', { chave }); }
+  catch (e) { const c = local.ler(k); if (!(e instanceof Falha) || !e.rede || !c) throw e; return c; }
+  const c = local.ler(k);
   const v = s && { titulo: s.titulo, dados: s.dados, texto: s.texto, em: s.atualizado_em, base: s.atualizado_em };
-  if (c?.falta) return v && v.base !== c.base && s.dados.de !== aparelho() && s.texto !== c.texto ? { ...c, outra: v } : c;
+  if (c?.falta) return v && v.base !== c.base && s.texto !== c.texto && !(c.semRecibo && c.semRecibo.revisao === s.dados?.revisao) ? { ...c, outra: v } : c;
   if (c && v?.base === c.base) return c;
   if (v) local.por('texto:' + chave, { ...v, falta: false }); else esquece(chave); // delivered or thrown away elsewhere
   return v;
 }
-// The same question for a teacher's remarks: is there something newer from another device?
-export const brigam = (k, em, de) => { const c = local.ler(k); return !!c?.falta && !!em && em !== c.base && !!de && de !== aparelho(); };
-export const esquece = chave => { local.tirar('texto:' + chave); };
-// The text was handed in. What this device still had, if it was another one, stays among the kept versions.
+// A pending teacher's correction can also conflict with the current server version.
+export const brigam = (k, em) => { const c = local.ler(k); return !!c?.falta && !!em && em !== c.base; };
+// Preserve an outstanding copy after a confirmed submission, including a different text from this tab.
 export async function sobra(chave, entregue, guarda_ = chave) {
-  const r = await busca(chave).catch(() => null);
-  if (r && (r.texto.trim() === entregue.trim() || await separa(guarda_, r.texto))) await apaga(chave);
+  const k = 'texto:' + chave, r = local.ler(k);
+  if (!r) return;
+  if (r.texto !== entregue && !await separa(guarda_, r.texto)) return;
+  if (revisao(local.ler(k)) === revisao(r)) esquece(chave);
 }
-export async function apaga(chave) { await fila.catch(() => {}); const o = origem(chave); esquece(chave); await app('escrito-apagar', { chave, ...o }).catch(() => {}); }
+export function esquece(chave, texto) {
+  const k = 'texto:' + chave;
+  if (texto === undefined || local.ler(k)?.texto === texto) local.tirar(k);
+}
+const aguardaRascunho = chave => enviando.get(fila(eu.id, 'texto:' + chave))?.catch(() => {});
+// Before a text is finished: the last words go up, so that the site drops this draft and not an older one.
+export const confirmaRascunho = chave => sobeChave('texto:' + chave).catch(() => {});
+export async function apaga(chave, base) {
+  const k = 'texto:' + chave;
+  await aguardaRascunho(chave);
+  const v = local.ler(k), resposta = await app('escrito-apagar', { chave, ...origem(chave, base) });
+  if (resposta?.ok !== true) throw new Falha(502, 'draft_delete_unconfirmed');
+  if (revisao(local.ler(k)) === revisao(v)) esquece(chave);
+}
 
 // Keeps a value: at once here, some seconds later on the server. `estado` tells the page in words.
+const abertas = new Map();
 export function guarda(k, estado, briga, base0) {
-  let relogio, ultimo = null, vivo = true, erroAqui = false, parado = false;
+  abertas.get(k)?.(); // the same text drawn again on this page: the one before stops
+  const editor = novoId();
+  const inicial = comRevisao(k);
+  let base = inicial?.base ?? base0, anterior = inicial?.revisao;
+  let relogio, vivo = true, parado = false, encerrado = false, minha = null;
   const sobeEste = async () => {
     clearTimeout(relogio); relogio = null;
-    const v = local.ler(k) || ultimo;
-    if (!v?.falta) { if (vivo && ultimo) estado('Guardado às ' + hora(Date.now()), 'ok'); return true; } // it went up with the others
+    if (encerrado) return true;
+    const salvo = local.ler(k);
+    if (!salvo?.falta) {
+      if (vivo && salvo?.editor === editor && salvo.base) estado('Guardado às ' + hora(salvo.base), 'ok');
+      return true;
+    }
     if (parado) return false;
     try {
-      const r = await envia(k, v), agora = local.ler(k) || ultimo;
-      if (agora) { ultimo = { ...agora, falta: agora.em !== v.em, base: r?.em ?? agora.base }; local.por(k, ultimo); }
-      if (vivo) estado('Guardado às ' + hora(Date.now()), 'ok');
+      const recibo = await sobeChave(k), agora = local.ler(k);
+      if (vivo && agora && (agora.editor === editor || agora.revisao === anterior) && !agora.falta && recibo) estado('Guardado às ' + hora(recibo.em), 'ok');
       return true;
     } catch (e) {
-      if (e.codigo === 'conflict' && (ultimo || local.ler(k))?.base !== v.base) return sobeEste(); // sent before the person chose; the choice goes now
-      if (e.codigo === 'conflict' && briga) { if (!vivo) return false; parado = true; estado('Guardado só neste aparelho', 'erro'); if (await briga() !== false) return false; parado = false; }
-      if (e.status === 401) { if (vivo) estado('Guardado neste aparelho. Entre de novo para continuar.', 'erro'); return false; }
-      if (vivo) estado(e.rede ? 'Guardado neste aparelho às ' + hora(Date.now()) : erroAqui ? 'Ainda não guardado. Não feche esta página.' : 'Guardado só neste aparelho', e.rede ? 'offline' : 'erro');
-      if (vivo || erroAqui) relogio = setTimeout(sobeEste, 20000); // after leaving, what is on this device goes up with sobe(); a clock of its own could bring back a text already handed in
+      if (!vivo || !local.ler(k)?.falta) return false;
+      const duravel = local.persistiu(k), avisoAqui = duravel ? 'Guardado só neste aparelho' : 'Ainda não guardado. Não feche esta página.';
+      if (parado) return false;
+      if (e.codigo === 'conflict' && briga) {
+        parado = true;
+        estado(avisoAqui, 'erro');
+        if (await briga() !== false) return false;
+        parado = false;
+      }
+      if (e.status === 401) { estado(avisoAqui + ' Entre de novo para continuar.', 'erro'); return false; }
+      estado(e.rede && duravel ? 'Guardado neste aparelho às ' + hora(Date.now()) : avisoAqui, e.rede && duravel ? 'offline' : 'erro');
+      clearTimeout(relogio);
+      relogio = setTimeout(sobeEste, 20000);
       return false;
     }
   };
   const volta = () => sobeEste(), some = () => { if (document.visibilityState === 'hidden') sobeEste(); };
   addEventListener('online', volta); document.addEventListener('visibilitychange', some);
-  const para = () => { vivo = false; clearTimeout(relogio); removeEventListener('online', volta); document.removeEventListener('visibilitychange', some); };
-  saida.limpar.push(() => { para(); sobeEste(); });
+  const para = () => { vivo = false; clearTimeout(relogio); removeEventListener('online', volta); document.removeEventListener('visibilitychange', some); if (abertas.get(k) === larga) abertas.delete(k); saida.limpar = saida.limpar.filter(f => f !== larga); };
+  const larga = () => { para(); sobeEste(); };
+  abertas.set(k, larga); saida.limpar.push(larga);
   return {
-    por(v) { ultimo = { ...v, base: (ultimo || local.ler(k))?.base ?? base0, em: new Date().toISOString(), falta: true }; erroAqui = !local.por(k, ultimo); if (!relogio) relogio = setTimeout(sobeEste, 5000); },
+    por(v) {
+      if (encerrado) return;
+      const atual = local.ler(k), segue = atual?.editor === editor || atual?.revisao === anterior;
+      if (atual?.editor === editor || anterior && atual?.revisao === anterior && !atual.falta) base = atual.base;
+      // Another tab wrote here and this one did not hear of it: its words stay among the kept versions.
+      if (atual?.falta && !segue) separa(k.replace('texto:', ''), atual.texto ?? JSON.stringify(atual.valor));
+      local.por(k, { ...v, base, anterior, editor, revisao: minha = novoId(), em: new Date().toISOString(), falta: true, semRecibo: segue ? atual?.semRecibo : undefined });
+      if (vivo && !relogio) relogio = setTimeout(sobeEste, 5000);
+    },
     // The person has chosen between two versions: from here on this is the base.
-    adota(v) { ultimo = v; }, // written by another tab of this device
-    segue(base) { parado = false; ultimo = { ...(ultimo || local.ler(k)), base }; local.por(k, ultimo); },
-    agora: sobeEste, para: () => { para(); ultimo = null; erroAqui = false; } // called when the text is delivered or thrown away: nothing may go up afterwards
+    segue(novaBase) {
+      parado = false; base = novaBase; anterior = undefined;
+      const atual = local.ler(k);
+      if (atual?.editor === editor) local.por(k, { ...atual, base, anterior });
+    },
+    adota(v) { base = v.base; anterior = v.revisao; minha = null; },
+    // Two tabs in the same instant: the other one wrote without having seen what was written here.
+    cruzou: v => !!minha && v.editor !== editor && v.anterior !== minha,
+    pausa() { parado = true; },
+    agora: sobeEste, para: () => { encerrado = true; para(); }
   };
 }
 export const avisoOffline = () => h('div', { class: 've-offline', hidden: true }, aviso('atencao', 'Sem internet. Pode continuar.', 'Tudo fica guardado neste aparelho e sobe sozinho quando a internet voltar.', { fala: true, i: 'offline' }));
@@ -121,7 +216,8 @@ export async function separa(chave, texto) {
   if (!texto.trim()) return true;
   const k = 'versao:' + novoId(), v = { chave, texto, em: new Date().toISOString(), falta: true };
   if (local.por(k, v)) { sobe(); return true; }
-  try { await envia(k, v); return true; } catch { diz('Não deu para guardar a outra versão. Nada mudou.'); return false; }
+  try { if ((await envia(k, v))?.ok === true) return true; } catch { /* neither copy was saved */ }
+  diz('Não deu para guardar a outra versão. Nada mudou.'); return false;
 }
 /* `agora()` is the text on screen and `usa(texto)` puts another one there; `mostra` turns a stored text into words, `une` joins two.
    Without `usa` the page only shows. */
@@ -174,10 +270,20 @@ export function editor({ chave, titulo, dados = {}, texto = '', min = 0, rotulo 
   e.addEventListener('input', () => { contar(); poe(); estado.textContent = 'Guardando…'; muda?.(e.value); });
   e.addEventListener('blur', () => g.agora());
   contar();
-  if (outra) briga(outra);
+  if (outra) { g.pausa(); briga(outra); }
   // The same text open in two tabs: the one behind follows, so that it never writes an old text over the new one.
-  const outraAba = ev => { if (ev.key !== 'sprachio:' + eu.id + ':texto:' + chave || !ev.newValue) return; const v = JSON.parse(ev.newValue); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
+  const outraAba = ev => { if (ev.key !== 'sprachio:' + eu.id + ':texto:' + chave || !ev.newValue) return; const v = JSON.parse(ev.newValue); if (g.cruzou(v) && !v.texto.startsWith(e.value)) separa(chave, e.value).then(guardadas.ve); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
   addEventListener('storage', outraAba); saida.limpar.push(() => removeEventListener('storage', outraAba));
   const raiz = h('div', { class: 've-pilha' }, faixa, lugar, h('div', { class: 've-campo' }, h('label', { for: id }, rotulo), e, h('div', { class: 've-conta' }, conta, estado)));
-  return { raiz, guardadas: guardadas.raiz, entrada: e, palavras: () => palavras(e.value), texto: () => e.value, agora: g.agora, para: g.para, dados(novo) { extra = { ...extra, ...novo }; poe(); }, faixa };
+  return {
+    raiz, guardadas: guardadas.raiz, entrada: e, palavras: () => palavras(e.value), texto: () => e.value, agora: g.agora, para: g.para, faixa,
+    escolhaPendente() {
+      if (lugar.hidden) return false;
+      lugar.querySelector('button')?.focus();
+      return true;
+    },
+    // The site has another version of this text: both side by side, and the person chooses.
+    async disputa() { if (await briga() !== false) g.pausa(); },
+    dados(novo) { extra = { ...extra, ...novo }; poe(); }
+  };
 }
