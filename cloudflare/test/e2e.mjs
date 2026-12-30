@@ -15,8 +15,9 @@ mkdirSync(shots, { recursive: true });
 console.log = () => {};
 setTimeout(() => { write('FAIL stuck\n'); process.exit(1); }, 12 * 60e3).unref();
 let lost = null; // the server does the work, but its answer never arrives
+let forged = null; // [path, answer]: an answer that did not come from the site. Made here, not with page.route: WebKit does not show it what passes a service worker
 const DB = localD1(), mails = [], problems = [], results = [], sql = (q, ...a) => DB.prepare(q).bind(...a), PASS = 'Senha inventada 1', NEW = 'Outra senha inventada 2';
-const wrapped = { fetch: async (request, ...rest) => { const path = new URL(request.url).pathname, r = await app.fetch(request, ...rest); if (lost && path.endsWith(lost)) throw new Error('lost'); return r; } };
+const wrapped = { fetch: async (request, ...rest) => { const path = new URL(request.url).pathname; if (forged && path.endsWith(forged[0])) return new Response(JSON.stringify(forged[1]), { headers: { 'Content-Type': 'application/json' } }); const r = await app.fetch(request, ...rest); if (lost && path.endsWith(lost)) throw new Error('lost'); return r; } };
 const site = await serve(wrapped, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } }, STORAGE: { put: async () => {}, delete: async () => {}, list: async () => ({ objects: [] }) } });
 const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH, args: ['--no-sandbox'] } : {});
 const check = (name, pass, detail) => { results.push(!!pass); write((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 400)) + '\n'); };
@@ -175,7 +176,7 @@ await steps('writing', async () => {
   check('two tabs of one device show the same text', true);
   await L.type('Seu texto', HOSTILE); await L.locator('#titulo').click(); await L.sees(/Guardado às/);
   await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
-  await L.route('**/app/entregar', r => r.fulfill({ json: {} })); await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); check('without a receipt nothing is called delivered', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0); await L.unroute('**/app/entregar'); await L.tap('Verificar a entrega'); await L.sees('Seu texto não chegou'); await L.tap('Ver meu texto'); await L.title('Escrever'); await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
+  forged = ['/app/entregar', {}]; await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); check('without a receipt nothing is called delivered', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0); forged = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto não chegou'); await L.tap('Ver meu texto'); await L.title('Escrever'); await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
   lost = '/app/entregar';
   await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); lost = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto chegou');
   check('a lost answer never delivers twice', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1);
@@ -334,7 +335,7 @@ await steps('leaving', async () => {
   await T.goto(site.origin + '/#/correcoes'); await T.sees('Escreva em alemão com calma'); check('and closes the pages', true);
   // The second step: the page believes the session, not the answer to the code.
   const enter = async () => { await T.goto(site.origin + '/login#/entrar'); await T.reload(); await T.type('E-mail', teacher.email); await T.type('Senha', PASS); await T.tap('Entrar'); await T.title('Segundo passo'); await T.type('Código de 6 números', await code(teacher.secret)); };
-  await T.route('**/auth/totp-verify', r => r.fulfill({ json: { aal: 2 } })); await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); await T.unroute('**/auth/totp-verify');
+  forged = ['/auth/totp-verify', { aal: 2 }]; await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); forged = null;
   lost = '/auth/totp-verify'; await T.type('Código de 6 números', await code(teacher.secret)); await T.tap('Entrar'); await T.sees('Entre de novo'); lost = null; check('a lost answer leads back to the door, never inside', true);
 });
 check('no call outside the site, no policy breach, no error in the console', !problems.length, [...new Set(problems)].slice(0, 8));

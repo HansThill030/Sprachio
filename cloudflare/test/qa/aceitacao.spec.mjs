@@ -185,6 +185,7 @@ test('Final strict acceptance audit: RD-01..09, J1–J8, Admin, 3 roles, 2 theme
   report.views.push(await runAudit(pPage, 'entry:/login', { shotName: captureShots ? 'entrada' : null }));
 
   await pPage.goto(qa.origin + '/login#/entrar', { waitUntil: 'networkidle' });
+  await pPage.waitForSelector('form');
   const entrarAlign = await pPage.evaluate(() => {
     const h1 = document.getElementById('titulo');
     const form = document.querySelector('form');
@@ -671,9 +672,9 @@ test('Final strict acceptance audit: RD-01..09, J1–J8, Admin, 3 roles, 2 theme
   expect.soft(axeViolations).toEqual([]);
   expect.soft(uiLeaks).toEqual([]);
   expect.soft(overflows).toEqual([]);
-  expect.soft(under24Controls).toEqual([]);
+  expect.soft(under24).toEqual([]);
   expect.soft({ badH1, badLang }).toEqual({ badH1: [], badLang: [] });
-  expect.soft(Object.fromEntries(Object.entries(c).filter(([k, v]) => /^RD0|^themePersisted/.test(k) && v === false && k !== 'RD04_targets24pxAllOk'))).toEqual({});
+  expect.soft(Object.fromEntries(Object.entries(c).filter(([k, v]) => /^RD0|^themePersisted/.test(k) && v === false))).toEqual({});
   const said = new Set(['RBAC_studentBlockedHeading']);
   expect.soft(Object.fromEntries(Object.entries(report.journeys).filter(([k, v]) => !said.has(k) && v !== true))).toEqual({});
   expect.soft(Object.fromEntries(Object.entries(report.offline).filter(([k, v]) => k !== 'savedStatusText' && v !== true))).toEqual({});

@@ -141,7 +141,7 @@ try {
     })());
   }
   await load(rollbackSql);
-  const left = db.prepare('SELECT (SELECT count(*) FROM "user")+(SELECT count(*) FROM perfis)+(SELECT count(*) FROM historico)+(SELECT count(*) FROM turmas)+(SELECT count(*) FROM account)+(SELECT count(*) FROM session)+(SELECT count(*) FROM audit_logs) n').get().n;
+  const left = db.prepare('SELECT (SELECT count(*) FROM "user")+(SELECT count(*) FROM perfis)+(SELECT count(*) FROM historico)+(SELECT count(*) FROM turmas)+(SELECT count(*) FROM account)+(SELECT count(*) FROM session)+(SELECT count(*) FROM audit_logs WHERE target_user_id IS NOT NULL) n').get().n; // the record of what people did in between stays, without a name
   ok('rollback leaves exactly what was there before', left === 2 && db.prepare("SELECT email FROM \"user\"").get().email === 'existente@example.test', left);
   await load(importSql);
   ok('import works again after a rollback', !verify(report, db).length);
