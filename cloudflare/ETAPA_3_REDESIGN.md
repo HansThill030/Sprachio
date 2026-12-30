@@ -199,9 +199,11 @@ Direção: **Estufa com a margem de correção do Caderno**. O que se escreve é
 | Turma no computador | pedidos, alunos e erros | os três, e as atividades entre pedidos e alunos | os wireframes têm as atividades aqui |
 | Rever cartão | dois botões | três | wireframes |
 | Administração em tela pequena | só um aviso | aviso e "Continuar nesta tela" | quem amplia a página a 400% cairia no aviso (WCAG 1.4.10) |
+| Menu ao corrigir no computador | com menu | com menu; o texto da seção 3 pedia sem | vale o desenho aprovado. No celular, no tablet e ao escrever, some |
+| Tablet | barra embaixo | barra embaixo; a seção 3 pedia trilho ao lado | vale o desenho aprovado |
 | Nomes | professora, aluna | professor, aluno, ou frase sem gênero | não sabemos o gênero de ninguém |
 
-**Corrigido em 30/12/2026:** pedidos com Aceitar e Recusar, tabela de alunos e "O que a turma mais erra" na página da turma; sem menu embaixo ao escrever no celular e no tablet; posição do título e dos ícones no celular; entrelinha do menu, da legenda e dos números da margem; recuo do texto; lixeira no botão Excluir; "Esqueci a senha" à esquerda.
+**Corrigido em 30/12/2026:** pedidos com Aceitar e Recusar, tabela de alunos e "O que a turma mais erra" na página da turma; sem menu embaixo ao escrever no celular e no tablet; posição do título e dos ícones no celular; entrelinha do menu, da legenda e dos números da margem; recuo do texto; lixeira no botão Excluir; "Esqueci a senha" à esquerda. Depois, no mesmo dia: ao escrever não há menu em nenhum tamanho; na rubrica, "Comentar" na linha do critério; "Devolver o texto" como ligação; níveis por extenso no acervo; sem anel de foco no título; letras em woff2, 19% menores.
 
 **O que não foi feito:** pedido de correção de nome (M20): a pessoa muda o próprio nome na hora.
 

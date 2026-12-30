@@ -24,8 +24,9 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `b7619196-0408-4160-9286-c0b23353376c` | **no ar** desde 30/12, 10:12 UTC: commit `414b35b`, com Turnstile |
-| `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | volta imediata, sem mexer no banco; no ar de 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
+| `6414cab2-eba2-4de5-84fe-724655f5dd81` | **no ar** desde 30/12, 15:36 UTC: commit `39a4535`, com Turnstile |
+| `b7619196-0408-4160-9286-c0b23353376c` | volta imediata, sem mexer no banco: commit `414b35b`, telas novas, com Turnstile. Testada com a migração 0008 |
+| `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | no ar de 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
 | `de0764e7-5393-4edf-8751-ecf2b8cd9b68` | commit `26615c7`, telas novas, primeira meia hora |
 | `4b6d04e6-cb7e-4c7c-9126-e4a0c585451a` | **para voltar às telas antigas**: commit `fe2c812`, com Turnstile. Funciona com o banco de hoje: testada com a migração 0007 |
 | `3fec5fd6-5062-4aa6-ba5d-11778f6db521` | commit `486e9e3`, com Turnstile |
@@ -52,10 +53,11 @@ Troca o banco inteiro: o que veio depois se perde.
 | Antes da migração 0005 | `0000002d-00000000-0000514f-a44580bc16b77bd439fa5c8eaae94213` |
 | Antes da migração 0006 | `00000030-00000000-00005150-6d04c12660b80481c146b5489b04fa6d` |
 | Antes da migração 0007 | `00000042-00000000-00005150-432db9602169658ec760150949ffefa9` |
+| Antes da migração 0008 | `00000051-00000000-00005151-0ec968c82c40ea48ef2b9147edb789a0` |
 
 O histórico do D1 expira (7 dias no plano grátis, 30 no pago). A cópia completa está no R2, privada: `sprach-staging-storage/backup-d1-before-0003.json`, SHA-256 `1030022a4f45ff3eb6606ad932b4034cbc2fc4b525a69369601f72604dbd1dbe`.
 
-As migrações 0005 (pedidos de entrada), 0006 (e-mails por dia) e 0007 (telas novas: colunas e quatro tabelas) só acrescentam. O código antigo funciona com elas; voltar o código basta.
+As migrações 0005 (pedidos de entrada), 0006 (e-mails por dia), 0007 (telas novas: colunas e quatro tabelas) e 0008 (versões guardadas: uma tabela, uma coluna, índices) só acrescentam. O código antigo funciona com elas; voltar o código basta.
 
 Voltar o banco para antes da 0003 exige voltar o código para `09f77e9a`: o código novo precisa dela.
 

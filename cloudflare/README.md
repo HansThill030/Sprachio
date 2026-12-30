@@ -35,10 +35,12 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 
 | Suíte | Resultado |
 |---|---|
-| Regras do servidor; rotas das telas novas | 212/212; 85/85 |
-| Regras quebradas de propósito | 75/75 percebidas |
-| Jornada inteira no Chromium; axe em 41 páginas, dois temas | 62/62; nada achado |
-| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 56/56 cada |
+| Regras do servidor; rotas das telas novas | 219/219; 105/105 |
+| Regras quebradas de propósito | 92/92 percebidas |
+| Jornada inteira no Chromium; axe em 41 páginas e 3 estados, dois temas | 79/79; nada achado |
+| Suíte independente (`npm run test:qa`): 9 critérios, 8 jornadas, 8 tamanhos, 9 corridas | 10/10 em Chromium, Firefox e WebKit |
+| Enunciados e provas (`test/qa/pedagogia.mjs`) | sem erro técnico; 23 perguntas esperam um professor de alemão |
+| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 70/70 cada |
 | Safari real no Mac; iPhone e iPad simulados | 12/12 cada |
 | Site publicado: arquivos iguais ao commit, Turnstile, política de segurança | 9/9 |
 

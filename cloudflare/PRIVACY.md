@@ -76,7 +76,7 @@ Nada foi migrado. O D1 só aceita jurisdição **na criação**, então a escolh
 ## 5. Outros pontos para o advogado
 
 1. Papéis: escola ou Sprachio como controlador, e contrato entre eles.
-2. Prazos de guarda. Nada é apagado por idade; o relatório do administrador conta o que passou de 90 dias e de 1 ano.
+2. Prazos de guarda. Fora as versões de texto que ficaram de lado (30 dias), nada é apagado por idade; o relatório do administrador conta o que passou de 90 dias e de 1 ano.
 3. Direitos sobre os modelos DSD antes de importar.
 
 A página pública `/datenschutz` desta versão descreve só o que está na parte 1 e avisa que falta a revisão.

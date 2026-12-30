@@ -38,7 +38,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |
 | I8 | Provar com o Gemma real as sugestões novas e o segundo pedido automático; depois ligar `AI_SECOND_REQUEST=yes`. Espera a cota grátis voltar | T | contar com a IA |
-| I9 | Professor de alemão rever os 30 enunciados, os 6 simulados e as listas de conferência | D | abrir a alunos |
+| I9 | Professor de alemão rever os 30 enunciados, os 6 simulados e as listas de conferência. As 23 perguntas: `node test/qa/pedagogia.mjs --lista`. Nada disso está aprovado | D | abrir a alunos |
 | I6 | Fotos e nomes vão ao modelo | D, com P2 | dados reais |
 
 ## Infraestrutura
