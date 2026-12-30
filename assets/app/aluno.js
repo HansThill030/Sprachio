@@ -2,7 +2,7 @@
 import { h, eu, app, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
-import { busca, editor, esquece } from './rascunho.js';
+import { busca, editor, esquece, origem } from './rascunho.js';
 import { pedeTurma } from './entrada.js';
 import { CONFERIR } from './acervo.js';
 
@@ -43,7 +43,8 @@ rota('/', async () => {
   if (novos.length) corpo.push(bloco(novos.length > 1 ? 'Retornos novos' : 'Retorno novo', lista(novos.slice(0, 3).map(t => cartao({ href: '#/retorno/' + t.id, titulo: nome(t.titulo), detalhe: t.professor + (t.versoes > 1 ? ' publicou uma versão nova, ' : ' publicou ') + quando(t.corrigido_em) })))));
   const esperando = T('entregue');
   if (esperando.length) corpo.push(bloco('Esperando correção', lista(esperando.slice(0, 2).map(t => cartaoTarefa(t)))));
-  const rasc = p.escritos.filter(r => r.palavras && r.chave !== 'tarefa:' + primeira?.id);
+  const aberto = r => !r.chave.startsWith('tarefa:') || p.tarefas.some(t => 'tarefa:' + t.id === r.chave && ['fazer', 'devolvida'].includes(fase(t))); // a draft of a delivered task leads nowhere
+  const rasc = p.escritos.filter(r => r.palavras && r.chave !== 'tarefa:' + primeira?.id && aberto(r));
   if (rasc.length) corpo.push(bloco('Continuar de onde parou', lista(rasc.slice(0, 2).map(cartaoRascunho))));
   lado.push(bloco('Praticar', lista([
     cartao({ href: '#/vocabulario', titulo: 'Vocabulário', detalhe: p.cartoes.hoje ? plural(p.cartoes.hoje, 'palavra', 'palavras') + ' para hoje, uns ' + Math.max(1, Math.ceil(p.cartoes.hoje * 0.6)) + ' minutos' : p.cartoes.total ? 'Nada para rever hoje' : 'Crie seu primeiro cartão' }),
@@ -87,7 +88,7 @@ rota('/escrever/:chave', async ({ chave }) => {
   let t;
   try { t = await app('tarefa', { id }); local.por('tarefa:' + id, t); } catch (e) { if (!e.rede || !(t = local.ler('tarefa:' + id))) throw e; }
   if (!['fazer', 'devolvida'].includes(fase(t)) || t.prova_min) { vai('/tarefa/' + id); return null; }
-  const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: t.titulo, texto: r?.texto ?? t.texto ?? '', min: t.min_palavras || 0 });
+  const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: t.titulo, texto: r?.texto ?? t.texto ?? '', min: t.min_palavras || 0, outra: r?.outra });
   const segue = botao('Conferir e entregar', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/entregar/' + id); }, { cheio: true });
   return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
     h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })))) };
@@ -95,12 +96,14 @@ rota('/escrever/:chave', async ({ chave }) => {
 rota('/entregar/:id', async ({ id }) => {
   const chave = 'tarefa:' + id, r = await busca(chave), t = await app('tarefa', { id }).catch(e => { if (e.rede) return local.ler('tarefa:' + id); throw e; });
   if (!r?.texto?.trim()) { vai('/tarefa/' + id); return null; }
+  if (r.outra) { vai('/escrever/' + encodeURIComponent(chave)); return null; } // two versions: choose first
   const n = palavras(r.texto), falta = (t.min_palavras || 0) - n;
   const envia = async () => {
-    try { await app('entregar', { tarefa: id, texto: r.texto }); }
+    try { await app('entregar', { tarefa: id, texto: r.texto, ...origem(chave) }); }
     catch (e) {
       if (e.rede) return mostra(incerto());
       if (e.codigo === 'task_closed') { vai('/tarefa/' + id); return; }
+      if (e.codigo === 'draft_conflict') { vai('/escrever/' + encodeURIComponent(chave)); diz('Este texto mudou em outro aparelho. Escolha com qual continua.'); return; }
       throw e;
     }
     esquece(chave); local.tirar('tarefa:' + id);

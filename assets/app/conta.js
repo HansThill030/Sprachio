@@ -78,7 +78,7 @@ rota('/conta/dados', async () => {
 });
 async function cancela() { await app('exclusao-cancelar'); diz('Pedido cancelado'); vai('/conta/dados'); }
 async function baixa() {
-  let r; try { r = await fetch('/api/v1/export', { cache: 'no-store' }); } catch { return diz('Sem internet. Tente de novo.'); }
+  let r; try { r = await fetch('/api/v1/export', { cache: 'no-store', headers: { 'X-Conta': eu.id } }); } catch { return diz('Sem internet. Tente de novo.'); }
   if (!r.ok) return diz('Não deu para preparar o arquivo. Tente de novo.');
   const u = URL.createObjectURL(await r.blob()), a = h('a', { href: u, download: 'meus-dados-sprachio.json' });
   a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); diz('Arquivo baixado');

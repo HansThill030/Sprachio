@@ -52879,7 +52879,7 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
     }, { signal })), again, slow, slow + 45e3);
   } catch (e) {
     await c.db.batch(settle2(c.db, actor, day2, await held(), input * calls));
-    throw e;
+    throw /\b(3036|4006)\b|daily free allocation/.test(e?.message) ? new ApiError(429, "daily_limit_reached") : e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst));
@@ -53303,6 +53303,8 @@ var TASK = `k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung en
 var DONE = "e.id entrega,e.status,e.enviado_em,e.corrigido_em,e.recado,e.devolvida_em,e.atrasada,e.lido_em,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') versoes";
 var task = /* @__PURE__ */ __name((c, a, id, more = "") => q(c, `SELECT ${TASK},${DONE}${more} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.id=?2 AND (e.id IS NOT NULL OR ${SEES})`, a.id, uuid3(id)).first(), "task");
 var parse3 = /* @__PURE__ */ __name((r) => r && typeof r.feedback === "string" ? { ...r, feedback: JSON.parse(r.feedback) } : r, "parse");
+var device = /* @__PURE__ */ __name((v) => v === void 0 ? null : typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? v : bad2(), "device");
+var dropDraft = /* @__PURE__ */ __name((c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), b.base == null ? null : text3(b.base, 40)), "dropDraft");
 var key = /* @__PURE__ */ __name((v) => typeof v === "string" && /^(tarefa|pratica|prova|livre)(:[\w-]{1,60})?$/.test(v) ? v : bad2(), "key");
 var pupil = {
   async painel(c, a) {
@@ -53331,13 +53333,15 @@ var pupil = {
     if (t.entrega && !again) return { estado: "entregue", em: t.enviado_em, repetida: true };
     const late = !!t.prazo && t.prazo < now2;
     if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail2(409, "task_closed");
+    const mim = device(b.aparelho), draft = await q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, "tarefa:" + t.id).first();
+    if (mim && draft?.de && draft.de !== mim && draft.atualizado_em !== b.base && draft.texto.trim() !== texto.trim()) fail2(409, "draft_conflict");
     const rota = "#/tarefa/" + t.id, open3 = "EXISTS(SELECT 1 FROM aufgabas_turma k WHERE k.id=?1 AND k.encerrada_em IS NULL AND " + SEES.replaceAll("?1", "?2") + ")";
     const id = t.entrega || crypto.randomUUID(), owner = await q(c, "SELECT professor_id FROM turmas WHERE id=?1", t.turma_id).first();
     const [done] = await c.db.batch([
       again ? q(c, "UPDATE entregas_turma SET texto=?3,status='enviada',enviado_em=?4,recado=NULL,devolvida_em=NULL WHERE tarefa_id=?1 AND aluno_id=?2 AND status='recusada' AND " + open3, t.id, a.id, texto, now2) : q(c, `INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em,atrasada) SELECT ?3,?1,?4,?2,?5,?6,'enviada',?7,?8 WHERE ${open3} ON CONFLICT DO NOTHING`, t.id, a.id, id, t.turma_id, a.email, texto, now2, late ? 1 : 0),
       tell(c, a.id, "entregue", "Seu texto chegou", t.titulo, rota),
       tell(c, owner.professor_id, "entrega", a.name + (t.prova_min ? " entregou um simulado" : " entregou um texto"), t.titulo + " \xB7 " + t.turma, "#/correcao/" + id),
-      q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)", a.id, "tarefa:" + t.id, t.id)
+      q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND atualizado_em IS ?4 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)", a.id, "tarefa:" + t.id, t.id, draft?.atualizado_em ?? null)
     ]);
     if (done.meta.changes !== 1) {
       const now22 = await task(c, a, t.id);
@@ -53362,22 +53366,26 @@ var pupil = {
     const r = await q(c, "SELECT chave,titulo,dados,texto,atualizado_em FROM escritos WHERE user_id=?1 AND chave=?2", a.id, key(b.chave)).first();
     return r ? { ...r, dados: JSON.parse(r.dados) } : null;
   },
+  // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async "escrito-guardar"(c, a, b) {
-    const em = iso();
+    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json2(b.dados || {}, 8e3)), de: mim ?? void 0 }), base = b.base === void 0 || b.base === null ? null : text3(b.base, 40);
     const r = await q(
       c,
-      "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em",
+      "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
       a.id,
       key(b.chave),
       text3(b.titulo, 200),
-      json2(b.dados || {}, 8e3),
+      dados,
       text3(b.texto, 2e4, 0),
-      em
+      em,
+      mim,
+      base
     ).run();
-    return r.meta.changes ? { em } : fail2(409, "too_many_drafts");
+    if (r.meta.changes) return { em };
+    return fail2(409, await q(c, "SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2", a.id, b.chave).first() ? "conflict" : "too_many_drafts");
   },
   async "escrito-apagar"(c, a, b) {
-    await q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2", a.id, key(b.chave)).run();
+    await dropDraft(c, a, b).run();
     return { ok: true };
   },
   async "pratica-guardar"(c, a, b) {
@@ -53398,7 +53406,7 @@ var pupil = {
         n(b.min_palavras, 2e3),
         n(b.prova_min, 600)
       ),
-      ...b.chave ? [q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2", a.id, key(b.chave))] : []
+      ...b.chave ? [dropDraft(c, a, b)] : []
     ]);
     return { id };
   },
@@ -53775,6 +53783,8 @@ async function route(c) {
   if (area === "auth" && name) return authRoute(c, name, write ? await read() || {} : null);
   const actor = await loadActor(c);
   if (!actor) fail2(401, "authentication_required");
+  const page = request.headers.get("x-conta");
+  if (page && page !== actor.id) fail2(409, "account_changed");
   if (area === "ai" && !name) return aiRoute(c, actor, false);
   if (area === "practice" && !name) return aiRoute(c, actor, true);
   if (area === "export" && !name && request.method === "GET") return exportData(c, actor);
@@ -54156,7 +54166,7 @@ async function runContract(app, env2, origin, part) {
           reply.busy--;
           throw new Error("3040: Capacity temporarily exceeded, please try again.");
         }
-        if (reply.fail) throw new Error("down");
+        if (reply.fail) throw new Error(reply.fail === true ? "down" : reply.fail);
         return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } };
       }, "run") } };
       const dayKey = iso().slice(0, 10), used = /* @__PURE__ */ __name(async () => (await sql2("SELECT neurons FROM ai_neurons_day WHERE day=?1", dayKey).first())?.neurons || 0, "used");
@@ -54185,6 +54195,8 @@ async function runContract(app, env2, origin, part) {
       reply.fail = true;
       ok2("model outage is reported and closed as failure", (await call(B, "POST", "practice", { texto: "x" })).status === 503 && (await sql2("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);
       ok2("an error that would only repeat is not asked again", seen2.length === sofar + 2);
+      reply.fail = "4006: you have used up your daily free allocation of 10,000 neurons";
+      ok2("when the free day of the account is over, the page can say so", (r = await call(B, "POST", "practice", { texto: "x" })).status === 429 && r.data.error === "daily_limit_reached" && seen2.pop() && seen2.length === sofar + 2, r);
       reply.fail = false;
       reply.busy = 1;
       const cost = await used();
