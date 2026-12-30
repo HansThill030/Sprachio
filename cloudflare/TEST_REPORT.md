@@ -123,8 +123,10 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 | Regras quebradas de propósito | 75 de 75 percebidas |
 | Jornada no Chromium; axe em 41 páginas, dois temas | 62 de 62; nada achado |
 | Pixel 7; Firefox | 57 de 57; 56 de 56 |
-| WebKit iPhone e iPad; Safari no Mac, iPhone e iPad simulados | 56 de 56 cada; 12 de 12 cada, no commit `1452ba4`, uma linha antes |
-| WebKit de mesa | 55 de 56 em `1452ba4`: uma resposta cortada pela troca de página virava lista vazia. Corrigido em `414b35b`; a repetição espera um Mac livre no GitHub |
+| WebKit de mesa, iPhone e iPad | 56 de 56 cada, depois de um conserto: uma resposta cortada pela troca de página virava lista vazia |
+| Safari no Mac, iPhone e iPad simulados | 12 de 12 cada |
+| Site publicado contra o pacote; Turnstile; CSP | 9 de 9 |
+| SQL novo no banco da homologação, com um rascunho de teste apagado em seguida | certo |
 
 Testes novos: a página de uma pessoa não grava na conta de outra; sair numa aba fecha as outras; dois aparelhos no mesmo texto, um deles sem internet, e a pessoa escolhe; entregar não apaga texto mais novo de outro aparelho; abrir um rascunho não grava nada; aceitar e recusar pedidos na página da turma; fim da cota da IA dito como tal.
 

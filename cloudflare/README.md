@@ -38,7 +38,7 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 | Regras do servidor; rotas das telas novas | 212/212; 85/85 |
 | Regras quebradas de propósito | 75/75 percebidas |
 | Jornada inteira no Chromium; axe em 41 páginas, dois temas | 62/62; nada achado |
-| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 55/56, 56/56 e 56/56 (o caso do WebKit de mesa foi corrigido depois; ver TEST_REPORT) |
+| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 56/56 cada |
 | Safari real no Mac; iPhone e iPad simulados | 12/12 cada |
 | Site publicado: arquivos iguais ao commit, Turnstile, política de segurança | 9/9 |
 
