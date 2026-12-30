@@ -284,6 +284,13 @@ test('a mock exam that changed on another device is delivered only after the per
   await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click();
   await expect(page.locator('h1')).toHaveText('Simulado entregue'); expect(await lido()).toBe('Am Handy. Und am Laptop.'); expect(await rascunhos()).toEqual([]);
 });
+test('words written while the empty exam goes up are not taken for another device', async ({ page }) => {
+  const id = await provaDaTurma('Simulado D'); await entra(page);
+  qa.falha({ caminho: '/escrito-guardar', espera: 1500 }); await comecaProva(page, id);
+  await page.evaluate(() => dispatchEvent(new Event('online'))); await page.waitForTimeout(200); await page.fill('textarea', 'Mein Text.');
+  await page.waitForSelector('text=/Guardado às|também mudou/'); await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
+  await expect.poll(async () => (await qa.sql('SELECT texto FROM escritos').first())?.texto).toBe('Mein Text.');
+});
 test('the clocks of a mock exam stop when it is delivered', async ({ page }) => {
   const id = await provaDaTurma('Simulado B'); await page.clock.install();
   await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fertig.');

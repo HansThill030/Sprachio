@@ -15,7 +15,15 @@ function envia(k, v) {
   if (k.startsWith('texto:')) return app('escrito-guardar', { chave: k.slice(6), titulo: v.titulo, dados: v.dados, texto: v.texto, aparelho: aparelho(), base: v.base ?? null, revisao: v.revisao ?? novoId(), anterior: v.anterior });
   throw new Falha(400, 'invalid_draft');
 }
-const revisao = v => v?.revisao ?? v?.em;
+// A copy without a revision (a new exam, or one kept by an older page) gets it before anybody goes on from it.
+function comRevisao(k) {
+  const v = local.ler(k);
+  if (!v || v.revisao || k.startsWith('versao:')) return v;
+  const novo = { ...v, revisao: novoId() };
+  local.por(k, novo);
+  return novo;
+}
+const revisao = v => v?.revisao;
 const fila = (conta, chave) => conta + ':' + chave;
 const enviando = new Map();
 function sobeChave(k) {
@@ -23,7 +31,7 @@ function sobeChave(k) {
   if (enviando.has(id)) return enviando.get(id);
   const pronto = (async () => {
     let recibo = null, v, atual;
-    while (conta === eu.id && (atual = local.ler(k))?.falta) {
+    while (conta === eu.id && (atual = comRevisao(k))?.falta) {
       // An answer that got lost: the same text goes again first. Only its receipt tells which version to go on from.
       v = atual.semRecibo ?? atual;
       if (!atual.semRecibo && !k.startsWith('versao:')) local.por(k, { ...atual, semRecibo: v });
@@ -106,7 +114,7 @@ const abertas = new Map();
 export function guarda(k, estado, briga, base0) {
   abertas.get(k)?.(); // the same text drawn again on this page: the one before stops
   const editor = novoId();
-  const inicial = local.ler(k);
+  const inicial = comRevisao(k);
   let base = inicial?.base ?? base0, anterior = inicial?.revisao;
   let relogio, vivo = true, parado = false, encerrado = false, minha = null;
   const sobeEste = async () => {
