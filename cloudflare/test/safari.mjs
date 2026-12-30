@@ -75,9 +75,10 @@ try {
   await pause(3000);
   const worker = await wd('POST', session + '/execute/async', { script: 'const done = arguments[0]; navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(r => done(!!(r && r.active))) : done(null)', args: [] });
   check('service worker is active', worker);
-  site.down = true;
-  await go('/#/escrever/livre').catch(() => {}); await wd('POST', session + '/refresh', {}).catch(() => {}); await pause(9000);
-  const offline = await js('return document.body.innerText.trim()').catch(e => e.message);
+  site.down = true; const down = Date.now();
+  await go('/#/escrever/livre').catch(() => {}); await wd('POST', session + '/refresh', {}).catch(() => {}); let offline = '';
+  for (const end = Date.now() + 40000; Date.now() < end && !/internet|Escrever/i.test(offline); await pause(1000)) offline = await js('return document.body.innerText.trim()').catch(e => e.message); // six seconds of patience, then the copy; a slow simulator takes longer
+  console.log('offline page after ' + Math.round((Date.now() - down) / 1000) + ' s');
   check('without connection a readable page: ' + JSON.stringify(offline.slice(0, 80)), /internet|Escrever/i.test(offline));
   site.down = false;
   await go('/#/progresso'); await wd('POST', session + '/refresh', {}); await sees('Texto livre');
