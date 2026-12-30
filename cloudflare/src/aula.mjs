@@ -80,6 +80,9 @@ const TASK = `k.id,k.turma_id,${TITLE} titulo,k.niveau nivel,k.aufgabenstellung 
 const DONE = "e.id entrega,e.status,e.enviado_em,e.corrigido_em,e.recado,e.devolvida_em,e.atrasada,e.lido_em,(SELECT count(*) FROM ai_school_review_versions v WHERE v.delivery_id=e.id AND v.state='published') versoes";
 const task = (c, a, id, more = '') => q(c, `SELECT ${TASK},${DONE}${more} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.id=?2 AND (e.id IS NOT NULL OR ${SEES})`, a.id, uuid(id)).first();
 const parse = r => r && typeof r.feedback === 'string' ? { ...r, feedback: JSON.parse(r.feedback) } : r;
+const device = v => v === undefined ? null : typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : bad();
+// Removes a draft, unless another device has written a version this page has not seen.
+const dropDraft = (c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), b.base == null ? null : text(b.base, 40));
 const key = v => typeof v === 'string' && /^(tarefa|pratica|prova|livre)(:[\w-]{1,60})?$/.test(v) ? v : bad();
 
 const pupil = {
@@ -109,6 +112,9 @@ const pupil = {
     if (t.entrega && !again) return { estado: 'entregue', em: t.enviado_em, repetida: true };
     const late = !!t.prazo && t.prazo < now;
     if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');
+    // A draft written on another device is never thrown away unseen: the person chooses first.
+    const mim = device(b.aparelho), draft = await q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, 'tarefa:' + t.id).first();
+    if (mim && draft?.de && draft.de !== mim && draft.atualizado_em !== b.base && draft.texto.trim() !== texto.trim()) fail(409, 'draft_conflict');
     const rota = '#/tarefa/' + t.id, open = 'EXISTS(SELECT 1 FROM aufgabas_turma k WHERE k.id=?1 AND k.encerrada_em IS NULL AND ' + SEES.replaceAll('?1', '?2') + ')';
     const id = t.entrega || crypto.randomUUID(), owner = await q(c, 'SELECT professor_id FROM turmas WHERE id=?1', t.turma_id).first();
     const [done] = await c.db.batch([
@@ -116,7 +122,7 @@ const pupil = {
         : q(c, `INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em,atrasada) SELECT ?3,?1,?4,?2,?5,?6,'enviada',?7,?8 WHERE ${open} ON CONFLICT DO NOTHING`, t.id, a.id, id, t.turma_id, a.email, texto, now, late ? 1 : 0),
       tell(c, a.id, 'entregue', 'Seu texto chegou', t.titulo, rota),
       tell(c, owner.professor_id, 'entrega', a.name + (t.prova_min ? ' entregou um simulado' : ' entregou um texto'), t.titulo + ' · ' + t.turma, '#/correcao/' + id),
-      q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)', a.id, 'tarefa:' + t.id, t.id)
+      q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND atualizado_em IS ?4 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)', a.id, 'tarefa:' + t.id, t.id, draft?.atualizado_em ?? null)
     ]);
     if (done.meta.changes !== 1) { const now2 = await task(c, a, t.id); return now2?.entrega && now2.status !== 'recusada' ? { estado: 'entregue', em: now2.enviado_em, repetida: true } : fail(409, 'task_closed'); }
     return { estado: 'entregue', em: now };
@@ -138,14 +144,16 @@ const pupil = {
     const r = await q(c, 'SELECT chave,titulo,dados,texto,atualizado_em FROM escritos WHERE user_id=?1 AND chave=?2', a.id, key(b.chave)).first();
     return r ? { ...r, dados: JSON.parse(r.dados) } : null;
   },
+  // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async 'escrito-guardar'(c, a, b) {
-    const em = iso();
-    const r = await q(c, 'INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em',
-      a.id, key(b.chave), text(b.titulo, 200), json(b.dados || {}, 8000), text(b.texto, 20000, 0), em).run();
-    return r.meta.changes ? { em } : fail(409, 'too_many_drafts');
+    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined }), base = b.base === undefined || b.base === null ? null : text(b.base, 40);
+    const r = await q(c, "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
+      a.id, key(b.chave), text(b.titulo, 200), dados, text(b.texto, 20000, 0), em, mim, base).run();
+    if (r.meta.changes) return { em };
+    return fail(409, await q(c, 'SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2', a.id, b.chave).first() ? 'conflict' : 'too_many_drafts');
   },
   async 'escrito-apagar'(c, a, b) {
-    await q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2', a.id, key(b.chave)).run();
+    await dropDraft(c, a, b).run();
     return { ok: true };
   },
   async 'pratica-guardar'(c, a, b) {
@@ -153,7 +161,7 @@ const pupil = {
     await c.db.batch([
       q(c, "INSERT INTO historico(id,created_at,user_id,niveau,textsorte,schwierigkeit,thema,texto_aluno,status,autoavaliacao,min_palavras,prova_min) VALUES(?1,?2,?3,?4,?5,0,?6,?7,?8,?9,?10,?11) ON CONFLICT DO NOTHING",
         id, iso(), a.id, level(b.nivel), text(b.tipo, 2000), text(b.titulo, 200), text(b.texto, 20000), b.prova_min ? 'simulado' : 'pratica', b.autoavaliacao ? json(b.autoavaliacao, 4000) : null, n(b.min_palavras, 2000), n(b.prova_min, 600)),
-      ...(b.chave ? [q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2', a.id, key(b.chave))] : [])
+      ...(b.chave ? [dropDraft(c, a, b)] : [])
     ]);
     return { id };
   },

@@ -1,6 +1,6 @@
 // Teacher: queue, feedback, classes, activities, analysis.
 import { h, eu, app, api, rota, vai, quando, prazo, dia, faz, plural, palavras, NIVEL, novoId, troca, local, saida, paraCampo, Falha, explica } from './nucleo.js';
-import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, nota, campo, chave, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera, CRITERIO } from './pecas.js';
+import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, nota, campo, chave, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera, tabela, CRITERIO } from './pecas.js';
 import { mostra, novidades } from './main.js';
 import { guarda, enviaPor, avisoOffline } from './rascunho.js';
 import { retorno, soltas, pontos as mostraPontos } from './aluno.js';
@@ -158,29 +158,34 @@ rota('/turmas', async () => {
 async function turma(p, id) {
   const t = p.turmas.find(x => x.id === id);
   if (!t) throw new Falha(404, 'not_found');
-  const at = p.atividades.filter(a => a.turma_id === id);
+  const at = p.atividades.filter(a => a.turma_id === id), [c, r] = await Promise.all([app('turma', { id }), app('analise', { turma: id })]), pedem = c.pedidos.length, lugar = h('div', { class: 've-pilha' });
+  const alunos = l => troca(lugar, l.length ? tabela(['Nome', 'Entregas', 'Última'], l.slice(0, 8).map(a => [h('a', { href: '#/turma/' + id + '/aluno/' + a.id }, a.nome), String(a.entregas), a.entregas ? faz(a.ultima) : '—']), 'Alunos da ' + t.nome) : apoio('Ninguém entrou ainda.'), l.length > 8 ? apoio('Os outros ' + (l.length - 8) + ' estão em Alunos e código.') : null);
+  alunos(c.alunos);
   return { titulo: t.nome, voltar: p.turmas.length > 1 ? '/turmas' : null, menu: '/turmas', corpo: colunas([apoio([plural(t.alunos, 'aluno', 'alunos'), t.nivel && NIVEL[t.nivel], t.aberta ? 'turma aberta' : 'fechada para pedidos'].filter(Boolean).join(' · ')),
-    t.pedidos ? cartao({ href: '#/turma/' + id + '/pedidos', etiqueta: etiqueta('Novo', 'atencao', 'turma'), titulo: plural(t.pedidos, 'pedido', 'pedidos') + ' para entrar', detalhe: 'Você decide quem entra na turma' }) : null,
-    bloco('Atividades', at.length ? aosPoucos(at.map(a => () => atividadeDe({ ...a, turma: null })), 8) : apoio('Nenhuma atividade ainda.')), acoes(botao('Nova atividade', '#/atividade-nova?turma=' + id, { cheio: true, icone: 'mais' }))], [
-    cartao({ href: '#/turma/' + id + '/alunos', titulo: 'Alunos e código', detalhe: plural(t.alunos, 'aluno', 'alunos'), i: 'turma' }), codigo(t), cartao({ href: '#/analise/' + id, titulo: 'Análise', detalhe: 'Entregas e erros mais comuns', i: 'analise' }), acoes(botao('Criar outra turma', '#/turma-nova', { texto: true }))]) };
+    pedem ? pedidosDe(c, 3, async () => alunos((await app('turma', { id })).alunos)) : null,
+    bloco('Atividades', at.length ? aosPoucos(at.map(a => () => atividadeDe({ ...a, turma: null })), 8) : apoio('Nenhuma atividade ainda.')), acoes(botao('Nova atividade', '#/atividade-nova?turma=' + id, { cheio: true, icone: 'mais' })),
+    bloco('Alunos', lugar), acoes(botao('Alunos e código', '#/turma/' + id + '/alunos'))], [
+    r.total ? bloco('O que a turma mais erra', errosDe(r, 3)) : null, cartao({ href: '#/analise/' + id, titulo: 'Análise', detalhe: 'Entregas e erros mais comuns', i: 'analise' }), codigo(t), acoes(botao('Criar outra turma', '#/turma-nova', { texto: true }))]) };
 }
 const copia = async (t, oque) => { try { await navigator.clipboard.writeText(t); diz(oque + ' copiado'); } catch { diz('Não deu para copiar. Selecione o texto.'); } };
 const codigo = t => bloco('Código da turma', h('p', { class: 've-codigo-turma' }, h('code', null, t.codigo)), apoio('Quem tem o código pode pedir. Só entra quem você aceitar.'), acoes(botao('Copiar o código', () => copia(t.codigo, 'Código'), { icone: 'copiar' })));
 rota('/turma/:id', async ({ id }) => turma(await app('painel'), id));
 rota('/turma-nova', () => { let nivel = 'A2'; const id = novoId(); return { titulo: 'Criar turma', voltar: '/turmas', menu: '/turmas', corpo: texto(formulario(async v => { const r = await app('turma-criar', { id, nome: v.nome, nivel }); mostra({ titulo: 'Turma criada', menu: '/turmas', corpo: texto(aviso('sucesso', 'A ' + v.nome.trim() + ' está pronta', 'Nenhum aluno ainda. Passe o código ou peça convites à administração.', { fala: true }), codigo({ codigo: r.codigo }), acoes(botao('Criar a primeira atividade', '#/atividade-nova?turma=' + id, { cheio: true }), botao('Ver a turma', '#/turma/' + id))) }); }, campo({ rotulo: 'Nome da turma', nome: 'nome', ajuda: 'Os alunos veem este nome. Exemplo: Turma Azul', required: true, maxlength: 80 }), escolha('Nível', 'nivel', [['A2', 'IVA 2 (A2)', 'Provas de nível A2'], ['B1', 'DSD I (B1)', 'Provas de nível B1'], ['C1', 'DSD II (B2/C1)', 'Provas de nível B2 e C1']], nivel, v => { nivel = v; }), acoes(botao('Criar turma', null, { cheio: true, tipo: 'submit' }), botao('Cancelar', '#/turmas')))) }; });
-rota('/turma/:id/pedidos', async ({ id }) => {
-  const t = await app('turma', { id }), topo = h('div', { class: 've-pilha' }), corpo = h('div', { class: 've-pilha' });
+// Who asks to come in, with answer and undo. The class page shows the first ones, the own page all of them.
+function pedidosDe(t, ate, mudou) {
+  const id = t.id, topo = h('div', { class: 've-pilha' }), corpo = h('div', { class: 've-pilha' });
   const responde = (p, aceitar) => async () => {
     if (!aceitar && !await confirma({ titulo: 'Recusar o pedido?', texto: p.nome + ' vê que o pedido não foi aceito, sem motivo. Pode pedir de novo com o código atual.', sim: 'Recusar', nao: 'Voltar aos pedidos' })) return;
     try { await app('responder', { turma: id, aluno: p.id, aceitar }); } catch (e) { troca(topo, aviso('erro', 'A resposta não foi guardada', p.nome + ' continua na lista. Nada mudou.', { fala: true })); return; }
     t.pedidos = t.pedidos.filter(x => x !== p);
-    troca(topo, aviso(aceitar ? 'sucesso' : 'info', aceitar ? p.nome + ' entrou na ' + t.nome : 'Você recusou o pedido de ' + p.nome, aceitar ? 'Já vê as tarefas. Entrou a pessoa errada? Desfaça.' : 'Foi sem querer? Desfaça.', { fala: true }), acoes(botao('Desfazer', async () => { try { await app('desfazer', { turma: id, aluno: p.id, acao: aceitar ? 'aceitar' : 'recusar' }); t.pedidos.push(p); troca(topo); diz('Desfeito'); desenha(); } catch { troca(topo, aviso('erro', 'Não dá mais para desfazer', 'Em Alunos e código você pode tirar alguém da turma.', { fala: true })); } }, { icone: 'desfazer' })));
-    desenha();
+    troca(topo, aviso(aceitar ? 'sucesso' : 'info', aceitar ? p.nome + ' entrou na ' + t.nome : 'Você recusou o pedido de ' + p.nome, aceitar ? 'Já vê as tarefas. Entrou a pessoa errada? Desfaça.' : 'Foi sem querer? Desfaça.', { fala: true }), acoes(botao('Desfazer', async () => { try { await app('desfazer', { turma: id, aluno: p.id, acao: aceitar ? 'aceitar' : 'recusar' }); t.pedidos.push(p); troca(topo); diz('Desfeito'); desenha(); mudou?.(); } catch { troca(topo, aviso('erro', 'Não dá mais para desfazer', 'Em Alunos e código você pode tirar alguém da turma.', { fala: true })); } }, { icone: 'desfazer' })));
+    desenha(); mudou?.();
   };
-  const desenha = () => troca(corpo, t.pedidos.length ? [paragrafo(t.nome + ' · ' + plural(t.pedidos.length, 'pedido', 'pedidos') + '. Aceite só quem você conhece. O código pode ter sido repassado.'), h('ul', { class: 've-lista' }, t.pedidos.map(p => h('li', { class: 've-cartao' }, h('b', null, p.nome), h('span', { class: 've-apoio' }, p.email + ' · ' + quando(p.em)), acoes(botao('Aceitar', responde(p, true), { cheio: true, 'aria-label': 'Aceitar ' + p.nome }), botao('Recusar', responde(p, false), { 'aria-label': 'Recusar ' + p.nome })))))] : vazio('turma', 'Nenhum pedido agora', 'Passe o código ' + t.codigo + ' para quem deve entrar.', botao('Alunos e código', '#/turma/' + id + '/alunos', { cheio: true })));
+  const desenha = () => troca(corpo, t.pedidos.length ? [ate ? h('h2', { class: 've-secao' }, plural(t.pedidos.length, 'pedido', 'pedidos') + ' para entrar') : paragrafo(t.nome + ' · ' + plural(t.pedidos.length, 'pedido', 'pedidos') + '. Aceite só quem você conhece. O código pode ter sido repassado.'), h('ul', { class: 've-lista' }, t.pedidos.slice(0, ate).map(p => h('li', { class: 've-cartao' }, h('b', null, p.nome), h('span', { class: 've-apoio' }, p.email + ' · ' + quando(p.em)), acoes(botao('Aceitar', responde(p, true), { cheio: true, 'aria-label': 'Aceitar ' + p.nome }), botao('Recusar', responde(p, false), { 'aria-label': 'Recusar ' + p.nome }))))), t.pedidos.length > ate ? acoes(botao('Ver todos os pedidos', '#/turma/' + id + '/pedidos')) : null] : ate ? null : vazio('turma', 'Nenhum pedido agora', 'Passe o código ' + t.codigo + ' para quem deve entrar.', botao('Alunos e código', '#/turma/' + id + '/alunos', { cheio: true })));
   desenha();
-  return { titulo: 'Pedidos para entrar', voltar: '/turma/' + id, menu: '/turmas', corpo: texto(topo, corpo) };
-});
+  return [topo, corpo];
+}
+rota('/turma/:id/pedidos', async ({ id }) => ({ titulo: 'Pedidos para entrar', voltar: '/turma/' + id, menu: '/turmas', corpo: texto(pedidosDe(await app('turma', { id }))) }));
 rota('/turma/:id/alunos', async ({ id }) => {
   const t = await app('turma', { id });
   return { titulo: 'Alunos e código', voltar: '/turma/' + id, menu: '/turmas', corpo: colunas([bloco(t.nome + ' · ' + plural(t.alunos.length, 'aluno', 'alunos'), t.alunos.length ? aosPoucos(t.alunos.map(a => () => cartao({ href: '#/turma/' + id + '/aluno/' + a.id, titulo: a.nome, detalhe: a.entregas ? plural(a.entregas, 'entrega', 'entregas') + ' · última ' + faz(a.ultima) : 'Entrou ' + faz(a.desde) + ' · nenhuma entrega' })), 15) : apoio('Ninguém entrou ainda.'))], [codigo(t),
@@ -224,11 +229,12 @@ rota('/atividade/:id', async ({ id }) => {
 });
 
 /* ---------- Analysis ---------- */
+const errosDe = (r, ate) => [r.erros.length ? r.erros.slice(0, ate).map(([e, n]) => medida(e.length > 60 ? e.slice(0, 57) + '…' : e, 'em ' + n + ' de ' + plural(r.total, 'texto', 'textos'), n / r.total)) : apoio('Nenhum erro marcado nas frases.'), apoio('Conta só o que você marcou ao corrigir. Não compara alunos entre si.')];
 const analise = async (id, atividade) => {
   const p = await app('painel');
   if (!p.turmas.length) return { titulo: 'Análise', corpo: vazio('analise', 'Ainda não há o que analisar', 'Os números aparecem depois da primeira correção publicada.', botao('Criar turma', '#/turma-nova', { cheio: true })) };
   const t = id || p.turmas[0].id, r = await app('analise', { turma: t, atividade }), x = atividade && r.atividades.find(a => a.id === atividade);
-  const erros = r.total ? bloco(r.total === 1 ? 'Erros no texto corrigido' : 'Erros nos ' + r.total + ' textos corrigidos', r.erros.length ? r.erros.map(([e, n]) => medida(e.length > 60 ? e.slice(0, 57) + '…' : e, 'em ' + n + ' de ' + r.total, n / r.total)) : apoio('Nenhum erro marcado nas frases.'), apoio('Conta só o que você marcou ao corrigir. Não compara alunos entre si.')) : aviso('info', 'Ainda não há erros para mostrar', 'Os números aparecem depois da primeira correção publicada.');
+  const erros = r.total ? bloco(r.total === 1 ? 'Erros no texto corrigido' : 'Erros nos ' + r.total + ' textos corrigidos', errosDe(r)) : aviso('info', 'Ainda não há erros para mostrar', 'Os números aparecem depois da primeira correção publicada.');
   if (x) return { titulo: 'Análise', voltar: '/analise/' + t, menu: '/analise', corpo: texto(h('h2', { class: 've-titulo' }, nome(x.titulo)), apoio(r.turma.nome + (x.prazo ? ' · até ' + prazo(x.prazo, true) : '')), bloco('Entregas', medida('Entregues', x.entregues + ' de ' + r.turma.alunos, x.entregues / r.turma.alunos), medida('Corrigidos', x.corrigidos + ' de ' + x.entregues, x.corrigidos / x.entregues)), erros, bloco('Próximo passo', acoes(x.entregues > x.corrigidos ? botao('Corrigir os que esperam', '#/correcoes', { cheio: true }) : botao('Criar atividade sobre isto', '#/atividade-nova?turma=' + t, { cheio: true }), botao('Ver a atividade', '#/atividade/' + x.id)))) };
   return { titulo: 'Análise', menu: '/analise', corpo: [p.turmas.length > 1 ? filtros('Turma', p.turmas.map(u => [u.id, u.nome]), t, v => vai('/analise/' + v)) : apoio(r.turma.nome), r.atividades.length ? colunas([bloco('Entregas', r.atividades.slice(0, 6).map(a => medida(nome(a.titulo), a.entregues + ' de ' + r.turma.alunos, a.entregues / r.turma.alunos))), erros], bloco('Por atividade', aosPoucos(r.atividades.map(a => () => cartao({ href: '#/analise/' + t + '/' + a.id, titulo: nome(a.titulo), detalhe: plural(a.corrigidos, 'corrigido', 'corrigidos') + (a.entregues > a.corrigidos ? ', ' + (a.entregues - a.corrigidos) + ' esperando' : '') })), 6))) : vazio('analise', 'Ainda não há o que analisar', 'Crie uma atividade para esta turma.', botao('Nova atividade', '#/atividade-nova?turma=' + t, { cheio: true }))] };
 };

@@ -38,6 +38,12 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | aluno | `painel`, `tarefa`, `entregar`, `pedir-retorno`, `escrito`, `escrito-guardar`, `escrito-apagar`, `pratica-guardar`, `pratica-avaliar`, `progresso`, `texto`, `cartoes`, `cartao-*`, `turma-pedir`, `turma-cancelar`, `turma-sair` |
 | professor (2F), só as próprias turmas | `painel`, `entrega`, `correcao-guardar`, `publicar`, `devolver`, `turma-criar`, `turma`, `turma-codigo`, `responder`, `desfazer`, `aluno`, `aluno-tirar`, `aluno-senha`, `atividade-*`, `analise` |
 
+Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão de outra pessoa: `409 account_changed`, nada é gravado e a página recarrega.
+
+`escrito-guardar`, `escrito-apagar`, `entregar` e `pratica-guardar` aceitam `aparelho` (id sorteado, some ao sair da conta) e `base` (a versão de onde a página partiu). Versão mais nova de outro aparelho nunca é coberta nem apagada: `409 conflict` ao guardar, `409 draft_conflict` ao entregar; a pessoa escolhe entre os dois textos.
+
+Fim da cota grátis da conta de IA: `429 daily_limit_reached`, não "tente daqui a pouco".
+
 `entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo.
 
 **Entrada:** `auth/invite-check`, `invite-accept`, `password-change`, `sessions-close`, `email-change`, `email-confirm`, `totp-change`. Cadastro aberto e entrada nova pelo Google ficam fechados, a não ser com `OPEN_SIGNUP=yes`.

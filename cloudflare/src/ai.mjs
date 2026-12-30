@@ -127,7 +127,10 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
     max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
     ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
       : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
-  }, { signal })), again, slow, slow + 45000); } catch (e) { await c.db.batch(settle(c.db, actor, day, await held(), input * calls)); throw e; }
+  }, { signal })), again, slow, slow + 45000); } catch (e) {
+    await c.db.batch(settle(c.db, actor, day, await held(), input * calls));
+    throw /\b(3036|4006)\b|daily free allocation/.test(e?.message) ? new ApiError(429, 'daily_limit_reached') : e; // the free day of the account is over: "try again soon" would be wrong
+  }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
   const spent = calls * (usage.neurons ?? (usage.prompt_tokens * RATE.input + usage.completion_tokens * RATE.output || worst)); // a dropped request still counts
   await c.db.batch([

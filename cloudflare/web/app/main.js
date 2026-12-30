@@ -83,6 +83,13 @@ async function comeca() {
   addEventListener('hashchange', () => { if (!volta && (!location.hash || location.hash.startsWith('#/'))) abre(); });
   document.querySelector('.ve-pula').addEventListener('click', e => { e.preventDefault(); const c = document.getElementById('conteudo'); if (c) { c.tabIndex = -1; c.focus(); } });
   addEventListener('online', () => sobe());
+  // Signed out, or signed in as somebody else, in another tab: this page is not theirs.
+  addEventListener('storage', e => {
+    if (e.key !== 'sprachio:eu' || !eu.id) return;
+    let agora = null;
+    try { agora = JSON.parse(e.newValue)?.user?.id; } catch { /* signed out */ }
+    if (agora !== eu.id) location.replace(agora ? '/' : '/login#/sessao');
+  });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));
   if (/^\/(datenschutz|nutzungsbedingungen)/.test(location.pathname)) return location.replace('/login#/privacidade');

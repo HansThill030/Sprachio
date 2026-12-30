@@ -81,6 +81,9 @@ async function route(c) {
 
   const actor = await loadActor(c);
   if (!actor) fail(401, 'authentication_required');
+  // Another tab may have signed in somebody else: what this page still holds belongs to the person before.
+  const page = request.headers.get('x-conta');
+  if (page && page !== actor.id) fail(409, 'account_changed');
   if (area === 'ai' && !name) return aiRoute(c, actor, false);
   if (area === 'practice' && !name) return aiRoute(c, actor, true);
   if (area === 'export' && !name && request.method === 'GET') return exportData(c, actor);

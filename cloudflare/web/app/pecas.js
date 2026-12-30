@@ -111,10 +111,10 @@ export function reclama(e, texto) {
   e.focus();
 }
 // Asks before something that cannot be taken back. Resolves to true or false.
-export function confirma({ titulo: t, texto, sim, nao = 'Cancelar', perigo }) {
+export function confirma({ titulo: t, texto, sim, nao = 'Cancelar', perigo, i }) {
   return new Promise(pronto => {
     const id = 'p' + ++conta, d = h('dialog', { class: 've-pergunta', 'aria-labelledby': id }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao', id }, t), [texto].flat().map(x => h('p', null, x)),
-      acoes(h('button', { class: 've-botao', type: 'button', autofocus: true, onclick: () => d.close('nao') }, nao), h('button', { class: 've-botao ' + (perigo ? 'perigo' : 'cheio'), type: 'button', onclick: () => d.close('sim') }, sim))));
+      acoes(h('button', { class: 've-botao', type: 'button', autofocus: true, onclick: () => d.close('nao') }, nao), h('button', { class: 've-botao ' + (perigo ? 'perigo' : 'cheio'), type: 'button', onclick: () => d.close('sim') }, i ? icone(i) : null, sim))));
     d.addEventListener('close', () => { d.remove(); pronto(d.returnValue === 'sim'); });
     document.body.append(d);
     d.showModal();

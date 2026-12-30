@@ -102,6 +102,10 @@ await steps('invitations', async () => {
   await T.at('/'); await T.title('Olá, Claudia'); await T.tap(/2 pedidos/); await T.title('Pedidos para entrar');
   await T.tap('Recusar Ben Exemplo'); await T.tap('Recusar', T.ask()); await T.sees('Você recusou o pedido de Ben Exemplo'); await T.tap('Desfazer'); await T.locator('main').getByText('Ben Exemplo').first().waitFor();
   await T.tap('Aceitar Ben Exemplo'); await T.sees('Ben Exemplo entrou na Turma Azul'); await T.tap('Aceitar Lena Beispiel'); await T.sees('Nenhum pedido agora');
+  await T.at('/turmas'); await T.title('Turma Azul'); await T.getByRole('table').getByRole('link', { name: 'Ben Exemplo' }).waitFor();
+  const tom = crypto.randomUUID(); await sql('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?2,\'Tom Test\',\'tom@example.test\',1,?1,?1)', iso(), tom).run(); await sql("INSERT INTO perfis(user_id,nome,role) VALUES(?1,'Tom Test','student')", tom).run(); await sql('INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT id,?2,?1 FROM turmas', iso(), tom).run();
+  await T.reload(); await T.sees('1 pedido para entrar'); await T.tap('Aceitar Tom Test'); await T.sees('Tom Test entrou na Turma Azul'); await T.getByRole('table').getByRole('link', { name: 'Tom Test' }).waitFor(); await T.tap('Desfazer'); await T.sees('1 pedido para entrar'); await T.tap('Recusar Tom Test'); await T.tap('Recusar', T.ask()); await T.getByText('1 pedido para entrar').waitFor({ state: 'detached' });
+  check('requests are answered on the class page too', !await T.getByRole('link', { name: 'Tom Test' }).count()); await sql("DELETE FROM \"user\" WHERE id=?1", tom).run();
   check('a refused request can be undone, then accepted', (await sql('SELECT count(*) n FROM turma_membros').first()).n === 2);
 });
 await steps('activities', async () => {
@@ -129,6 +133,20 @@ await steps('writing', async () => {
   check('after a reload the newer local text wins', await L.getByLabel('Seu texto').inputValue() === HOSTILE);
   for (let i = 0; i < 100 && (await sql('SELECT texto FROM escritos').first())?.texto !== HOSTILE; i++) await L.waitForTimeout(200);
   check('it goes up by itself when the internet is back', (await sql('SELECT texto FROM escritos').first())?.texto === HOSTILE);
+  const kept = (await sql('SELECT atualizado_em em FROM escritos').first()).em; await L.reload(); await L.title('Escrever'); await L.getByLabel('Seu texto').focus(); await L.locator('#titulo').click(); await L.at('/atividades'); await L.title('Atividades');
+  check('opening a draft writes nothing', (await sql('SELECT atualizado_em em FROM escritos').first()).em === kept);
+  // The same person on two devices, one of them without internet.
+  const two = await device(desk); await two.goto(site.origin + '/login#/entrar'); await two.type('E-mail', lena.email); await two.type('Senha', PASS); await two.tap('Entrar'); await two.title('Olá, Lena');
+  const place = L.url().includes('atividades') && '/escrever/' + encodeURIComponent((await sql('SELECT chave FROM escritos').first()).chave);
+  await two.at(place); await two.title('Escrever'); await L.at(place); await L.title('Escrever');
+  await two.type('Seu texto', 'Am Computer geschrieben.'); await two.locator('#titulo').click(); await two.sees(/Guardado às/);
+  await L.type('Seu texto', HOSTILE + ' Lena'); await L.locator('#titulo').click(); await L.sees('Este texto também mudou em outro aparelho');
+  check('two devices: the other text is not written over', (await sql('SELECT texto FROM escritos').first()).texto === 'Am Computer geschrieben.' && await L.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena');
+  await L.reload(); await L.sees('Este texto também mudou em outro aparelho'); await L.getByText('Ver o texto do outro aparelho').click(); await L.sees('Am Computer geschrieben.');
+  await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho'); await L.tap('Continuar com este'); await L.sees(/Guardado às/);
+  check('and the person chooses, before delivering', (await sql('SELECT texto FROM escritos').first()).texto === HOSTILE + ' Lena'); await two.reload(); await two.title('Escrever');
+  check('the other device then opens the chosen text', await two.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena'); await two.context().close();
+  await L.type('Seu texto', HOSTILE); await L.locator('#titulo').click(); await L.sees(/Guardado às/);
   await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
   lost = '/app/entregar';
   await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); lost = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto chegou');
@@ -255,6 +273,19 @@ await steps('administration', async () => {
   check('the account and its texts are gone', !await sql('SELECT 1 x FROM "user" WHERE email=?1', lena.email).first() && (await sql('SELECT count(*) n FROM historico').first()).n === 0 && !await sql('SELECT 1 x FROM convites WHERE email=?1', lena.email).first());
   await A.menu('Registro'); await A.sees('Suspendeu a conta'); check('the record names no erased person', !/Lena/.test(await text(A)));
   await A.setViewportSize({ width: 390, height: 844 }); await A.sees('Use um computador'); check('administration asks for a wide screen', true); await A.setViewportSize(desk.viewport);
+});
+await steps('another person in the same browser', async () => {
+  const one = await device(desk), enter = async (p, who, name) => { await p.goto(site.origin + '/login#/entrar'); await p.type('E-mail', who.email); await p.type('Senha', PASS); await p.tap('Entrar'); await p.title(name); };
+  await enter(one, ben, 'Olá, Ben'); await one.at('/escrever/livre'); await one.title('Escrever livre'); await one.type('Seu texto', 'Geheimer Text von Ben');
+  await sql('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(\'mia\',\'Mia Muster\',\'mia@example.test\',1,?1,?1)', iso()).run(); await sql("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES('a2','mia','credential','mia',?1,?2,?2)", await hashPassword(PASS), iso()).run(); await sql("INSERT INTO perfis(user_id,nome,role) VALUES('mia','Mia Muster','student')").run();
+  // Signed in as Mia by the server only: this page still thinks it is Ben's.
+  const swap = email => one.evaluate(async p => (await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) })).status, { email, password: PASS }), r = await swap('mia@example.test');
+  await one.locator('#titulo').click(); await one.title('Olá, Mia');
+  check('what one person wrote never goes up as somebody else', r === 200 && !await sql("SELECT 1 x FROM escritos WHERE user_id='mia'").first() && !/Geheimer/.test(await text(one)), r);
+  await swap(ben.email); await one.reload(); await one.title('Olá, Ben'); await one.at('/escrever/livre'); await one.title('Escrever livre');
+  check('and waits on the device for its author', await one.getByLabel('Seu texto').inputValue() === 'Geheimer Text von Ben');
+  const tab = await one.context().newPage(); await tab.goto(site.origin + '/#/conta'); await tab.getByRole('button', { name: 'Sair da conta' }).click(); await one.sees('Entre de novo');
+  check('signing out in one tab closes the other', !/Geheimer/.test(await text(one))); await one.context().close();
 });
 await steps('leaving', async () => {
   await T.at('/'); await T.reload(); await T.title('Olá, Claudia');

@@ -2,7 +2,7 @@
 import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
 import { icone, aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, legenda, campo, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera } from './pecas.js';
 import { mostra } from './main.js';
-import { busca, editor, esquece, apaga } from './rascunho.js';
+import { busca, editor, esquece, apaga, origem } from './rascunho.js';
 import { caixaEnunciado, chegou, retorno, soltas } from './aluno.js';
 import { ACERVO, PROVAS, enunciado, prova, lista as pontosDe, LIVRE } from './acervo.js';
 
@@ -54,7 +54,7 @@ const tipoDe = chave => { const [tipo, id] = chave.split(':'); return tipo === '
 async function escreverPratica(chave) {
   const x = tipoDe(chave);
   if (!x) throw new Falha(404, 'not_found');
-  const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto || '', min: x.min });
+  const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto || '', min: x.min, outra: r?.outra });
   return { titulo: x.livre ? 'Escrever livre' : 'Escrever', voltar: x.livre ? '/praticar' : '/enunciado/' + x.id, menu: '/praticar', corpo: h('div', { class: x.livre ? 've-texto ve-pilha' : 've-escrever' }, x.livre ? null : h('div', { class: 've-pilha' }, h('h2', { class: 've-secao' }, nome(x.titulo)), caixaEnunciado(x.texto)),
     h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera' }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); }, { texto: true })))) };
 }
@@ -64,11 +64,12 @@ export { abreEditor as escrever };
 rota('/conferir/:chave', async ({ chave }) => {
   const x = tipoDe(chave), r = await busca(chave);
   if (!x || !r?.texto?.trim()) { vai('/praticar'); return null; }
+  if (r.outra) { vai('/escrever/' + encodeURIComponent(chave)); return null; } // two versions: choose first
   const pontos = x.livre ? LIVRE : pontosDe(x.forma), feitos = pontos.map(() => false), id = novoId();
   const autoavaliacao = () => ({ itens: pontos.map(p => p[0]), feitos });
   const guarda = botao(x.livre ? 'Guardar em Progresso' : 'Ver o que revisar', async () => {
     const n = palavras(r.texto);
-    await app('pratica-guardar', { id, chave, nivel: x.nivel || await nivelMeu(), tipo: x.texto || 'Texto livre', titulo: x.titulo, texto: r.texto, min_palavras: x.min, autoavaliacao: autoavaliacao() });
+    await app('pratica-guardar', { id, chave, nivel: x.nivel || await nivelMeu(), tipo: x.texto || 'Texto livre', titulo: x.titulo, texto: r.texto, min_palavras: x.min, autoavaliacao: autoavaliacao(), ...origem(chave) });
     esquece(chave);
     mostra(resultado({ id, x, chave, texto: r.texto, n, pontos, feitos }));
   }, { cheio: true });
@@ -200,7 +201,7 @@ async function fazProva(chave) {
   const x = propria || { titulo: t.titulo, texto: t.enunciado, min: t.min_palavras || 0, minutos: t.prova_min }, onde = t ? '/tarefa/' + id : '/simulados', r = await busca(chave);
   if (!r || t?.entrega) { vai(onde === '/simulados' && !r ? '/simulado/' + id : onde); return null; }
   let resta = r.dados.resta, ultimo = Date.now(), escondido = false, acabou = false, livre = false;
-  const ed = editor({ chave, titulo: x.titulo, dados: r.dados, texto: r.texto, min: x.min, altura: 14 }), relogio = h('span', { class: 've-relogio' }), alerta = h('div'), corpo = h('div', { class: 've-pilha' });
+  const ed = editor({ chave, titulo: x.titulo, dados: r.dados, texto: r.texto, min: x.min, altura: 14, outra: r.outra }), relogio = h('span', { class: 've-relogio' }), alerta = h('div'), corpo = h('div', { class: 've-pilha' });
   const conta = () => { const agora = Date.now(); if (resta != null) resta -= (agora - ultimo) / 1000; ultimo = agora; };
   const mostraRelogio = () => { if (resta == null) return troca(relogio, icone('prazo'), 'Sem relógio'); relogio.classList.toggle('pouco', resta <= 300); troca(relogio, icone(escondido ? 'esconder' : 'prazo'), escondido && resta > 300 ? 'Relógio escondido' : 'Faltam ' + min(resta) + ' min'); };
   const avisados = new Set([10, 5].filter(m => resta != null && resta <= m * 60));
@@ -221,14 +222,14 @@ async function fazProva(chave) {
     if (!txt.trim()) { diz('Não há texto para entregar.'); return; }
     if (t) {
       try { await app('entregar', { tarefa: id, texto: txt }); } catch (e) { if (!e.rede) throw e; livre = true; ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
-      livre = true; ed.para(); esquece(chave); apaga(chave);
+      livre = true; ed.para(); apaga(chave);
       return mostra({ ...chegou(t), titulo: 'Simulado entregue' });
     }
     await guardaResultado(txt);
     livre = true; ed.para(); esquece(chave);
     vai('/simulado-feito/' + hid);
   };
-  const hid = novoId(), guardaResultado = txt => app('pratica-guardar', { id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos });
+  const hid = novoId(), guardaResultado = txt => app('pratica-guardar', { id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos, ...origem(chave) });
   // The timed text stays as it was, in Progress. The same page goes on without a clock.
   const semRelogio = async () => {
     const txt = ed.texto();
@@ -284,7 +285,7 @@ rota('/cartao/:id', async ({ id }) => {
   if (!c) throw new Falha(404, 'not_found');
   return { titulo: novo ? 'Novo cartão' : 'Um cartão', voltar: '/vocabulario', menu: '/praticar', corpo: texto(formulario(async d => { await app('cartao-guardar', { id: c.id, wort: d.wort, bedeutung: d.bedeutung, beispiel: d.beispiel }); vai('/vocabulario?feito=guardado'); },
     campo({ rotulo: 'Palavra em alemão', nome: 'wort', de: true, valor: c.wort, ajuda: 'Substantivo: escreva com o artigo.', required: true, maxlength: 200, autocapitalize: 'none', spellcheck: 'false' }), campo({ rotulo: 'O que quer dizer', nome: 'bedeutung', valor: c.bedeutung, ajuda: 'Do jeito que você entende.', required: true, maxlength: 1000 }), campo({ rotulo: 'Uma frase sua (opcional)', nome: 'beispiel', de: true, valor: c.beispiel || '', ajuda: 'Ajuda a lembrar.', maxlength: 1000, spellcheck: 'false' }),
-    acoes(botao(novo ? 'Guardar cartão' : 'Guardar', null, { cheio: true, tipo: 'submit' }), botao('Cancelar', '#/vocabulario'), novo ? null : botao('Excluir o cartão', async () => { if (await confirma({ titulo: 'Excluir o cartão?', texto: c.wort + ' sai do seu vocabulário. As revisões dele também somem. Não dá para desfazer.', sim: 'Excluir', nao: 'Manter o cartão', perigo: true })) { await app('cartao-excluir', { id }); vai('/vocabulario?feito=excluido'); } }, { texto: true, icone: 'excluir' })))) };
+    acoes(botao(novo ? 'Guardar cartão' : 'Guardar', null, { cheio: true, tipo: 'submit' }), botao('Cancelar', '#/vocabulario'), novo ? null : botao('Excluir o cartão', async () => { if (await confirma({ titulo: 'Excluir o cartão?', texto: c.wort + ' sai do seu vocabulário. As revisões dele também somem. Não dá para desfazer.', sim: 'Excluir', nao: 'Manter o cartão', perigo: true, i: 'excluir' })) { await app('cartao-excluir', { id }); vai('/vocabulario?feito=excluido'); } }, { texto: true, icone: 'excluir' })))) };
 });
 
 /* ---------- Progress ---------- */

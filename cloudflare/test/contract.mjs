@@ -309,7 +309,7 @@ export async function runContract(app, env, origin, part) {
     if (part !== 1) {
     /* ---------- real provider, with a stand-in for the model ---------- */
     const seen = [], reply = { text: '{}', finish: 'stop', neurons: 20 };
-    changes = { AI_PROVIDER: 'workers-ai', AI_SECOND_REQUEST: 'yes', AI: { run: async (model, input) => { seen.push({ model, input }); if (reply.wait) await new Promise(y => setTimeout(y, reply.wait)); if (reply.busy) { reply.busy--; throw new Error('3040: Capacity temporarily exceeded, please try again.'); } if (reply.fail) throw new Error('down'); return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } }; } } };
+    changes = { AI_PROVIDER: 'workers-ai', AI_SECOND_REQUEST: 'yes', AI: { run: async (model, input) => { seen.push({ model, input }); if (reply.wait) await new Promise(y => setTimeout(y, reply.wait)); if (reply.busy) { reply.busy--; throw new Error('3040: Capacity temporarily exceeded, please try again.'); } if (reply.fail) throw new Error(reply.fail === true ? 'down' : reply.fail); return { choices: [{ message: { content: reply.text }, finish_reason: reply.finish }], usage: { neurons: reply.neurons } }; } } };
     const dayKey = iso().slice(0, 10), used = async () => (await sql('SELECT neurons FROM ai_neurons_day WHERE day=?1', dayKey).first())?.neurons || 0;
     await consent(B);
     const before = await used();
@@ -335,6 +335,8 @@ export async function runContract(app, env, origin, part) {
     reply.finish = 'stop'; reply.fail = true;
     ok('model outage is reported and closed as failure', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 503 && (await sql("SELECT count(*) n FROM ai_reservations WHERE user_id=?1 AND outcome='failure'", B.id).first()).n === 2);
     ok('an error that would only repeat is not asked again', seen.length === sofar + 2);
+    reply.fail = '4006: you have used up your daily free allocation of 10,000 neurons';
+    ok('when the free day of the account is over, the page can say so', (r = await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && r.data.error === 'daily_limit_reached' && seen.pop() && seen.length === sofar + 2, r);
     reply.fail = false; reply.busy = 1;
     const cost = await used();
     r = await call(B, 'POST', 'practice', { texto: 'x' });

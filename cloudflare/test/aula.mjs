@@ -10,7 +10,7 @@ let env = base;
 const ok = (name, pass, detail) => { results.push(!!pass); if (!pass) log('FAIL', name, JSON.stringify(detail)?.slice(0, 400) || ''); };
 const sql = (q, ...a) => DB.prepare(q).bind(...a), uid = () => crypto.randomUUID();
 async function call(who, path, body) {
-  const res = await app.fetch(new Request(origin + '/api/v1/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(who?.cookie ? { Cookie: who.cookie } : {}) }, body: JSON.stringify(body || {}) }), env, { waitUntil: p => jobs.push(p) });
+  const res = await app.fetch(new Request(origin + '/api/v1/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(who?.cookie ? { Cookie: who.cookie } : {}), ...(who?.page ? { 'X-Conta': who.page } : {}) }, body: JSON.stringify(body || {}) }), env, { waitUntil: p => jobs.push(p) });
   const set = res.headers.getSetCookie().pop();
   if (who && set) who.cookie = set.split(';')[0];
   return { status: res.status, data: await res.json(), error: null };
@@ -81,6 +81,20 @@ const key = 'tarefa:' + T.id, text = 'Ich finde das wichtig, weil wir sprechen j
 await on(lena, 'escrito-guardar', { chave: key, titulo: 'Leserbrief', dados: {}, texto: text });
 ok('the draft is kept, and only for its author', (await on(lena, 'escrito', { chave: key })).data.texto === text && (await on(ben, 'escrito', { chave: key })).data === null && (await on(lena, 'painel')).data.escritos[0].palavras > 5);
 ok('strange draft names are refused', (await on(lena, 'escrito-guardar', { chave: 'x', titulo: 'x', texto: '' })).status === 400);
+{ // two devices, one draft
+  const P1 = 'phone-0001', P2 = 'laptop-001', put = async (aparelho, base, texto) => await new Promise(y => setTimeout(y, 3)) || on(lena, 'escrito-guardar', { chave: 'livre:zwei', titulo: 'x', texto, aparelho, base });
+  const a = (await put(P1, null, 'eins')).data.em, b = (await put(P2, a, 'zwei')).data.em, late = await put(P1, a, 'drei');
+  ok('an older version from another device writes over nothing', late.status === 409 && late.data.error === 'conflict' && (await on(lena, 'escrito', { chave: 'livre:zwei' })).data.texto === 'zwei', late);
+  ok('the same device goes on without asking', (await put(P2, a, 'zwei!')).status === 200);
+  await on(lena, 'escrito-apagar', { chave: 'livre:zwei', aparelho: P1, base: a });
+  ok('throwing away an old version keeps the newer one', (await on(lena, 'escrito', { chave: 'livre:zwei' })).data?.texto === 'zwei!');
+  ok('after choosing, the chosen text is kept', b && (await put(P1, (await on(lena, 'escrito', { chave: 'livre:zwei' })).data.atualizado_em, 'drei')).status === 200);
+  await on(lena, 'escrito-apagar', { chave: 'livre:zwei' });
+  await on(lena, 'escrito-guardar', { chave: key, titulo: 'Leserbrief', texto: 'anderer Text', aparelho: P2 });
+  const r = await on(lena, 'entregar', { tarefa: T.id, texto: text, aparelho: P1, base: a });
+  ok('a text written elsewhere stops the delivery until the person chooses', r.data.error === 'draft_conflict' && (await on(lena, 'escrito', { chave: key })).data.texto === 'anderer Text' && (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0, r);
+}
+ok('a page of somebody else is refused', (await call({ cookie: ben.cookie, page: lena.id }, 'app/escrito-guardar', { chave: 'livre', titulo: 'x', texto: 'von Lena' })).data.error === 'account_changed' && (await on(ben, 'escrito', { chave: 'livre' })).data === null && (await call({ cookie: ben.cookie, page: ben.id }, 'app/painel', {})).status === 200);
 const twice = await Promise.all([1, 2].map(() => on(lena, 'entregar', { tarefa: T.id, texto: text })));
 ok('delivering twice leaves one text', twice.every(x => x.data.estado === 'entregue') && (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1, twice.map(x => x.data));
 ok('delivering clears the draft and tells both', (await on(lena, 'escrito', { chave: key })).data === null && (await on(lena, 'avisos')).data.some(x => x.tipo === 'entregue') && (await on(weber, 'avisos')).data.filter(x => x.tipo === 'entrega').length === 1);
