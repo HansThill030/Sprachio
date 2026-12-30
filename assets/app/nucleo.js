@@ -24,7 +24,7 @@ export async function api(caminho, corpo, tempo = 25000) {
   try {
     r = await fetch('/api/v1/' + caminho, { cache: 'no-store', signal: AbortSignal.timeout(tempo), headers: { ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }), ...(eu.id ? { 'X-Conta': eu.id } : {}) }, ...(corpo === undefined ? {} : { method: 'POST', body: JSON.stringify(corpo) }) });
   } catch { throw new Falha(0, 'sem_rede'); }
-  const d = await r.json().catch(() => null);
+  const d = await r.json().catch(() => { if (r.ok && r.status !== 204) throw new Falha(0, 'sem_rede'); return null; }); // cut off half-way: no answer, not an empty one
   if (d?.error === 'account_changed') location.replace('/'); // somebody else signed in in another tab
   if (!r.ok) throw new Falha(r.status, d?.error || 'erro');
   return d;

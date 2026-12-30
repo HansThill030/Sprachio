@@ -1,5 +1,5 @@
 {
- "commit": "1452ba49106f55a67b69bc503f50efb6d0018f3b",
+ "commit": "414b35bf0902a479a9bc61a35f45a54c69448032",
  "files": {
   "assets/_headers": "94fae167af9d3a7f1b53cc703339aaecc5e2c5f9b09a571d0ad453ef043cc22b",
   "assets/admin-access.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
@@ -19,7 +19,7 @@
   "assets/professor.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/reset-password.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
-  "assets/service-worker.js": "46a59f9eaf1bed452348dace07b23a6ab61e187f138ebc54dde6401bcd32e5f3",
+  "assets/service-worker.js": "451699ecb5f820d7a01b649c5aafbd815f109a98e7c6fc60c70ec6ea9f73e99e",
   "assets/trainer-hub.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/trainer.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/vokabeln.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
@@ -36,7 +36,7 @@
   "assets/app/entrada.js": "387ce6d56f10b88d8d2e08e69caa25ba70ceda7e240ce7bf49a9ee5e7fae2b01",
   "assets/app/icones.js": "cee172ff695def033339c865cf4df536cf7ade3a998d5e9d91585199c433b569",
   "assets/app/main.js": "e60fb4f8717c4996a35a79e82d0aad7924ea3475bd397dc948f472af9a4d3eb0",
-  "assets/app/nucleo.js": "ba96636d62b2877fa2da3af831def454c435fdf4e878e588a8a1798d197e3675",
+  "assets/app/nucleo.js": "f396f7ee1d9ac84af1a1b3447817a48dc1c6980bf9dfbfb9b4cb67c84387c34a",
   "assets/app/pecas.css": "a8009581057215c0460be568f03b98596dc1434e94473dd90b66d362da6026be",
   "assets/app/pecas.js": "6e3ee3ff34aee6e6de7da1e974526c19a1ac2f6a589bd98a0b5789f13084ae85",
   "assets/app/praticar.js": "2226e258c43231299324d8197065ab3682c867a794fcf6a7e7acf9da19ad36c7",
