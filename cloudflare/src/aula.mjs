@@ -185,15 +185,17 @@ const pupil = {
   // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async 'escrito-guardar'(c, a, b) {
     const chave = key(b.chave), mim = device(b.aparelho), base = since(b.base), texto = text(b.texto, 20000, 0), em = iso();
-    const dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined });
+    const revisao = b.revisao === undefined ? undefined : uuid(b.revisao), anterior = b.anterior === undefined ? null : uuid(b.anterior);
+    const dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined, revisao });
     const [, r] = await c.db.batch([keepOther(c, a, chave, DRAFT, em, mim, base, 'x.user_id=?1 AND x.chave=?3', texto), q(c, `INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em)
       SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100
       ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,
         atualizado_em=CASE WHEN excluded.atualizado_em>escritos.atualizado_em THEN excluded.atualizado_em
           ELSE strftime('%Y-%m-%dT%H:%M:%fZ',escritos.atualizado_em,'+0.001 seconds') END
-      WHERE escritos.atualizado_em IS ?8 OR (escritos.texto=excluded.texto AND escritos.dados=excluded.dados AND escritos.titulo=excluded.titulo)
+      WHERE escritos.atualizado_em IS ?8 OR (escritos.texto=excluded.texto AND json_remove(escritos.dados,'$.revisao')=json_remove(excluded.dados,'$.revisao') AND escritos.titulo=excluded.titulo)
+        OR (?10 IS NOT NULL AND json_extract(escritos.dados,'$.revisao')=?10 AND json_extract(escritos.dados,'$.de')=?7)
         OR (?9=0 AND (?7 IS NULL OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto))
-      RETURNING atualizado_em em`, a.id, chave, text(b.titulo, 200), dados, texto, em, mim, base, Number(hasRevision(b.revisao)))]);
+      RETURNING atualizado_em em`, a.id, chave, text(b.titulo, 200), dados, texto, em, mim, base, Number(!!revisao), anterior)]);
     if (r.results[0]) return r.results[0];
     return fail(409, await q(c, 'SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2', a.id, b.chave).first() ? 'conflict' : 'too_many_drafts');
   },

@@ -12,7 +12,7 @@ export const origem = (chave, base = local.ler('texto:' + chave)?.base ?? null) 
 function envia(k, v) {
   if (k.startsWith('versao:')) return app('versao-guardar', { id: k.slice(7), chave: v.chave, texto: v.texto });
   if (k.startsWith('correcao:')) return app('correcao-guardar', { id: k.slice(9), correcao: v.valor, ...origem(k, v.base ?? null) });
-  if (k.startsWith('texto:')) return app('escrito-guardar', { chave: k.slice(6), titulo: v.titulo, dados: v.dados, texto: v.texto, aparelho: aparelho(), base: v.base ?? null, revisao: v.revisao ?? novoId() });
+  if (k.startsWith('texto:')) return app('escrito-guardar', { chave: k.slice(6), titulo: v.titulo, dados: v.dados, texto: v.texto, aparelho: aparelho(), base: v.base ?? null, revisao: v.revisao ?? novoId(), anterior: v.anterior });
   throw new Falha(400, 'invalid_draft');
 }
 const revisao = v => v?.revisao ?? v?.em;
@@ -39,7 +39,7 @@ function sobeChave(k) {
       if (conta !== eu.id) break;
       const atual = local.ler(k);
       if (atual && revisao(atual) === revisao(v)) local.por(k, { ...atual, falta: false, base: recibo.em });
-      else if (atual?.falta && atual.editor === v.editor && atual.base === v.base) local.por(k, { ...atual, base: recibo.em });
+      else if (atual?.falta && (atual.editor === v.editor || atual.anterior === revisao(v)) && atual.base === v.base) local.por(k, { ...atual, base: recibo.em });
     }
     return recibo;
   })().finally(() => enviando.delete(id));
@@ -97,7 +97,8 @@ export async function apaga(chave, base) {
 // Keeps a value: at once here, some seconds later on the server. `estado` tells the page in words.
 export function guarda(k, estado, briga, base0) {
   const editor = novoId();
-  let base = local.ler(k)?.base ?? base0;
+  const inicial = local.ler(k);
+  let base = inicial?.base ?? base0, anterior = inicial?.revisao;
   let relogio, vivo = true, parado = false, encerrado = false;
   const sobeEste = async () => {
     clearTimeout(relogio); relogio = null;
@@ -138,16 +139,16 @@ export function guarda(k, estado, briga, base0) {
       if (encerrado) return;
       const atual = local.ler(k);
       if (atual?.editor === editor) base = atual.base;
-      local.por(k, { ...v, base, editor, revisao: novoId(), em: new Date().toISOString(), falta: true });
+      local.por(k, { ...v, base, anterior, editor, revisao: novoId(), em: new Date().toISOString(), falta: true });
       if (!relogio) relogio = setTimeout(sobeEste, 5000);
     },
     // The person has chosen between two versions: from here on this is the base.
     segue(novaBase) {
-      parado = false; base = novaBase;
+      parado = false; base = novaBase; anterior = undefined;
       const atual = local.ler(k);
-      if (atual?.editor === editor) local.por(k, { ...atual, base });
+      if (atual?.editor === editor) local.por(k, { ...atual, base, anterior });
     },
-    adota(v) { base = v.base; },
+    adota(v) { base = v.base; anterior = v.revisao; },
     pausa() { parado = true; },
     agora: sobeEste, para: () => { encerrado = true; para(); }
   };

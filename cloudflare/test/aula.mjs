@@ -107,16 +107,18 @@ ok('strange draft names are refused', (await on(lena, 'escrito-guardar', { chave
 }
 {
   const chave = 'livre:duas-abas', aparelho = 'same-browser', titulo = 'Rascunho de teste';
-  const put = (base, texto) => on(lena, 'escrito-guardar', { chave, titulo, texto, aparelho, base, revisao: uid() });
+  const put = (base, texto, revisoes = {}) => on(lena, 'escrito-guardar', { chave, titulo, texto, aparelho, base, revisao: uid(), ...revisoes });
   const inicial = (await put(null, 'Erster Text.')).data.em;
   const textos = ['Erste Änderung.', 'Zweite Änderung.'];
   const resultados = await Promise.all(textos.map(texto => put(inicial, texto)));
   const vencedor = resultados.findIndex(x => x.status === 200), salvo = await on(lena, 'escrito', { chave });
   ok('two tabs editing the same base cannot both save', vencedor >= 0 && resultados[1 - vencedor].data.error === 'conflict' && salvo.data.texto === textos[vencedor] && salvo.data.atualizado_em > inicial, resultados);
-  const repetir = await put(inicial, salvo.data.texto);
+  const revisao = uid(), repetir = await put(inicial, salvo.data.texto, { revisao });
   ok('retrying the same edit after losing its response is acknowledged', repetir.status === 200 && (await on(lena, 'escrito', { chave })).data.texto === salvo.data.texto);
+  const texto = 'Weiter aus dem anderen Tab.', retomada = await put(inicial, texto, { anterior: revisao });
+  ok('a tab can continue an exact adopted revision before seeing its receipt', retomada.status === 200 && (await on(lena, 'escrito', { chave })).data.texto === texto);
   const apagar = await on(lena, 'escrito-apagar', { chave, aparelho, base: inicial, revisao: uid() });
-  ok('trying to discard an outdated copy reports conflict and retains the current draft', apagar.status === 409 && (await on(lena, 'escrito', { chave })).data.texto === salvo.data.texto);
+  ok('trying to discard an outdated copy reports conflict and retains the current draft', apagar.status === 409 && (await on(lena, 'escrito', { chave })).data.texto === texto);
   await on(lena, 'escrito-apagar', { chave });
 }
 ok('a page of somebody else is refused', (await call({ cookie: ben.cookie, page: lena.id }, 'app/escrito-guardar', { chave: 'livre', titulo: 'x', texto: 'von Lena' })).data.error === 'account_changed' && (await on(ben, 'escrito', { chave: 'livre' })).data === null && (await call({ cookie: ben.cookie, page: ben.id }, 'app/painel', {})).status === 200);
