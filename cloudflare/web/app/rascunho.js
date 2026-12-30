@@ -112,7 +112,7 @@ function compara(a, b, nomeA, nomeB, lang = 'de') {
   const lado = (nome, n) => { const t = h('p', { lang, class: 've-leitura ve-papel ve-versao', tabindex: '0', role: 'group', 'aria-label': nome }); let so = 0, junto = ''; const solta = () => { if (junto) por(t, [h('mark', null, junto)]); junto = ''; };
     for (const [x, de] of p) { if (de && de !== n) continue; if (de && x.trim()) { junto += x; so++; } else if (junto && !x.trim()) junto += x; else { const e = junto.match(/\s+$/)?.[0] || ''; junto = junto.trimEnd(); solta(); por(t, [e, x]); } }
     solta();
-    return h('div', { class: 've-pilha' }, h('h3', null, nome), t.firstChild ? t : apoio('Vazio'), apoio(so ? plural(so, 'palavra só aqui', 'palavras só aqui') : 'Nada que falte no outro')); };
+    return h('div', { class: 've-pilha' }, h('p', { class: 've-parte', 'aria-hidden': 'true' }, nome), t.firstChild ? t : apoio('Vazio'), apoio(so ? plural(so, 'palavra só aqui', 'palavras só aqui') : 'Nada que falte no outro')); };
   return h('div', { class: 've-lado-a-lado' }, lado(nomeA, 1), lado(nomeB, 2));
 }
 // Puts a text aside before it leaves the screen. False: neither this device nor the server took it, so nothing may change.
