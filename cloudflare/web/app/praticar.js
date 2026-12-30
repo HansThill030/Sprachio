@@ -1,5 +1,5 @@
 // Practice alone: library, free writing, self check, paper sheets, mock exams, cards, progress. Works without any automatic correction.
-import { h, eu, app, recibo, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
+import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
 import { icone, aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, legenda, campo, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera } from './pecas.js';
 import { mostra } from './main.js';
 import { busca, editor, esquece, apaga, origem, sobra, aguardaRascunho } from './rascunho.js';

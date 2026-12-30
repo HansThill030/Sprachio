@@ -76,8 +76,10 @@ export async function sair() {
   try {
     if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed');
   } catch (e) {
-    troca(palco, moldura({ titulo: e.rede ? 'Sem internet' : 'Não deu para sair', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
-    return;
+    if (e.status !== 401) {
+      troca(palco, moldura({ titulo: e.rede ? 'Sem internet' : 'Você ainda não saiu', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
+      return;
+    }
   }
   for (const k of local.chaves()) local.tirar(k);
   try { localStorage.removeItem('sprachio:eu'); sessionStorage.clear(); } catch { /* private window */ }
