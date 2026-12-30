@@ -13,7 +13,7 @@
   "compatibility_date": "2026-12-25",
   "compatibility_flags": ["nodejs_compat"],
   "ai": { "binding": "AI" },
-  "vars": { "AI_PROVIDER": "workers-ai" },
+  "vars": { "AI_PROVIDER": "workers-ai", "AI_SECOND_REQUEST": "yes" },
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },

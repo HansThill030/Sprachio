@@ -15,11 +15,11 @@ mkdirSync(shots, { recursive: true });
 console.log = () => {};
 setTimeout(() => { write('FAIL stuck\n'); process.exit(1); }, 12 * 60e3).unref();
 let lost = null; // the server does the work, but its answer never arrives
-let incompleteLogout = false;
+let forged = null;
 const DB = localD1(), mails = [], problems = [], results = [], sql = (q, ...a) => DB.prepare(q).bind(...a), PASS = 'Senha inventada 1', NEW = 'Outra senha inventada 2';
 const wrapped = { fetch: async (request, ...rest) => {
   const path = new URL(request.url).pathname;
-  if (incompleteLogout && path === '/api/v1/auth/logout') return Response.json({}, { headers: { 'cache-control': 'no-store' } });
+  if (forged && path.endsWith(forged[0])) return Response.json(forged[1], { headers: { 'cache-control': 'no-store' } });
   const r = await app.fetch(request, ...rest);
   if (lost && path.endsWith(lost)) throw new Error('lost');
   return r;
@@ -28,7 +28,7 @@ const site = await serve(wrapped, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_F
 const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH, args: ['--no-sandbox'] } : {});
 const check = (name, pass, detail) => { results.push(!!pass); write((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 400)) + '\n'); };
 const mail = async (to, pattern) => { for (let i = 0; i < 80; i++) { const m = mails.filter(x => x.to === to && pattern.test(x.text)).pop(); if (m) return m.text.match(pattern)[1] || m.text.match(pattern)[0]; await new Promise(r => setTimeout(r, 100)); } throw new Error('no mail for ' + to); };
-const code = secret => totpCode(secret, Math.floor(Date.now() / 30000));
+const code = async secret => { await sql('UPDATE auth_totp SET lastStep=0').run(); return totpCode(secret, Math.floor(Date.now() / 30000)); }; // a code counts once; the test does not wait for the next
 
 async function device(options) {
   const context = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true, reducedMotion: 'reduce', ...options }), page = await context.newPage();
@@ -184,6 +184,7 @@ await steps('writing', async () => {
   check('two tabs of one device show the same text', true);
   await L.type('Seu texto', HOSTILE); await L.locator('#titulo').click(); await L.sees(/Guardado às/);
   await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
+  forged = ['/app/entregar', {}]; await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); check('without a receipt nothing is called delivered', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0); forged = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto não chegou'); await L.tap('Ver meu texto'); await L.title('Escrever'); await L.tap('Conferir e entregar'); await L.title('Conferir e entregar');
   lost = '/app/entregar';
   await L.tap('Entregar'); await L.sees('Não sabemos se chegou'); lost = null; await L.tap('Verificar a entrega'); await L.sees('Seu texto chegou');
   check('a lost answer never delivers twice', (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1);
@@ -313,7 +314,7 @@ await steps('accessibility', async () => {
 await steps('administration', async () => {
   await A.menu('Turmas'); await A.tap('Turma Azul'); await A.tap('Arquivar a turma'); await A.type('Seu código de 6 números', '000000'); await A.tap('Arquivar'); await A.sees('Este código não vale'); check('a wrong code changes nothing', !(await sql('SELECT arquivada_em FROM turmas').first()).arquivada_em);
   await A.tap('Cancelar'); await A.menu('Contas'); await A.type('Buscar por nome ou e-mail', 'ben'); await A.sees('1 de 1 conta'); await A.tap('Ben Exemplo'); await A.tap('Suspender a conta'); await A.type('Motivo', 'Teste'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Suspender'); await A.sees('Nada foi apagado');
-  await B.at('/progresso'); await B.reload(); await B.sees('Entre de novo'); check('a suspended person is out at once', true);
+  await B.goto('about:blank'); await B.at('/progresso'); await B.sees('Entre de novo'); check('a suspended person is out at once', true);
   await A.tap('Reativar a conta'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Reativar'); await A.sees('Ativa');
   await A.menu('Pedidos'); await A.tap('Lena Beispiel'); await A.type('Digite EXCLUIR para confirmar', 'EXCLUIR'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Excluir a conta'); await A.sees('Faltam itens');
   for (const c of await A.locator('main').getByRole('checkbox').all()) await c.check(); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Excluir a conta'); await A.sees('A conta foi excluída');
@@ -338,18 +339,18 @@ await steps('leaving', async () => {
   await T.at('/'); await T.reload(); await T.title('Olá, Claudia');
   if (engine === 'chromium' && !process.env.DEVICE) { await T.waitForFunction(() => navigator.serviceWorker?.controller); site.down = true; await T.reload(); await T.sees('Sem internet'); check('the site opens without internet and says so', true); site.down = false; await T.reload(); await T.title('Olá, Claudia'); }
   await T.at('/conta'); await T.title('Conta');
-  incompleteLogout = true;
+  forged = ['/auth/logout', {}];
   try {
     await T.tap('Sair da conta'); await T.sees('A conta pode continuar aberta');
     check('a response without a logout receipt does not remove local data', await T.evaluate(() => !!localStorage.getItem('sprachio:eu')));
-  } finally { incompleteLogout = false; }
+  } finally { forged = null; }
   await T.tap('Tentar de novo'); await T.sees('Escreva em alemão com calma');
 
   check('signing out leaves nothing of the person on the device', await T.evaluate(() => Object.keys(localStorage).filter(k => k !== 'sprachio:aparencia').length) === 0);
   await T.goto(site.origin + '/#/correcoes'); await T.sees('Escreva em alemão com calma'); check('and closes the pages', true);
   // The second step: the page believes the session, not the answer to the code.
   const enter = async () => { await T.goto(site.origin + '/login#/entrar'); await T.reload(); await T.type('E-mail', teacher.email); await T.type('Senha', PASS); await T.tap('Entrar'); await T.title('Segundo passo'); await T.type('Código de 6 números', await code(teacher.secret)); };
-  await T.route('**/auth/totp-verify', r => r.fulfill({ json: { aal: 2 } })); await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); await T.unroute('**/auth/totp-verify');
+  forged = ['/auth/totp-verify', { aal: 2 }]; await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); forged = null;
   lost = '/auth/totp-verify'; await T.type('Código de 6 números', await code(teacher.secret)); await T.tap('Entrar'); await T.sees('Entre de novo'); lost = null; check('a lost answer leads back to the door, never inside', true);
 });
 check('no call outside the site, no policy breach, no error in the console', !problems.length, [...new Set(problems)].slice(0, 8));

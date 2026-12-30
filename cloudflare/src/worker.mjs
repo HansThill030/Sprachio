@@ -10,6 +10,10 @@ import { care } from './care.mjs';
 import { appRoute } from './aula.mjs';
 
 const MAX_BODY = 256 * 1024;
+const LOST = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Não achamos esta página · Sprachio</title>
+<script src="/app/tema.js"></script><link rel="stylesheet" href="/app/tokens.css"><link rel="stylesheet" href="/app/pecas.css"><link rel="stylesheet" href="/app/telas.css"></head>
+<body class="ve"><main class="ve-pagina ve-pilha"><h1 class="ve-titulo">Não achamos esta página</h1><p>O endereço pode ter mudado. Seus textos não foram afetados.</p><p class="ve-acoes"><a class="ve-botao cheio" href="/">Ir para o Início</a></p></main></body></html>`;
 
 function aiHandler(c, actor, requestId, images) {
   const db = c.db, staffOnly = f => (...args) => { school.requireMfa(actor); return f(...args); };
@@ -107,6 +111,8 @@ export default {
       setCookie: v => cookies.push(v), waitUntil: p => ctx.waitUntil(p)
     };
     let response, code;
+    // Files answer before this code runs; what arrives here and is not the API has no page.
+    if (!url.pathname.startsWith('/api/') && request.method === 'GET') return new Response(LOST, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'same-origin', 'Strict-Transport-Security': 'max-age=31536000', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
     try {
       const out = await route(c);
       response = out instanceof Response ? new Response(out.body, out)
@@ -119,7 +125,7 @@ export default {
       if (!known) console.error(JSON.stringify({ event: 'unhandled', id, type: error?.name, message: String(error?.message).slice(0, 200) }));
     }
     const h = response.headers;
-    if (response.status < 300 || response.status >= 400) h.set('Content-Type', 'application/json');
+    if (response.body && (response.status < 300 || response.status >= 400)) h.set('Content-Type', 'application/json');
     h.set('Cache-Control', 'no-store');
     h.set('X-Content-Type-Options', 'nosniff');
     h.set('X-Robots-Tag', 'noindex, nofollow');

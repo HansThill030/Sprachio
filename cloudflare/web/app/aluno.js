@@ -1,5 +1,5 @@
 // Pupil: start, activities, writing for the class, delivering, feedback.
-import { h, eu, app, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
+import { h, eu, app, recibo, rota as rotaDe, vai, quando, prazo, dia, plural, palavras, NIVEL, novoId, troca, local, Falha } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, destaque, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, folha, legenda, CRITERIO, campo, formulario, diz, titulo } from './pecas.js';
 import { mostra, novidades } from './main.js';
 import { busca, editor, origem, sobra, versoes, aguardaRascunho } from './rascunho.js';
@@ -97,12 +97,12 @@ rota('/escrever/:chave', async ({ chave }) => {
     if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); }
     ed.agora(); vai('/entregar/' + id);
   }, { cheio: true });
-  return { titulo: 'Escrever', voltar: '/tarefa/' + id, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
+  return { titulo: 'Escrever', voltar: '/tarefa/' + id, semMenu: true, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(t.titulo)), t.recado ? aviso('atencao', 'Recado de ' + t.professor, '“' + t.recado + '”', { i: 'devolver' }) : null, caixaEnunciado(t.enunciado)),
     h('div', { class: 've-pilha' }, ed.raiz, acoes(segue, botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/'); }, { texto: true })), ed.guardadas)) };
 });
 export async function mandaEntrega(id, chave, texto) {
   await aguardaRascunho(chave);
-  const r = await app('entregar', { tarefa: id, texto, ...origem(chave) });
+  const r = await recibo('entregar', { tarefa: id, texto, ...origem(chave) }, 'entregue');
   if (r?.estado !== 'entregue' || typeof r.id !== 'string' || typeof r.em !== 'string' || !Number.isFinite(Date.parse(r.em))) throw new Falha(0, 'delivery_unconfirmed');
   if (typeof r.mesmo_texto !== 'boolean') throw new Falha(0, 'delivery_unconfirmed');
   return r;

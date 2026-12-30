@@ -27,7 +27,7 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST rpc/sprach_remove_member` (2F) | dono, ou o próprio aluno | RPC |
 | `POST ai` | operações de `handler.mjs` | `gemini-proxy-v2` |
 | `POST practice` | com consentimento. `{nivel, enunciado, texto}` ou `{images}`; as instruções para o modelo ficam no servidor, e um `prompt` é recusado | `gemini-proxy` |
-| `GET export` | o próprio | pedido manual |
+| `GET export` | o próprio | pedido manual; inclui o registro da conta, sem o nome de outras pessoas |
 | `POST admin/*` (2F) | admin | SQL manual |
 
 ## Telas novas: `POST app/<nome>`
@@ -35,8 +35,8 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | Quem | Nomes |
 |---|---|
 | todos com sessão | `avisos`, `avisos-vistos`, `conta`, `perfil-guardar`, `ia-guardar`, `exclusao-pedir`, `exclusao-cancelar` |
-| aluno | `painel`, `tarefa`, `entregar`, `pedir-retorno`, `escrito`, `escrito-guardar`, `escrito-apagar`, `pratica-guardar`, `pratica-avaliar`, `progresso`, `texto`, `cartoes`, `cartao-*`, `turma-pedir`, `turma-cancelar`, `turma-sair` |
-| professor (2F), só as próprias turmas | `painel`, `entrega`, `correcao-guardar`, `publicar`, `devolver`, `turma-criar`, `turma`, `turma-codigo`, `responder`, `desfazer`, `aluno`, `aluno-tirar`, `aluno-senha`, `atividade-*`, `analise` |
+| aluno | `painel`, `tarefa`, `entregar`, `pedir-retorno`, `escrito`, `escrito-guardar`, `escrito-apagar`, `versoes`, `versao-guardar`, `pratica-guardar`, `pratica-avaliar`, `progresso`, `texto`, `cartoes`, `cartao-*`, `turma-pedir`, `turma-cancelar`, `turma-sair` |
+| professor (2F), só as próprias turmas | `painel`, `entrega`, `correcao-guardar`, `versoes`, `versao-guardar`, `publicar`, `devolver`, `turma-criar`, `turma`, `turma-codigo`, `responder`, `desfazer`, `aluno`, `aluno-tirar`, `aluno-senha`, `atividade-*`, `analise` |
 
 Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão de outra pessoa: `409 account_changed`, nada é gravado e a página recarrega.
 
@@ -44,9 +44,15 @@ Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão 
 
 `entregar` confirma a entrega com `id`, `em` e `mesmo_texto`. Uma repetição identifica a entrega existente e preserva uma variante diferente em Versões guardadas. `pratica-guardar` confirma o `id` salvo em Progresso e uma repetição preserva o rascunho atual.
 
+O texto que perde vai para `versoes`, só de quem escreveu, 30 dias, 20 por texto. `versoes` lista; `versao-guardar` põe de lado o texto que sai da tela.
+
+Cada código do autenticador abre **uma** ação: repetido, `401 invalid_code`.
+
+`practice` recebe `texto` com `enunciado` (até 4.000 letras), ou `images` com pelo menos uma foto. Fora disso, `400`.
+
 Fim da cota grátis da conta de IA: `429 daily_limit_reached`, não "tente daqui a pouco".
 
-`entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo.
+`entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo. Se o texto repetido for outro, `entregar` responde `outra` e guarda o segundo em `versoes`. Só uma resposta com `estado` conta como entregue ou publicado.
 
 **Entrada:** `auth/invite-check`, `invite-accept`, `password-change`, `sessions-close`, `email-change`, `email-confirm`, `totp-change`. Cadastro aberto e entrada nova pelo Google ficam fechados, a não ser com `OPEN_SIGNUP=yes`.
 

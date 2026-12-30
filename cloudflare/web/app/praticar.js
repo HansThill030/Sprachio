@@ -1,5 +1,5 @@
 // Practice alone: library, free writing, self check, paper sheets, mock exams, cards, progress. Works without any automatic correction.
-import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
+import { h, eu, app, recibo, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
 import { icone, aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, legenda, campo, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera } from './pecas.js';
 import { mostra } from './main.js';
 import { busca, editor, esquece, apaga, origem, sobra, aguardaRascunho } from './rascunho.js';
@@ -22,7 +22,7 @@ rota('/praticar', async () => {
     bloco('Escolha o que fazer', lista([cartao({ href: '#/acervo', titulo: 'Escrita', detalhe: 'Escolha um enunciado do acervo e escreva. Sem prazo.', i: 'texto' }), cartao({ href: escrever('livre'), titulo: 'Escrita livre', detalhe: 'Escreva sobre o que quiser', i: 'lapis' }), cartao({ href: '#/simulados', titulo: 'Simulado', detalhe: 'Prova completa, com ou sem relógio', i: 'prazo' })]))], [
     bloco('Outros jeitos', lista([cartao({ href: '#/folha', titulo: 'Folha escrita à mão', detalhe: 'Tire uma foto do seu texto', i: 'camera' }), cartao({ href: '#/vocabulario', titulo: 'Vocabulário', detalhe: p.cartoes.total ? plural(p.cartoes.total, 'cartão', 'cartões') + (p.cartoes.hoje ? ', ' + p.cartoes.hoje + ' para hoje' : '') : 'Crie seu primeiro cartão', i: 'cartoes' })]))]) };
 });
-const nivelMeu = async () => { try { return sessionStorage.getItem('sprachio:nivel') || (await app('conta')).nivel || (await app('conta')).turmas[0]?.nivel || 'A2'; } catch { return 'A2'; } };
+const nivelMeu = async () => { try { return sessionStorage.getItem('sprachio:nivel:' + eu.id) || (await app('conta')).nivel || (await app('conta')).turmas[0]?.nivel || 'A2'; } catch { return 'A2'; } };
 // Shared with the teacher, who picks a prompt for a class.
 export function caixaAcervo({ nivel, busca: b = '', feitos = {}, linha, semNada }) {
   const saidaLista = h('div', { class: 've-pilha' }), c = campo({ rotulo: 'Buscar no acervo', nome: 'q', tipo: 'search', valor: b, ajuda: 'Tema ou tipo de texto. Exemplo: Schule' });
@@ -34,7 +34,7 @@ export function caixaAcervo({ nivel, busca: b = '', feitos = {}, linha, semNada 
   };
   c.entrada.addEventListener('input', desenha);
   desenha();
-  return h('div', { class: 've-pilha' }, c, filtros('Nível', [['A2', 'A2'], ['B1', 'B1'], ['C1', 'B2/C1']], nivel, v => { nivel = v; try { sessionStorage.setItem('sprachio:nivel', v); } catch { /* only for this page */ } desenha(); }), saidaLista);
+  return h('div', { class: 've-pilha' }, c, filtros('Nível', Object.entries(NIVEL), nivel, v => { nivel = v; try { sessionStorage.setItem('sprachio:nivel:' + eu.id, v); } catch { /* only for this page */ } desenha(); }), saidaLista);
 }
 rota('/acervo', async () => {
   const nivel = await nivelMeu(), feitos = {};
@@ -55,7 +55,7 @@ async function escreverPratica(chave) {
   const x = tipoDe(chave);
   if (!x) throw new Falha(404, 'not_found');
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto || '', min: x.min, outra: r?.outra });
-  return { titulo: x.livre ? 'Escrever livre' : 'Escrever', voltar: x.livre ? '/praticar' : '/enunciado/' + x.id, menu: '/praticar', corpo: h('div', { class: x.livre ? 've-texto ve-pilha' : 've-escrever' }, x.livre ? null : h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(x.titulo)), caixaEnunciado(x.texto)),
+  return { titulo: x.livre ? 'Escrever livre' : 'Escrever', voltar: x.livre ? '/praticar' : '/enunciado/' + x.id, semMenu: true, corpo: h('div', { class: x.livre ? 've-texto ve-pilha' : 've-escrever' }, x.livre ? null : h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(x.titulo)), caixaEnunciado(x.texto)),
     h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (ed.escolhaPendente()) return; if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); }, { texto: true })), ed.guardadas)) };
 }
 const abreEditor = chave => chave.startsWith('prova') ? fazProva(chave) : escreverPratica(chave);
@@ -110,9 +110,11 @@ function ajudaIA(x, t) {
       let r;
       try { const d = await api('practice', { nivel: x.nivel, enunciado: x.texto, texto: t }, 110000); r = leSugestao(d.text ?? d.content?.[0]?.text ?? '', t); }
       catch (e) { const limite = e.codigo === 'daily_limit_reached'; troca(caixa, aviso('atencao', limite ? 'As sugestões de hoje acabaram' : 'As sugestões não vieram', limite ? 'Amanhã tem mais. Seu texto está guardado.' : 'Seu texto está guardado. Tente de novo daqui a pouco.', { fala: true }), limite ? null : pede); return; }
-      const papelada = h('div', null, folha(t, r.frases)), fica = new Set(r.frases);
-      const errada = h('details', { class: 've-enunciado' }, h('summary', null, 'Uma sugestão está errada'), h('div', { class: 've-pilha' }, apoio('Desmarque e ela sai da folha. Seu texto não muda.'), r.frases.map(f => marca([h('span', { lang: 'de' }, f.trecho), ' → ', h('span', { lang: 'de' }, f.melhor)], true, on => { fica[on ? 'add' : 'delete'](f); troca(papelada, folha(t, r.frases.filter(x => fica.has(x)))); }))));
-      troca(caixa, aviso('ia', 'Sugestões automáticas', 'Podem ter erros. Não é nota. Na dúvida, pergunte ao seu professor.', { fala: true }), r.frases.length ? [legenda(), papelada, errada] : null, soltas(r),
+      const papelada = h('div'), fica = new Set([...r.frases, ...r.soltas]);
+      const chaveCores = legenda(), extras = h('div', { class: 've-pilha' }), desenha = () => { const f = r.frases.filter(x => fica.has(x)); troca(papelada, folha(t, f)); chaveCores.hidden = !f.length; troca(extras, soltas({ soltas: r.soltas.filter(x => fica.has(x)) })); };
+      const errada = h('details', { class: 've-enunciado' }, h('summary', null, 'Uma sugestão está errada'), h('div', { class: 've-pilha' }, apoio('Desmarque e ela sai da folha. Seu texto não muda.'), [...r.frases, ...r.soltas].map(f => marca([h('span', { lang: 'de' }, f.trecho), ' → ', h('span', { lang: 'de' }, f.melhor)], true, on => { fica[on ? 'add' : 'delete'](f); desenha(); }))));
+      desenha();
+      troca(caixa, aviso('ia', 'Sugestões automáticas', 'Podem ter erros. Não é nota. Na dúvida, pergunte ao seu professor.', { fala: true }), r.frases.length ? [chaveCores, papelada] : null, extras, fica.size ? errada : null,
         h('dl', { class: 've-dicas' }, [['Conteúdo', r.f.erfuellung], ['Estrutura', r.f.aufbau], ['Linguagem', r.f.sprache], ['Próximo passo', r.f.tipp]].filter(p => p[1]).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
         h('p', null, h('a', { href: '#/conta/privacidade' }, 'Mudar a correção automática')));
     }, { icone: 'ia' });
@@ -150,7 +152,7 @@ rota('/digitar/:chave', async ({ chave }) => {
   if (!fotos.length) { vai('/folha/' + encodeURIComponent(chave)); return null; }
   const turma = chave.startsWith('tarefa'), t = turma ? await app('tarefa', { id: chave.split(':')[1] }) : null, x = turma ? { titulo: t.titulo, min: t.min_palavras || 0 } : tipoDe(chave), r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto ?? t?.texto ?? '', min: x.min, outra: r?.outra });
   const segue = turma ? '/entregar/' + t.id : '/conferir/' + encodeURIComponent(chave);
-  return { titulo: 'Digitar a folha', voltar: '/folha/' + encodeURIComponent(chave), menu: turma ? '/atividades' : '/praticar', corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), apoio('Toque na página para ver grande.'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao(turma ? 'Conferir e entregar' : 'Terminar e conferir', () => { if (ed.escolhaPendente()) return; if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai(segue); }, { cheio: true })), ed.guardadas)) };
+  return { titulo: 'Digitar a folha', voltar: '/folha/' + encodeURIComponent(chave), semMenu: true, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), apoio('Toque na página para ver grande.'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao(turma ? 'Conferir e entregar' : 'Terminar e conferir', () => { if (ed.escolhaPendente()) return; if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai(segue); }, { cheio: true })), ed.guardadas)) };
 });
 rota('/permitir-leitura/:chave', ({ chave }) => ({ titulo: 'Leitura automática', voltar: '/folha', menu: '/praticar', corpo: texto(aviso('ia', 'As fotos saem do site', 'Um serviço externo recebe as fotos e devolve o texto. Cubra seu nome e outros dados pessoais antes.', { i: 'info' }), paragrafo('Aqui você permite só a leitura de fotos. A correção automática é outra escolha. Você desliga quando quiser, em Conta.'),
   acoes(botao('Prefiro digitar', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), botao('Permitir e ler', async () => { const { ia } = await app('conta'); await app('ia-guardar', { ...ia, fotos: true }); vai('/lendo/' + encodeURIComponent(chave)); }))) }));
@@ -159,18 +161,20 @@ rota('/lendo/:chave', async ({ chave }) => {
   if (!fotos.length) { vai('/folha'); return null; }
   const caixa = h('div', { class: 've-pilha' }), x = tipoDe(chave), n = fotos.length;
   let vivo = true;
-  saida.limpar.push(() => { vivo = false; });
+  const corta = new AbortController();
+  saida.limpar.push(() => { vivo = false; corta.abort(); });
   const le = async () => {
     for (let i = 0; i < n; i++) {
+      if (!vivo) return; // cancelled: the pages left are not sent
       if (fotos[i].texto) continue;
       troca(caixa, espera('Lendo a página ' + (i + 1) + ' de ' + n + '. Leva até 40 segundos.'), acoes(botao('Cancelar', '#/folha')));
-      try { const d = await api('practice', { images: [{ mimeType: 'image/jpeg', data: await base64(fotos[i].blob) }] }, 110000); fotos[i].texto = String(d.text ?? d.content?.[0]?.text ?? '').trim(); if (!fotos[i].texto) throw new Error('empty'); }
+      try { const d = await api('practice', { images: [{ mimeType: 'image/jpeg', data: await base64(fotos[i].blob) }] }, 110000, corta.signal); fotos[i].texto = String(d.text ?? d.content?.[0]?.text ?? '').trim(); if (!fotos[i].texto) throw new Error('empty'); }
       catch (e) { if (vivo) troca(caixa, aviso('erro', e.codigo === 'daily_limit_reached' ? 'As leituras de hoje acabaram' : 'Não deu para ler a página ' + (i + 1), i ? 'As páginas antes dela foram lidas e estão guardadas aqui.' : 'Ela pode estar escura ou tremida, ou o serviço não respondeu.', { fala: true }), paginas(), acoes(botao('Digitar olhando a folha', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), botao('Tirar a página de novo', '#/folha'), e.codigo === 'daily_limit_reached' ? null : botao('Tentar de novo', le))); return; }
     }
     if (!vivo) return;
     const ed = editor({ chave, titulo: x.titulo, texto: fotos.map(f => f.texto).join('\n\n'), min: x.min, rotulo: 'Texto lido' });
     ed.entrada.dispatchEvent(new Event('input'));
-    mostra({ titulo: 'Conferir o texto lido', voltar: '/folha', menu: '/praticar', corpo: [aviso('ia', 'Leia com atenção', 'O programa erra letras e às vezes corrige sem avisar. O texto tem de ser o seu.', { fala: true }), h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('O texto está igual', () => { ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Tirar outra foto', '#/folha')), ed.guardadas))] });
+    mostra({ titulo: 'Conferir o texto lido', voltar: '/folha', semMenu: true, corpo: [aviso('ia', 'Leia com atenção', 'O programa erra letras e às vezes corrige sem avisar. O texto tem de ser o seu.', { fala: true }), h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('O texto está igual', () => { ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Tirar outra foto', '#/folha')), ed.guardadas))] });
   };
   return { titulo: 'Lendo', voltar: '/folha', menu: '/praticar', corpo: texto(caixa), depois: le };
 });

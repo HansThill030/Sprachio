@@ -28,7 +28,8 @@ async function person(name, role = 'student') {
     await Promise.all(jobs);
     const e = await call(p, 'auth/totp-enroll', { mailCode: mails.filter(m => m.to === p.email).pop().text.match(/\n(\d{6})\n/)[1] });
     p.secret = unbase32(e.data.secret);
-    p.code = () => totpCode(p.secret, Math.floor(Date.now() / 30000));
+    p.now = () => totpCode(p.secret, Math.floor(Date.now() / 30000));
+    p.code = async () => { await sql('UPDATE auth_totp SET lastStep=0 WHERE userId=?1', p.id).run(); return p.now(); }; // a code counts once; the test does not wait for the next
     ok('staff cannot use the routes before the second factor', (await on(p, 'painel')).status === 403);
     await call(p, 'auth/totp-verify', { code: await p.code() });
   }
@@ -56,6 +57,14 @@ ok('refusing tells the pupil', (await on(weber, 'responder', { turma: azul.id, a
 ok('undoing a refusal brings the request back and removes the notice', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'recusar' })).status === 200 && (await on(ben, 'painel')).data.pedidos.length === 1 && (await on(ben, 'painel')).data.recusas.length === 0);
 ok('undo works once', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'recusar' })).status === 409);
 for (const p of [lena, ben]) await on(weber, 'responder', { turma: azul.id, aluno: p.id, aceitar: true });
+{ // a notice of another class is not this undo's business
+  const outra = { id: uid(), nome: 'Turma Lua', nivel: 'A2' }; outra.codigo = (await on(rui, 'turma-criar', outra)).data.codigo;
+  await on(ben, 'turma-pedir', { codigo: outra.codigo }); await on(rui, 'responder', { turma: outra.id, aluno: ben.id, aceitar: false });
+  await on(weber, 'desfazer', { turma: azul.id, aluno: lena.id, acao: 'aceitar' }); await on(weber, 'responder', { turma: azul.id, aluno: lena.id, aceitar: true });
+  await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' }); await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
+  ok('an undo takes back only the notice of its own class', (await on(ben, 'painel')).data.recusas.length === 1);
+  await sql('DELETE FROM turmas WHERE id=?1', outra.id).run(); await on(ben, 'recusas-vistas', {});
+}
 ok('undoing an acceptance takes the pupil out again', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' })).status === 200 && (await on(ben, 'painel')).data.turmas.length === 0 && (await on(ben, 'painel')).data.pedidos.length === 1);
 await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
 ok('nobody is put into a class through undo', (await on(rui, 'desfazer', { turma: azul.id, aluno: lena.id, acao: 'tirar' })).status === 404 && (await on(weber, 'desfazer', { turma: azul.id, aluno: chefe.id, acao: 'tirar' })).status === 409);
@@ -229,6 +238,11 @@ const change = (await call(weber, 'auth/totp-change', { code: await weber.code()
 ok('a new phone needs the present code, then its own', r.status === 401 && (await call(weber, 'auth/totp-change', { confirm: '000000' })).status === 401 && (await call(weber, 'auth/totp-change', { confirm: await totpCode(unbase32(change.secret), Math.floor(Date.now() / 30000)) })).status === 200 && (await on(weber, 'painel')).status === 200);
 
 /* administration */
+ok('a code opens one action and no second one', (await call(chefe, 'admin/close-account', { id: uid(), code: await chefe.code() })).data.state === 'unavailable' && (await call(chefe, 'admin/close-account', { id: uid(), code: await chefe.now() })).data.error === 'invalid_code');
+{ // two pages with the same code at the same moment
+  const code = await chefe.code(), both = await Promise.all([1, 2].map(() => call(chefe, 'admin/close-account', { id: uid(), code })));
+  ok('the same code twice at once opens one', both.filter(x => x.status === 200).length === 1, both.map(x => x.status));
+}
 const adm = async (name, body = {}) => call(chefe, 'admin/' + name, { code: await chefe.code(), ...body });
 ok('changing the teacher asks for one with a second factor', (await adm('class-transfer', { id: azul.id, to: ben.id })).data.state === 'unavailable' && (await adm('class-transfer', { id: azul.id, to: rui.id })).data.state === 'saved' && (await on(weber, 'turma', { id: azul.id })).status === 404 && (await on(rui, 'entrega', { id: d })).status === 200);
 ok('an archived class disappears for its pupils, texts stay', (await adm('class-archive', { id: azul.id })).data.state === 'saved' && (await on(ben, 'painel')).data.turmas.length === 0 && (await on(ben, 'progresso')).data.textos.length === 1);
@@ -236,7 +250,34 @@ ok('it can be reopened with a teacher', (await adm('class-reopen', { id: azul.id
 ok('an account with classes is not closed', (await adm('close-account', { id: rui.id })).data.state === 'blocked' && (await adm('close-account', { id: weber.id })).data.state === 'erased' && (await on(weber, 'painel')).status === 401);
 ok('the work of a closed account stays with the class', (await on(rui, 'entrega', { id: d })).data.feedback.geral === 'Sehr gut.');
 ok('resetting a factor needs the box and the code', (await adm('factor-reset', { id: rui.id })).status === 400 && (await adm('factor-reset', { id: rui.id, checked: true, code: '000000' })).status === 401 && (await adm('factor-reset', { id: rui.id, checked: true })).data.state === 'saved' && (await on(rui, 'painel')).status === 401);
+{ // nothing happened: nothing on the record, nothing else touched
+  const vila = uid(), logs = async () => (await sql('SELECT count(*) n FROM audit_logs').first()).n;
+  await sql("INSERT INTO turmas(id,professor_id,nome,codigo,nivel) VALUES(?1,?2,'Turma Vila','VVVV22','A2')", vila, chefe.id).run();
+  await adm('class-ai', { id: vila, enabled: true });
+  const n = await logs(), ai = () => sql('SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1', vila).first();
+  r = (await adm('class-transfer', { id: vila, to: chefe.id })).data.state;
+  ok('a transfer that changes nothing keeps the permission', r === 'unavailable' && await ai() && await logs() === n, r);
+  await adm('class-ai', { id: uid(), enabled: false });
+  ok('switching off what is not there is not recorded', await logs() === n);
+}
+{ // a new password, and a link that ends between the question and the answer
+  const at = iso(new Date(Date.now() + 3600000)), link = async (kind, value = '') => { const t = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join(''); await sql('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?5)', id, kind + ':' + ben.id, value, at, iso()).run(); return t; };
+  const gone = kind => ({ ...base, DB: { ...DB, prepare: q => DB.prepare(q), batch: async l => { await sql('DELETE FROM verification WHERE identifier=?1', kind + ':' + ben.id).run(); return DB.batch(l); } } });
+  const kept = async () => (await on(ben, 'painel')).status === 200, logged = async a => (await sql('SELECT count(*) n FROM audit_logs WHERE action=?1 AND target_user_id=?2', a, ben.id).first()).n;
+  const late = await link('reset'); env = gone('reset'); r = await call(null, 'auth/reset', { token: late, password: PASS + 'x' }); env = base;
+  ok('a link that ended in between changes nothing and signs nobody out', r.data.error === 'invalid_token' && await kept() && await logged('PASSWORD_RESET') === 0, r);
+  await sql("INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES('keep',?1,'',?2,?3,?3)", 'reset:' + ben.id, at, iso()).run();
+  r = await call(null, 'auth/email-confirm', { token: await link('email', rui.email) });
+  ok('an address that is taken changes nothing', r.status === 400 && await sql("SELECT 1 x FROM verification WHERE id='keep'").first() && await logged('EMAIL_CHANGED') === 0, r);
+  r = await call(null, 'auth/reset', { token: await link('reset'), password: PASS });
+  ok('a new password ends the sessions and is on the record', r.status === 200 && !await kept() && await logged('PASSWORD_RESET') === 1, r);
+  await call(ben, 'auth/login', { email: ben.email, password: PASS });
+}
 r = (await adm('log')).data;
+{ // the copy of one's own data: complete, and with nobody else in it
+  const mine = (await call(ben, 'export')).data, hers = (await call(chefe, 'export')).data, all = JSON.stringify(mine);
+  ok('the download has the record of the account and names no other person', mine.registro.some(x => x.action === 'CLASS_ACCEPT' && !x.por_mim) && mine.registro.some(x => x.action === 'PASSWORD_RESET' && x.por_mim) && ['turma_pedidos', 'turma_bloqueios', 'correcoes', 'rascunhos_automaticos'].every(k => Array.isArray(mine[k])) && ![weber, rui, chefe, lena].some(p => all.includes(p.id) || all.includes(p.email)) && hers.registro.length > 5, mine.registro);
+}
 ok('the record names actions, never texts or secrets', r.some(x => x.action === 'CLASS_ARCHIVE') && !/pbkdf2|token|weil wir/.test(JSON.stringify(r)));
 env = { ...base, EMAIL: undefined };
 ok('without mail nothing pretends to be sent', (await call(ben, 'auth/email-change', { email: 'b2@example.test', password: PASS })).status === 503);

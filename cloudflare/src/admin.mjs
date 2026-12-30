@@ -6,7 +6,7 @@ import { deliver, mailer, sendMail } from './mail.mjs';
 import { changeRole } from './school.mjs';
 import { UUID } from './data.mjs';
 
-const OWN = { escritos: 'user_id', versoes: 'user_id', avisos: 'user_id', perfis: 'user_id', turma_membros: 'user_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
+const OWN = { escritos: 'user_id', versoes: 'user_id', avisos: 'user_id', perfis: 'user_id', turma_membros: 'user_id', turma_pedidos: 'user_id', turma_bloqueios: 'user_id', correcoes: 'autor_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
 
 export async function exportData(c, actor) {
   if (actor.staff && actor.aal < 2) fail(403, 'mfa_required');
@@ -14,12 +14,15 @@ export async function exportData(c, actor) {
   const rows = await c.db.batch([
     c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
     ...names.map(t => c.db.prepare('SELECT * FROM ' + t + ' WHERE ' + OWN[t] + '=?1').bind(actor.id)),
+    // What happened to the account and when; who else took part is not theirs to receive.
+    c.db.prepare('SELECT action,created_at,actor_id=?1 por_mim FROM audit_logs WHERE target_user_id=?1 OR actor_id=?1 ORDER BY created_at').bind(actor.id),
+    c.db.prepare('SELECT s.delivery_id,s.state,s.created_at,s.closed_at FROM ai_school_attempts s JOIN entregas_turma e ON e.id=s.delivery_id WHERE e.aluno_id=?1').bind(actor.id),
     c.db.prepare('SELECT k.id,k.turma_id,k.titulo,k.aufgabenstellung,k.created_at FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1').bind(actor.id),
     c.db.prepare("SELECT delivery_id,version,feedback,created_at FROM ai_school_review_versions WHERE actor_id=?1 AND state='published'").bind(actor.id),
     c.db.prepare('SELECT id,nome,created_at FROM turmas WHERE professor_id=?1').bind(actor.id)
   ]);
   // closed_by names a member of staff, not the person asking.
-  return { gerado_em: iso(), conta: rows[0].results[0], ...Object.fromEntries(names.map((t, i) => [t, rows[i + 1].results.map(({ closed_by, ...r }) => r)])), turmas_criadas: rows.at(-1).results, retornos_publicados: rows.at(-2).results, atividades_criadas: rows.at(-3).results };
+  return { gerado_em: iso(), conta: rows[0].results[0], ...Object.fromEntries(names.map((t, i) => [t, rows[i + 1].results.map(({ closed_by, ...r }) => r)])), turmas_criadas: rows.at(-1).results, retornos_publicados: rows.at(-2).results, atividades_criadas: rows.at(-3).results, rascunhos_automaticos: rows.at(-4).results, registro: rows.at(-5).results.map(r => ({ ...r, por_mim: !!r.por_mim })) };
 }
 
 // A new link each time; the one before stops working.
@@ -90,7 +93,7 @@ const operations = {
     const [r] = await c.db.batch([
       c.db.prepare('UPDATE convites SET cancelado_em=?2 WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL').bind(theId(b.id), iso()),
       logDone(c.db, a.id, 'INVITE_CANCEL', null, { convite: b.id }),
-      c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('invite:' + b.id)
+      c.db.prepare('DELETE FROM verification WHERE identifier=?1 AND changes()=1').bind('invite:' + b.id)
     ]);
     return { state: r.meta.changes ? 'saved' : 'unavailable' };
   },
@@ -162,11 +165,12 @@ const operations = {
     return t ? { ...t, aberta: !!t.aberta, ia: !!t.expires_at && t.expires_at > iso() } : fail(404, 'not_found');
   },
   async 'class-archive'(c, a, b) {
+    const at = iso(), mine = ' AND EXISTS(SELECT 1 FROM turmas WHERE id=?1 AND arquivada_em=?2)';
     const [r] = await c.db.batch([
-      c.db.prepare('UPDATE turmas SET arquivada_em=?2,aberta=0 WHERE id=?1 AND arquivada_em IS NULL').bind(theId(b.id), iso()),
+      c.db.prepare('UPDATE turmas SET arquivada_em=?2,aberta=0 WHERE id=?1 AND arquivada_em IS NULL').bind(theId(b.id), at),
       logDone(c.db, a.id, 'CLASS_ARCHIVE', null, { turma_id: b.id }),
-      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1').bind(b.id),
-      c.db.prepare('DELETE FROM turma_pedidos WHERE turma_id=?1').bind(b.id)
+      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1' + mine).bind(b.id, at),
+      c.db.prepare('DELETE FROM turma_pedidos WHERE turma_id=?1' + mine).bind(b.id, at)
     ]);
     return { state: r.meta.changes ? 'saved' : 'unavailable' };
   },
@@ -184,12 +188,12 @@ const operations = {
     const [r] = await c.db.batch([
       c.db.prepare('UPDATE turmas SET professor_id=?2 WHERE id=?1 AND professor_id<>?2').bind(theId(b.id), to.id),
       logDone(c.db, a.id, 'CLASS_TRANSFER', to.id, { turma_id: b.id }),
-      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1').bind(b.id)
+      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1 AND changes()=1').bind(b.id)
     ]);
     return { state: r.meta.changes ? 'saved' : 'unavailable' };
   },
   async log(c, a, b) {
-    const only = { senhas: ["PASSWORD_LINK", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
+    const only = { senhas: ["PASSWORD_LINK", "PASSWORD_RESET", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED", "EMAIL_CHANGED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
     const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? ' WHERE l.action IN (SELECT value FROM json_each(?1))' : ' WHERE ?1 IS NULL') + ' ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200').bind(only ? JSON.stringify(only) : null).all();
     return results;
   },
@@ -237,7 +241,7 @@ const operations = {
     const [r] = await c.db.batch([
       b.enabled ? c.db.prepare('INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 ON CONFLICT(class_id) DO UPDATE SET reviewed_by=excluded.reviewed_by,expires_at=excluded.expires_at').bind(b.id, a.id, iso(Date.now() + 180 * 86400000))
         : c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1').bind(b.id),
-      log(c.db, a.id, b.enabled ? 'CLASS_AI_ON' : 'CLASS_AI_OFF', null, { turma_id: b.id })
+      logDone(c.db, a.id, b.enabled ? 'CLASS_AI_ON' : 'CLASS_AI_OFF', null, { turma_id: b.id })
     ]);
     return { state: r.meta.changes ? 'saved' : 'unavailable' };
   }

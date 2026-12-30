@@ -3,7 +3,7 @@
 // buildSite() has no Node dependency: the deploy helper runs the same function inside a Worker.
 const WEB = 'cloudflare/web/app/';
 const APP = ['tema.js', 'main.js', 'nucleo.js', 'pecas.js', 'icones.js', 'rascunho.js', 'qr.js', 'acervo.js', 'privacidade.js', 'entrada.js', 'aluno.js', 'praticar.js', 'professor.js', 'conta.js', 'admin.js',
-  'tokens.css', 'pecas.css', 'telas.css', 'atkinson-hyperlegible-next.woff', 'source-serif-4.woff', 'OFL-atkinson.txt', 'OFL-source-serif.txt', 'LICENCA-phosphor.txt'];
+  'tokens.css', 'pecas.css', 'telas.css', 'atkinson-hyperlegible-next.woff2', 'source-serif-4.woff2', 'OFL-atkinson.txt', 'OFL-source-serif.txt', 'LICENCA-phosphor.txt'];
 // One page for every address. The doors (login, invitation, new password, Google) stay apart from the signed-in part.
 const DOORS = ['login', 'convite', 'reset-password', 'auth-callback', 'email-verification', 'mfa'];
 // Addresses of the pages before: bookmarks and old e-mails land on the start instead of an error.
@@ -51,7 +51,7 @@ export async function buildSite(read, live = false) {
   if (live) for (const f of ['robots.txt', 'google82dfd5ccac07f907.html']) out.set(f, await read(f));
   else out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
   for (const [path, bytes] of out) {
-    if (/\.(png|woff|txt)$/.test(path)) continue;
+    if (/\.(png|woff2|txt)$/.test(path)) continue;
     const text = decode(bytes), hit = text.match(FORBIDDEN);
     if (hit) throw new Error('Not allowed in ' + path + ': ' + hit[0]);
     const test = live && text.match(TEST_WORDS);

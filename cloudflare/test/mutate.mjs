@@ -13,7 +13,8 @@ const MUTANTS = [
   ['data.mjs', 'if (table.mfa && actor.staff && actor.aal < 2)', 'if (false)', 'second factor for class data'],
   ['data.mjs', ' AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)', '', 'keep answered tasks'],
   ['data.mjs', 'if (!cols.every(c => table.cols.includes(c)))', 'if (false)', 'column allowlist'],
-  ['auth.mjs', 'AND lastStep<?2 ', '', 'TOTP replay'],
+  ['auth.mjs', 'AND confirmed=1 AND lastStep<?2 AND secret=?3', 'AND confirmed=1 AND ?2=?2 AND secret=?3', 'a code opens one action', 1],
+  ['auth.mjs', 'WHERE userId=?1 AND lastStep<?2 AND secret=?3', 'WHERE userId=?1 AND ?2=?2 AND secret=?3', 'TOTP replay'],
   ['auth.mjs', "    if (mailer(c.env)) {\n      const mark", "    if (false) {\n      const mark", 'first staff access needs the mailbox'],
   ['auth.mjs', " || !await checkPassword(b.password, hash)) fail(401", ') fail(401', 'sign-up link needs the password'],
   ['auth.mjs', 'if (row.suspended_at) return null;', '', 'suspended account'],
@@ -31,7 +32,7 @@ const MUTANTS = [
   ['auth.mjs', ', ipAddress: null, userAgent: null', '', 'no address or browser in sessions'],
   ['auth.mjs', "if (rows.some((r, i) => r.results[0].hits > max[i])) fail(429, 'too_many_attempts');", '', 'login rate limit'],
   ['auth.mjs', 'AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4)', '', 'reset link single use'],
-  ['auth.mjs', "bind('reset:' + user.id),\n      c.db.prepare('DELETE FROM session WHERE userId=?1')", "bind('reset:' + user.id),\n      c.db.prepare('SELECT ?1')", 'reset ends sessions'],
+  ['auth.mjs', "c.db.prepare('DELETE FROM session WHERE userId=?1 AND ' + valid)", "c.db.prepare('SELECT ?1 WHERE ' + valid)", 'reset ends sessions'],
   ['auth.mjs', "await c.db.prepare('DELETE FROM session WHERE id=?1').bind(a.sessionId).run();", '', 'old session ends on elevation'],
   ['auth.mjs', 'result.success !== true || result.hostname !== c.url.hostname', 'result.success !== true', 'human check hostname'],
   ['auth.mjs', "catch { fail(503, 'human_check_unavailable'); }", 'catch { return; }', 'human check fails closed'],
@@ -46,7 +47,7 @@ const MUTANTS = [
   ['ai.mjs', 'const second = setTimeout(more, slow);', 'const second = 0;', 'second request when the first is stuck'],
   ['ai.mjs', 'if (booked) start(); else', 'start(); if (0)', 'second request needs quota'],
   ['ai.mjs', '!asked && BUSY.test(e?.message)', '!asked', 'only a busy service is asked again'],
-  ['school.mjs', "NOT EXISTS(' + running + ') AND ", "' + '", 'one practice request at a time'],
+  ['school.mjs', "NOT EXISTS(' + running('?4', '?7') + ') AND ", "?4=?4 AND ?7=?7 AND ", 'one practice request at a time'],
   ['ai.mjs', "{ role: 'system', content: RULES }, ", '', 'system rules'],
   ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
@@ -87,7 +88,16 @@ const MUTANTS = [
   ['aula.mjs', 'beispiel=excluded.beispiel WHERE user_id=excluded.user_id', 'beispiel=excluded.beispiel', 'cards of others'],
   ['auth.mjs', "    await confirmCode(c, a, b.code);\n      const secret", '      const secret', 'new phone needs the present one', 1],
   ['auth.mjs', "|| !await checkPassword(b.current, row?.password)) fail", ') fail', 'password change needs the present one', 1],
-  ['admin.mjs', "if (await c.db.prepare('SELECT 1 x FROM turmas WHERE professor_id=?1').bind(u.id).first()) return { state: 'blocked' };", '', 'teacher with classes stays', 1]
+  ['admin.mjs', "if (await c.db.prepare('SELECT 1 x FROM turmas WHERE professor_id=?1').bind(u.id).first()) return { state: 'blocked' };", '', 'teacher with classes stays', 1],
+  ['auth.mjs', "'DELETE FROM session WHERE userId=?1 AND ' + valid).bind(user.id, id, at)", "'DELETE FROM session WHERE userId=?1').bind(user.id)", 'an ended link signs nobody out', 1],
+  ['auth.mjs', `identifier IN(?1,?2) AND EXISTS(SELECT 1 FROM "user" WHERE id=?3 AND email=?4)`, 'identifier IN(?1,?2) AND ?3=?3 AND ?4=?4', 'a taken address changes nothing', 1],
+  ['admin.mjs', "to.id, { turma_id: b.id }),\n      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1 AND changes()=1')", "to.id, { turma_id: b.id }),\n      c.db.prepare('DELETE FROM ai_class_allowlist WHERE class_id=?1')", 'a transfer that changes nothing', 1],
+  ['aula.mjs', ' AND titulo IN(?3,?4)', ' AND ?3<>?4', 'undo in one class only'],
+  ['ai.mjs', "if (!Array.isArray(b.images) || !b.images.length) fail(400, 'invalid_images');", '', 'an empty list of photos'],
+  ['ai.mjs', "|| !task && b?.enunciado", '', 'a task that is too long'],
+  ['ai.mjs', "  if (photo && operation !== 'school_correction') return text.trim();", '', 'a photo is read as text'],
+  ['ai.mjs', "await db.prepare('INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING').bind(actor.id, day).run();", '', 'the day changes during a request'],
+  ['ai.mjs', 'spent, once),', 'spent),', 'a lost request on the bill of the person']
 ];
 const only = process.env.ONLY; // ONLY=aula: the second half alone
 if (!only && spawnSync(process.execPath, [run]).status !== 0 || spawnSync(process.execPath, [aula]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }

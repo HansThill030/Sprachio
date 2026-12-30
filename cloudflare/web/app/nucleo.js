@@ -19,10 +19,10 @@ export const troca = (e, ...filhos) => { e.replaceChildren(); return por(e, filh
 /* ---------- Server ---------- */
 export const eu = { id: null, nome: '', email: '', papel: null, aal: 0, config: {}, offline: false };
 export class Falha extends Error { constructor(status, codigo) { super(codigo); this.status = status; this.codigo = codigo; } get rede() { return this.status === 0; } }
-export async function api(caminho, corpo, tempo = 25000) {
+export async function api(caminho, corpo, tempo = 25000, para) {
   let r;
   try {
-    r = await fetch('/api/v1/' + caminho, { cache: 'no-store', signal: AbortSignal.timeout(tempo), headers: { ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }), ...(eu.id ? { 'X-Conta': eu.id } : {}) }, ...(corpo === undefined ? {} : { method: 'POST', body: JSON.stringify(corpo) }) });
+    r = await fetch('/api/v1/' + caminho, { cache: 'no-store', signal: para && AbortSignal.any ? AbortSignal.any([para, AbortSignal.timeout(tempo)]) : AbortSignal.timeout(tempo), headers: { ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }), ...(eu.id ? { 'X-Conta': eu.id } : {}) }, ...(corpo === undefined ? {} : { method: 'POST', body: JSON.stringify(corpo) }) });
   } catch { throw new Falha(0, 'sem_rede'); }
   const d = await r.json().catch(() => { if (r.ok && r.status !== 204) throw new Falha(0, 'sem_rede'); return null; }); // cut off half-way: no answer, not an empty one
   if (d?.error === 'account_changed') location.replace('/'); // somebody else signed in in another tab
@@ -30,6 +30,8 @@ export async function api(caminho, corpo, tempo = 25000) {
   return d;
 }
 export const app = (nome, dados = {}) => api('app/' + nome, dados);
+// "It arrived" only with a receipt from the server; anything else counts as an answer that got lost.
+export const recibo = async (nome, dados, estado) => { const r = await app(nome, dados); if (r?.estado !== estado) throw new Falha(0, 'sem_rede'); return r; };
 export const admin = (nome, dados = {}) => api('admin/' + nome, dados);
 export const novoId = () => crypto.randomUUID();
 // Same words everywhere for the same trouble.
@@ -44,7 +46,7 @@ export function explica(e) {
     human_check_unavailable: ['A conferência contra robôs não respondeu', 'Espere um minuto e tente de novo.'],
     invalid_password: ['Senha curta demais', 'Use pelo menos 12 caracteres. Uma frase serve.'],
     invalid_email: ['E-mail incompleto', 'Confira o endereço.'],
-    invalid_code: ['Este código não vale', 'Ele muda a cada 30 segundos. Espere o próximo e confira se a hora do celular está certa.'],
+    invalid_code: ['Este código não vale', 'Cada código vale uma vez e muda a cada 30 segundos. Espere o próximo e confira se a hora do celular está certa.'],
     step_unconfirmed: ['A entrada não foi confirmada', 'O site não confirmou o segundo passo. Espere o próximo código e tente de novo.'],
     conflict: ['Mudou em outro lugar', 'Alguém, ou outra aba sua, já guardou uma versão mais nova. Abra de novo para ver.'],
     account_exists: ['Já existe conta com este e-mail', 'Entre com ela, ou crie uma senha nova.'],

@@ -8,14 +8,15 @@
   r.classList.toggle('sem-movimento', !!a.parado);
   // The page itself did not arrive (weak signal, or a new version going out): say it, instead of an empty screen.
   addEventListener('error', function (e) {
-    var p = document.getElementById('palco'), a;
+    var p = document.getElementById('palco'), m, t, x, a;
     if (!e.target || e.target.type !== 'module' || !p) return;
     p.textContent = '';
-    p.className = 've-pagina';
-    p.append('A página não carregou inteira. Confira a internet. ');
+    m = document.createElement('main'); m.className = 've-pagina ve-pilha'; m.id = 'conteudo';
+    t = document.createElement('h1'); t.className = 've-titulo'; t.textContent = 'A página não carregou inteira';
+    x = document.createElement('p'); x.textContent = 'Confira a internet e abra de novo. O que você escreveu continua guardado.';
     a = document.createElement('a'); a.href = location.href; a.textContent = 'Abrir de novo';
-    a.addEventListener('click', function (x) { x.preventDefault(); location.reload(); });
-    p.append(a);
+    a.addEventListener('click', function (c) { c.preventDefault(); location.reload(); });
+    m.append(t, x, a); p.append(m);
   }, true);
   window.sprachioAparencia = function (nova) {
     try { localStorage.setItem('sprachio:aparencia', JSON.stringify(nova)); } catch (e) { /* only for this visit */ }

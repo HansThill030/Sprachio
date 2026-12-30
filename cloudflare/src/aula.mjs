@@ -241,7 +241,7 @@ const pupil = {
   cartoes: (c, a) => rows(c, 'SELECT id,wort,bedeutung,beispiel,intervalo_dias,proxima_revisao,criado_em FROM vocabulario WHERE user_id=?1 ORDER BY criado_em DESC,rowid DESC LIMIT 1000', a.id),
   async 'cartao-guardar'(c, a, b) {
     const id = uuid(b.id), f = [text(b.wort, 200).trim(), text(b.bedeutung, 1000).trim(), b.beispiel ? text(b.beispiel, 1000).trim() : null], first = iso(Date.now() + 86400000).slice(0, 10);
-    const r = await q(c, 'INSERT INTO vocabulario(id,user_id,wort,bedeutung,beispiel,proxima_revisao,criado_em) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE (SELECT count(*) FROM vocabulario WHERE user_id=?2)<1000 OR EXISTS(SELECT 1 FROM vocabulario WHERE id=?1) ON CONFLICT(id) DO UPDATE SET wort=excluded.wort,bedeutung=excluded.bedeutung,beispiel=excluded.beispiel WHERE user_id=excluded.user_id', id, a.id, ...f, first, iso()).run();
+    const r = await q(c, 'INSERT INTO vocabulario(id,user_id,wort,bedeutung,beispiel,proxima_revisao,criado_em) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE (SELECT count(*) FROM vocabulario WHERE user_id=?2)<1000 OR EXISTS(SELECT 1 FROM vocabulario WHERE id=?1 AND user_id=?2) ON CONFLICT(id) DO UPDATE SET wort=excluded.wort,bedeutung=excluded.bedeutung,beispiel=excluded.beispiel WHERE user_id=excluded.user_id', id, a.id, ...f, first, iso()).run();
     return r.meta.changes ? { id } : fail(409, 'not_saved');
   },
   async 'cartao-excluir'(c, a, b) {
@@ -426,7 +426,7 @@ const teacher = {
       audit(c, a.id, 'CLASS_UNDO', aluno, { turma_id: t.id, acao: b.acao }),
       b.acao === 'tirar' ? q(c, 'DELETE FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno)
         : q(c, 'DELETE FROM turma_membros WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno),
-      q(c, "DELETE FROM avisos WHERE user_id=?1 AND tipo IN('aceito','recusa') AND criado_em>?2", aluno, iso(Date.now() - 600000))
+      q(c, "DELETE FROM avisos WHERE user_id=?1 AND tipo IN('aceito','recusa') AND criado_em>?2 AND titulo IN(?3,?4)", aluno, iso(Date.now() - 600000), 'Você entrou na ' + t.nome, 'A ' + t.nome + ' não aceitou seu pedido')
     ]);
     return r.meta.changes ? { ok: true } : fail(409, 'too_late');
   },

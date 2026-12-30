@@ -161,3 +161,32 @@ A jornada vai do convite à exclusão da conta: convite, idade, autorização, t
 
 **Não testado:** pessoas de verdade, leitor de tela, aparelho de verdade, folha escrita à mão por aluno. No site publicado, nenhuma jornada com login: o Turnstile fica ligado.
 
+## 30/12/2026, commit `39a4535`
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Regras do servidor; rotas das telas | GitHub | 219/219; 105/105 |
+| Migração; cópia diária | GitHub | 38/38; passou |
+| Regras quebradas de propósito | GitHub | 92/92 percebidas |
+| Jornada, Chromium com axe | GitHub | 79/79 |
+| Firefox; Pixel 7 | GitHub | 70/70; 71/71 |
+| WebKit de mesa, iPhone, iPad; Safari real e simuladores | GitHub, macOS | 70/70 cada; tudo |
+| Suíte independente | GitHub, Chromium, Firefox, WebKit | 10/10 cada |
+| Suíte independente no site publicado, só leitura | GitHub | 2/2, em Chromium e WebKit; carga em 0,7 s, em 4G lento simulado 1,4 s, salto de tela 0,004 |
+
+A suíte veio da revisão de 30/12, feita por outra pessoa sobre um commit anterior. O que lá só era medido aqui é exigido. As nove corridas foram rodadas também no código de antes: sete falhavam.
+
+**Continua sem teste:** entrar no site publicado (o Turnstile barra robô, de propósito), Resend e Google reais, aparelho na mão, leitor de tela com uma pessoa. **Não conta como aprovado:** conteúdo de alemão e questões de lei.
+
+### Gemma real, 30/12, 20:11 UTC
+
+`@cf/google/gemma-4-26b-a4b-it`, um texto inventado de 36 palavras (A2). As funções `practiceRequest`, `answer` e `tidy` do commit `39a4535`, chamadas pela API da Cloudflare, fora do Worker. Os dois atrasos de 0,3 s, a falta de cota e a recusa foram provocados.
+
+| Caso | Pedidos | Respostas entregues | Tempo |
+|---|---|---|---|
+| normal | 1 | 1 | 9,4 s |
+| segundo pedido depois de 0,3 s | 2 | 1 | 5,0 s |
+| sem cota para o segundo | 1 | 1 | 5,7 s |
+| primeiro recusado por serviço cheio | 2, só o segundo chegou ao modelo | 1 | 7,9 s |
+
+Nos quatro: JSON válido, todos os campos, 16 de 16 trechos iguais ao texto. Gasto: uns 69 neurons, perto de 14 por pedido. Neste teste o pedido perdedor não foi cortado: ele também gastou. Depois disso `AI_SECOND_REQUEST=yes` foi ao ar. **Não provado:** um atraso de verdade, foto, correção escolar nesta rodada, e a qualidade do alemão, que espera um professor.

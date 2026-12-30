@@ -37,6 +37,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: cloudflare
         run: npm install --no-save --no-audit --no-fund axe-core@4.11.0 >/dev/null; npx playwright install --with-deps chromium >/dev/null && node test/e2e.mjs
+      - name: Prompts and exams
+        run: node cloudflare/test/qa/pedagogia.mjs --lista
+      - name: Independent acceptance suite
+        if: ${{ !cancelled() }}
+        working-directory: cloudflare
+        run: npm run test:qa
       - name: Mutation
         if: ${{ !cancelled() }}
         run: node cloudflare/test/mutate.mjs
@@ -93,6 +99,10 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.engine }} >/dev/null && node test/e2e.mjs
         timeout-minutes: 14
         env: { ENGINE: '${{ matrix.engine }}', DEVICE: '${{ matrix.device }}' }
+      - name: Independent acceptance suite
+        if: ${{ !cancelled() && matrix.device == '' }}
+        run: npm run test:qa
+        env: { ENGINE: '${{ matrix.engine }}' }
 
   # One Mac for everything Apple: the free runners are few.
   apple:
@@ -107,6 +117,10 @@ jobs:
       - run: npm ci && node build.mjs && npx playwright install webkit >/dev/null
       - name: WebKit desktop
         run: node test/e2e.mjs
+        env: { ENGINE: webkit }
+      - name: Independent acceptance suite, WebKit
+        if: ${{ !cancelled() }}
+        run: npm run test:qa
         env: { ENGINE: webkit }
       - name: WebKit iPhone
         if: ${{ !cancelled() }}
@@ -194,3 +208,7 @@ jobs:
       - run: npm ci && npx playwright install --with-deps chromium webkit >/dev/null
       - run: node test/human.mjs
         env: { STAGING: 'https://sprach-cloudflare-staging.hanspro-030.workers.dev' }
+      - name: Independent suite on the published site, only reading
+        if: ${{ !cancelled() }}
+        run: npm run test:qa:publico
+        env: { ENGINE: 'chromium,webkit' }

@@ -30,6 +30,7 @@ export async function abre(caminho = aqui()) {
   const n = ++vez;
   if (atual !== null && atual !== caminho && saida.antes) {
     const pode = await saida.antes(caminho);
+    if (n !== vez) return; // another address was opened while the question was on screen
     if (!pode) { vez++; volta = true; history.replaceState(null, '', '#' + atual); volta = false; return; }
   }
   saida.antes = null;
@@ -59,7 +60,7 @@ export function problema(e, caminho = aqui()) {
   const parte = e instanceof TypeError && /module/i.test(e.message); // a piece of the page did not arrive; only a reload asks for it again
   if (parte) e = new Falha(0, 'sem_rede');
   if (e instanceof Falha) {
-    if (e.status === 401) { location.replace('/login#/sessao'); return null; }
+    if (e.status === 401) { try { localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } location.replace('/login#/sessao'); return null; }
     if (e.codigo === 'mfa_required') { location.replace('/login#/segundo-passo'); return null; }
     if (e.status === 403) return { titulo: 'Esta parte não é sua', corpo: [paragrafo('Se você entrou com outra conta, troque.'), acoes(inicio(), botao('Trocar de conta', sair))] };
     if (e.status === 404) return naoExiste();
@@ -88,6 +89,7 @@ async function comeca() {
   addEventListener('hashchange', () => { if (!volta && (!location.hash || location.hash.startsWith('#/'))) abre(); });
   document.querySelector('.ve-pula').addEventListener('click', e => { e.preventDefault(); const c = document.getElementById('conteudo'); if (c) { c.tabIndex = -1; c.focus(); } });
   addEventListener('online', () => sobe());
+  setInterval(() => { if (eu.id && pendentes().length) sobe(); }, 20000);
   // Signed out, or signed in as somebody else, in another tab: this page is not theirs.
   addEventListener('storage', e => {
     if (e.key !== 'sprachio:eu' || !eu.id) return;
