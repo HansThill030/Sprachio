@@ -89,7 +89,8 @@ function corrige(d, c, publicado, outra) {
   const desenhaFolha = () => {
     const p = h('p', { lang: 'de' });
     let fim = 0;
-    const solto = (a, b) => { for (const [i, s] of pedacos(d.texto.slice(a, b))) { if (!/[\p{L}\p{N}]/u.test(s)) { p.append(s); continue; } // a full stop left over behind a remark is nothing to tap p.append(frase('ve-frase', () => comenta({ inicio: a + i + (s.length - s.trimStart().length), trecho: s.trim() }), {}, s)); } };
+    // A full stop left over behind a remark is nothing to tap.
+    const solto = (a, b) => { for (const [i, s] of pedacos(d.texto.slice(a, b))) { if (!/[\p{L}\p{N}]/u.test(s)) { p.append(s); continue; } p.append(frase('ve-frase', () => comenta({ inicio: a + i + (s.length - s.trimStart().length), trecho: s.trim() }), {}, s)); } };
     c.frases.forEach((f, i) => { solto(fim, f.inicio); p.append(frase('ve-marcado', () => comenta(f, i), { 'aria-label': 'Mudar o comentário ' + (i + 1) + ': ' + f.trecho }, f.melhor ? h('del', null, f.trecho) : h('mark', null, f.trecho), f.melhor && ' ', f.melhor && h('ins', null, f.melhor), h('span', { class: 'ref' }, '(' + (i + 1) + ')'))); fim = f.inicio + f.trecho.length; });
     solto(fim, d.texto.length);
     const m = h('ol', { class: 've-margem' }, c.frases.map((f, i) => h('li', null, h('span', { class: 've-numero', 'aria-hidden': 'true' }, i + 1), h('div', null, h('b', null, f.tipo || CRITERIO[f.categoria]), f.comentario && h('p', null, f.comentario), h('button', { type: 'button', class: 've-ligacao', onclick: () => comenta(f, i) }, 'Mudar', h('span', { class: 've-oculto' }, ' o comentário ' + (i + 1)))))));
