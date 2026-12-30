@@ -169,6 +169,14 @@ test('Final strict acceptance audit: RD-01..09, J1–J8, Admin, 3 roles, 2 theme
   };
 
   const hookErrors = page => {
+    // A new address inside the page changes nothing for the browser to wait for: wait until the page before is gone.
+    const goto = page.goto.bind(page);
+    page.goto = async (...a) => {
+      await page.evaluate(() => document.querySelector('#palco>*')?.setAttribute('data-antes', '')).catch(() => {});
+      const r = await goto(...a);
+      await page.waitForFunction(() => !document.querySelector('[data-antes]') && ![undefined, 'Carregando'].includes(document.getElementById('titulo')?.textContent), null, { timeout: 5000 }).catch(() => {});
+      return r;
+    };
     page.on('pageerror', e => report.pageErrors.push(`${page.url()} :: ${e.message}`));
     page.on('console', m => {
       if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED|ERR_FAILED|NetworkError|Failed to fetch/i.test(m.text())) {
