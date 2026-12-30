@@ -40,6 +40,18 @@ try {
   assert.deepEqual(await Promise.all([primeiro, segundo, global]), [true, true, 0]);
   assert.equal(local.ler(chave).falta, false);
 
+  const correcoes = 'correcao:fixture', atualiza = guarda(correcoes, () => {}, undefined, '2026-01-03T09:00:00.000Z');
+  atualiza.por({ valor: { geral: 'Versão escolhida' } });
+  const confirma = atualiza.agora(), reaberto = guarda(correcoes, () => {});
+  enviados.at(-1).resolve(recibo());
+  assert.equal(await confirma, true);
+  reaberto.por({ valor: { geral: 'Continuação da versão escolhida' } });
+  const confirmaReaberto = reaberto.agora();
+  assert.equal(enviados.at(-1).valor.base, gravado, 'a new editor uses the receipt for the exact revision it adopted');
+  enviados.at(-1).resolve(recibo());
+  assert.equal(await confirmaReaberto, true);
+  atualiza.para(); reaberto.para(); local.tirar(correcoes);
+
   globalThis.fetch = async () => { throw new Error('offline'); };
   aceitaGravacao = false;
   editor.por(rascunho('Texto durante a falha de armazenamento'));

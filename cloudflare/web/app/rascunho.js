@@ -138,7 +138,7 @@ export function guarda(k, estado, briga, base0) {
     por(v) {
       if (encerrado) return;
       const atual = local.ler(k);
-      if (atual?.editor === editor) base = atual.base;
+      if (atual?.editor === editor || anterior && atual?.revisao === anterior && !atual.falta) base = atual.base;
       local.por(k, { ...v, base, anterior, editor, revisao: novoId(), em: new Date().toISOString(), falta: true });
       if (!relogio) relogio = setTimeout(sobeEste, 5000);
     },
