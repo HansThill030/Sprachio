@@ -2,7 +2,7 @@
 import { h, eu, app, recibo, api, rota, vai, quando, prazo, dia, faz, plural, palavras, NIVEL, novoId, troca, local, saida, paraCampo, Falha, explica } from './nucleo.js';
 import { aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, nota, campo, chave, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera, tabela, ocupa, CRITERIO } from './pecas.js';
 import { mostra, novidades } from './main.js';
-import { guarda, avisoOffline, brigam, duas, junta, versoes } from './rascunho.js';
+import { guarda, avisoOffline, brigam, duas, junta, separa, versoes } from './rascunho.js';
 import { retorno, soltas, pontos as mostraPontos } from './aluno.js';
 import { caixaAcervo } from './praticar.js';
 import { PROVAS, prova } from './acervo.js';
@@ -81,7 +81,7 @@ function corrige(d, c, publicado, outra) {
   if (outra) { g.pausa(); briga(outra); }
   // The same text open in two tabs: the one behind follows.
   removeEventListener('storage', ouveAba);
-  addEventListener('storage', ouveAba = ev => { const v = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue).valor; if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });
+  addEventListener('storage', ouveAba = ev => { const o = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue), v = o?.valor; if (v && JSON.stringify(v) !== agora() && g.cruzou(o)) separa(k, agora()); if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });
   saida.limpar.push(() => removeEventListener('storage', ouveAba));
   const mexeu = () => { g.por({ valor: c }); estado.textContent = 'Guardando…'; libera(); };
   const faltam = () => Object.values(c.pontos).filter(p => p === null || p === undefined).length;

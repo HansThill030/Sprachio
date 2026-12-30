@@ -108,7 +108,7 @@ export function guarda(k, estado, briga, base0) {
   const editor = novoId();
   const inicial = local.ler(k);
   let base = inicial?.base ?? base0, anterior = inicial?.revisao;
-  let relogio, vivo = true, parado = false, encerrado = false;
+  let relogio, vivo = true, parado = false, encerrado = false, minha = null;
   const sobeEste = async () => {
     clearTimeout(relogio); relogio = null;
     if (encerrado) return true;
@@ -120,7 +120,7 @@ export function guarda(k, estado, briga, base0) {
     if (parado) return false;
     try {
       const recibo = await sobeChave(k), agora = local.ler(k);
-      if (vivo && agora?.editor === editor && !agora.falta && recibo) estado('Guardado às ' + hora(recibo.em), 'ok');
+      if (vivo && agora && (agora.editor === editor || agora.revisao === anterior) && !agora.falta && recibo) estado('Guardado às ' + hora(recibo.em), 'ok');
       return true;
     } catch (e) {
       if (!vivo || !local.ler(k)?.falta) return false;
@@ -151,7 +151,7 @@ export function guarda(k, estado, briga, base0) {
       if (atual?.editor === editor || anterior && atual?.revisao === anterior && !atual.falta) base = atual.base;
       // Another tab wrote here and this one did not hear of it: its words stay among the kept versions.
       if (atual?.falta && !segue) separa(k.replace('texto:', ''), atual.texto ?? JSON.stringify(atual.valor));
-      local.por(k, { ...v, base, anterior, editor, revisao: novoId(), em: new Date().toISOString(), falta: true, semRecibo: segue ? atual?.semRecibo : undefined });
+      local.por(k, { ...v, base, anterior, editor, revisao: minha = novoId(), em: new Date().toISOString(), falta: true, semRecibo: segue ? atual?.semRecibo : undefined });
       if (vivo && !relogio) relogio = setTimeout(sobeEste, 5000);
     },
     // The person has chosen between two versions: from here on this is the base.
@@ -160,7 +160,9 @@ export function guarda(k, estado, briga, base0) {
       const atual = local.ler(k);
       if (atual?.editor === editor) local.por(k, { ...atual, base, anterior });
     },
-    adota(v) { base = v.base; anterior = v.revisao; },
+    adota(v) { base = v.base; anterior = v.revisao; minha = null; },
+    // Two tabs in the same instant: the other one wrote without having seen what was written here.
+    cruzou: v => !!minha && v.editor !== editor && v.anterior !== minha,
     pausa() { parado = true; },
     agora: sobeEste, para: () => { encerrado = true; para(); }
   };
@@ -262,7 +264,7 @@ export function editor({ chave, titulo, dados = {}, texto = '', min = 0, rotulo 
   contar();
   if (outra) { g.pausa(); briga(outra); }
   // The same text open in two tabs: the one behind follows, so that it never writes an old text over the new one.
-  const outraAba = ev => { if (ev.key !== 'sprachio:' + eu.id + ':texto:' + chave || !ev.newValue) return; const v = JSON.parse(ev.newValue); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
+  const outraAba = ev => { if (ev.key !== 'sprachio:' + eu.id + ':texto:' + chave || !ev.newValue) return; const v = JSON.parse(ev.newValue); if (g.cruzou(v) && !v.texto.startsWith(e.value)) separa(chave, e.value).then(guardadas.ve); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
   addEventListener('storage', outraAba); saida.limpar.push(() => removeEventListener('storage', outraAba));
   const raiz = h('div', { class: 've-pilha' }, faixa, lugar, h('div', { class: 've-campo' }, h('label', { for: id }, rotulo), e, h('div', { class: 've-conta' }, conta, estado)));
   return {

@@ -217,6 +217,13 @@ test('the same, after closing the page', async ({ page }) => {
   await escreve(page, ' Drei.'); await page.goto('about:blank'); qa.semFalhas(); await abre(page, '/escrever/livre', 'Escrever livre');
   await expect(page.locator('textarea')).toHaveValue('Eins. Zwei. Drei.'); await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
 });
+test('a text opened again without internet says when it has gone up', async ({ page, context }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre');
+  await context.setOffline(true); await page.fill('textarea', 'Ohne Netz.'); await page.waitForSelector('text=Guardado neste aparelho');
+  await botao(page, 'Sair e guardar').click(); await page.getByRole('link', { name: /Guardado neste aparelho/ }).first().click(); await page.waitForSelector('textarea');
+  await context.setOffline(false); await page.waitForSelector('text=Guardado às', { timeout: 30000 });
+  expect((await qa.sql('SELECT texto FROM escritos').first()).texto).toBe('Ohne Netz.');
+});
 test('a finished text whose last save failed leaves no older draft behind', async ({ page }) => {
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre');
   await page.fill('textarea', 'Eins.'); await page.waitForSelector('text=Guardado às');
