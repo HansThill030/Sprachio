@@ -26,15 +26,18 @@ const RANDOM_ID = "lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||subs
 const tellClass = (c, turma, tipo, titulo, texto, rota) => q(c, `INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) SELECT ${RANDOM_ID},user_id,?2,?3,?4,?5,?6 FROM turma_membros WHERE turma_id=?1 AND changes()=1`, turma, tipo, titulo, texto, rota, iso());
 
 /* ---------- Texts that were not chosen ---------- */
-const VERSION_DAYS = 30, VERSION_KEEP = 20;
+const VERSION_DAYS = 30, VERSION_KEEP = 20, VERSION_ALL = 200; // for one text; for one person
 const versionKey = v => typeof v === 'string' && /^(tarefa|pratica|prova|livre|correcao)(:[\w-]{1,60})?$/.test(v) ? v : bad();
 const device = v => v === undefined ? null : typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : bad();
-const since = v => v === undefined || v === null ? null : text(v, 40);
+const since = v => v == null ? null : text(v, 40);
+const hasRevision = v => v !== undefined && !!uuid(v);
 // What a device that has seen it writes over, unless the new text only goes on from it. Runs in the same batch, before the write.
 const keepOther = (c, a, chave, table, now, mim, base, where, novo) => q(c, `INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,x.${table.texto},?4 FROM ${table.nome} x WHERE ${where} AND trim(x.${table.texto})<>'' AND substr(?6,1,length(x.${table.texto}))<>x.${table.texto} AND (?7 IS NULL OR x.atualizado_em IS ?8 AND coalesce(${table.de},?7)<>?7) AND NOT EXISTS(SELECT 1 FROM versoes v WHERE v.user_id=?1 AND v.chave=?3 AND v.texto=x.${table.texto})`, a.id, crypto.randomUUID(), chave, now, chave.replace('correcao:', ''), novo, mim, base);
+// Only after a version was added: the oldest ones give way.
+const trimVersions = (c, a, chave) => q(c, 'DELETE FROM versoes WHERE changes()>0 AND user_id=?1 AND (chave=?2 AND id NOT IN(SELECT id FROM versoes WHERE user_id=?1 AND chave=?2 ORDER BY em DESC LIMIT ?3) OR id NOT IN(SELECT id FROM versoes WHERE user_id=?1 ORDER BY em DESC LIMIT ?4))', a.id, chave, VERSION_KEEP, VERSION_ALL);
 const keepVersion = (c, a, id, chave, texto) => c.db.batch([
   q(c, 'INSERT INTO versoes(user_id,id,chave,texto,em) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM versoes WHERE user_id=?1 AND chave=?3 AND texto=?4) ON CONFLICT DO NOTHING', a.id, id, chave, texto, iso()),
-  q(c, 'DELETE FROM versoes WHERE user_id=?1 AND chave=?2 AND id NOT IN(SELECT id FROM versoes WHERE user_id=?1 AND chave=?2 ORDER BY em DESC LIMIT ?3)', a.id, chave, VERSION_KEEP)
+  trimVersions(c, a, chave)
 ]);
 const DRAFT = { nome: 'escritos', texto: 'texto', de: "json_extract(x.dados,'$.de')" }, REMARKS = { nome: 'correcoes', texto: 'rascunho', de: 'x.aparelho' };
 
@@ -101,14 +104,13 @@ const DONE = "e.id entrega,e.status,e.enviado_em,e.corrigido_em,e.recado,e.devol
 const task = (c, a, id, more = '') => q(c, `SELECT ${TASK},${DONE}${more} FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id JOIN "user" u ON u.id=t.professor_id LEFT JOIN entregas_turma e ON e.tarefa_id=k.id AND e.aluno_id=?1 WHERE k.id=?2 AND (e.id IS NOT NULL OR ${SEES})`, a.id, uuid(id)).first();
 const parse = r => r && typeof r.feedback === 'string' ? { ...r, feedback: JSON.parse(r.feedback) } : r;
 // Removes a draft, unless another device has written a version this page has not seen.
-const dropDraft = (c, a, b) => q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (?3 IS NULL OR atualizado_em IS ?4 OR coalesce(json_extract(dados,'$.de'),?3)=?3)", a.id, key(b.chave), device(b.aparelho), since(b.base));
 const key = v => typeof v === 'string' && /^(tarefa|pratica|prova|livre)(:[\w-]{1,60})?$/.test(v) ? v : bad();
 
 // Already handed in. If it was another text, from another device, this one is kept and the page says so.
 async function handed(c, a, t, texto) {
-  const outra = t.texto?.trim() !== texto.trim();
+  const outra = t.texto !== texto;
   if (outra) await keepVersion(c, a, crypto.randomUUID(), 'tarefa:' + t.id, texto);
-  return { estado: 'entregue', em: t.enviado_em, repetida: true, ...(outra ? { outra } : {}) };
+  return { estado: 'entregue', id: t.entrega, em: t.enviado_em, repetida: true, mesmo_texto: !outra, ...(outra ? { outra } : {}) };
 }
 const pupil = {
   async painel(c, a) {
@@ -137,20 +139,33 @@ const pupil = {
     if (t.entrega && !again) return handed(c, a, t, texto);
     const late = !!t.prazo && t.prazo < now;
     if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');
-    // A draft written on another device is never thrown away unseen: the person chooses first.
-    const mim = device(b.aparelho), draft = await q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, 'tarefa:' + t.id).first();
-    if (mim && draft?.de && draft.de !== mim && draft.atualizado_em !== b.base && draft.texto.trim() !== texto.trim()) fail(409, 'draft_conflict');
-    const rota = '#/tarefa/' + t.id, open = 'EXISTS(SELECT 1 FROM aufgabas_turma k WHERE k.id=?1 AND k.encerrada_em IS NULL AND ' + SEES.replaceAll('?1', '?2') + ')';
+    const draftKey = (t.prova_min ? 'prova:' : 'tarefa:') + t.id, mim = device(b.aparelho), base = since(b.base), strict = hasRevision(b.revisao);
+    const readDraft = () => q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, draftKey).first();
+    const draft = await readDraft(), seen = draft?.atualizado_em ?? null;
+    if (mim && draft && draft.atualizado_em !== base && draft.texto !== texto && (strict || draft.de && draft.de !== mim)) fail(409, 'draft_conflict');
+    const rota = '#/tarefa/' + t.id;
+    const open = (at, k, v, txt) => `EXISTS(SELECT 1 FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id
+      WHERE k.id=?1 AND k.encerrada_em IS NULL AND t.arquivada_em IS NULL AND ${SEES.replaceAll('?1', '?2')}
+      ${at ? `AND (k.prazo IS NULL OR k.prazo>=${at} OR k.aceita_atraso=1)` : ''})
+      AND NOT EXISTS(SELECT 1 FROM escritos WHERE user_id=?2 AND chave=${k} AND atualizado_em IS NOT ${v} AND texto<>${txt})`;
     const id = t.entrega || crypto.randomUUID(), owner = await q(c, 'SELECT professor_id FROM turmas WHERE id=?1', t.turma_id).first();
     const [done] = await c.db.batch([
-      again ? q(c, "UPDATE entregas_turma SET texto=?3,status='enviada',enviado_em=?4,recado=NULL,devolvida_em=NULL WHERE tarefa_id=?1 AND aluno_id=?2 AND status='recusada' AND " + open, t.id, a.id, texto, now)
-        : q(c, `INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em,atrasada) SELECT ?3,?1,?4,?2,?5,?6,'enviada',?7,?8 WHERE ${open} ON CONFLICT DO NOTHING`, t.id, a.id, id, t.turma_id, a.email, texto, now, late ? 1 : 0),
+      again ? q(c, "UPDATE entregas_turma SET texto=?3,status='enviada',enviado_em=?4,recado=NULL,devolvida_em=NULL WHERE tarefa_id=?1 AND aluno_id=?2 AND status='recusada' AND " + open(null, '?5', '?6', '?3'), t.id, a.id, texto, now, draftKey, seen)
+        : q(c, `INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em,atrasada)
+          SELECT ?3,k.id,k.turma_id,?2,?4,?5,'enviada',?6,CASE WHEN k.prazo<?6 THEN 1 ELSE 0 END FROM aufgabas_turma k
+          WHERE k.id=?1 AND ${open('?6', '?7', '?8', '?5')} ON CONFLICT DO NOTHING`, t.id, a.id, id, a.email, texto, now, draftKey, seen),
       tell(c, a.id, 'entregue', 'Seu texto chegou', t.titulo, rota),
       tell(c, owner.professor_id, 'entrega', a.name + (t.prova_min ? ' entregou um simulado' : ' entregou um texto'), t.titulo + ' · ' + t.turma, '#/correcao/' + id),
-      q(c, 'DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND atualizado_em IS ?4 AND EXISTS(SELECT 1 FROM entregas_turma WHERE tarefa_id=?3 AND aluno_id=?1)', a.id, 'tarefa:' + t.id, t.id, draft?.atualizado_em ?? null)
+      q(c, 'DELETE FROM escritos WHERE changes()=1 AND user_id=?1 AND chave=?2 AND (atualizado_em IS ?3 OR texto=?4)', a.id, draftKey, seen, texto)
     ]);
-    if (done.meta.changes !== 1) { const now2 = await task(c, a, t.id, ',e.texto'); return now2?.entrega && now2.status !== 'recusada' ? handed(c, a, now2, texto) : fail(409, 'task_closed'); }
-    return { estado: 'entregue', em: now };
+    if (done.meta.changes !== 1) {
+      const current = await task(c, a, t.id, ',e.texto');
+      if (current?.entrega && current.status !== 'recusada') return handed(c, a, current, texto);
+      const newer = await readDraft();
+      if (newer && newer.atualizado_em !== seen && newer.texto !== texto) fail(409, 'draft_conflict');
+      fail(409, 'task_closed');
+    }
+    return { estado: 'entregue', id, em: now, mesmo_texto: true };
   },
   // A mock exam done alone, sent to one's own teacher.
   async 'pedir-retorno'(c, a, b) {
@@ -171,23 +186,35 @@ const pupil = {
   },
   // `base` is the version the page started from. A newer one from another device is not written over: the page asks the person.
   async 'escrito-guardar'(c, a, b) {
-    const em = iso(), mim = device(b.aparelho), dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined }), base = since(b.base), texto = text(b.texto, 20000, 0);
-    const [, r] = await c.db.batch([keepOther(c, a, key(b.chave), DRAFT, em, mim, base, 'x.user_id=?1 AND x.chave=?3', texto), q(c, "INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em) SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100 ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,atualizado_em=excluded.atualizado_em WHERE ?7 IS NULL OR escritos.atualizado_em IS ?8 OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto",
-      a.id, b.chave, text(b.titulo, 200), dados, texto, em, mim, base)]);
-    if (r.meta.changes) return { em };
+    const chave = key(b.chave), mim = device(b.aparelho), base = since(b.base), texto = text(b.texto, 20000, 0), em = iso();
+    const revisao = b.revisao === undefined ? undefined : uuid(b.revisao), anterior = b.anterior === undefined ? null : uuid(b.anterior);
+    const dados = JSON.stringify({ ...JSON.parse(json(b.dados || {}, 8000)), de: mim ?? undefined, revisao });
+    const [, , r] = await c.db.batch([keepOther(c, a, chave, DRAFT, em, mim, base, 'x.user_id=?1 AND x.chave=?3', texto), trimVersions(c, a, chave), q(c, `INSERT INTO escritos(user_id,chave,titulo,dados,texto,atualizado_em)
+      SELECT ?1,?2,?3,?4,?5,?6 WHERE (SELECT count(*) FROM escritos WHERE user_id=?1 AND chave<>?2)<100
+      ON CONFLICT(user_id,chave) DO UPDATE SET titulo=excluded.titulo,dados=excluded.dados,texto=excluded.texto,
+        atualizado_em=CASE WHEN excluded.atualizado_em>escritos.atualizado_em THEN excluded.atualizado_em
+          ELSE strftime('%Y-%m-%dT%H:%M:%fZ',escritos.atualizado_em,'+0.001 seconds') END
+      WHERE escritos.atualizado_em IS ?8 OR (escritos.texto=excluded.texto AND json_remove(escritos.dados,'$.revisao')=json_remove(excluded.dados,'$.revisao') AND escritos.titulo=excluded.titulo)
+        OR (?10 IS NOT NULL AND json_extract(escritos.dados,'$.revisao')=?10 AND json_extract(escritos.dados,'$.de')=?7)
+        OR (?9=0 AND (?7 IS NULL OR coalesce(json_extract(escritos.dados,'$.de'),?7)=?7 OR escritos.texto=excluded.texto))
+      RETURNING atualizado_em em`, a.id, chave, text(b.titulo, 200), dados, texto, em, mim, base, Number(!!revisao), anterior)]);
+    if (r.results[0]) return r.results[0];
     return fail(409, await q(c, 'SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2', a.id, b.chave).first() ? 'conflict' : 'too_many_drafts');
   },
   async 'escrito-apagar'(c, a, b) {
-    await dropDraft(c, a, b).run();
+    const chave = key(b.chave), mim = device(b.aparelho);
+    const out = await q(c, "DELETE FROM escritos WHERE user_id=?1 AND chave=?2 AND (atualizado_em IS ?4 OR (?5=0 AND (?3 IS NULL OR coalesce(json_extract(dados,'$.de'),?3)=?3)))", a.id, chave, mim, since(b.base), Number(hasRevision(b.revisao))).run();
+    if (!out.meta.changes && await q(c, 'SELECT 1 x FROM escritos WHERE user_id=?1 AND chave=?2', a.id, chave).first()) fail(409, 'conflict');
     return { ok: true };
   },
   async 'pratica-guardar'(c, a, b) {
-    const id = uuid(b.id), n = (v, hi) => v === null || v === undefined ? null : int(v, 0, hi); // the page makes the id, so a retry does not store it twice
-    await c.db.batch([
+    const id = uuid(b.id), texto = text(b.texto, 20000), n = (v, hi) => v == null ? null : int(v, 0, hi);
+    const [saved] = await c.db.batch([
       q(c, "INSERT INTO historico(id,created_at,user_id,niveau,textsorte,schwierigkeit,thema,texto_aluno,status,autoavaliacao,min_palavras,prova_min) VALUES(?1,?2,?3,?4,?5,0,?6,?7,?8,?9,?10,?11) ON CONFLICT DO NOTHING",
-        id, iso(), a.id, level(b.nivel), text(b.tipo, 2000), text(b.titulo, 200), text(b.texto, 20000), b.prova_min ? 'simulado' : 'pratica', b.autoavaliacao ? json(b.autoavaliacao, 4000) : null, n(b.min_palavras, 2000), n(b.prova_min, 600)),
-      ...(b.chave ? [dropDraft(c, a, b)] : [])
+        id, iso(), a.id, level(b.nivel), text(b.tipo, 2000), text(b.titulo, 200), texto, b.prova_min ? 'simulado' : 'pratica', b.autoavaliacao ? json(b.autoavaliacao, 4000) : null, n(b.min_palavras, 2000), n(b.prova_min, 600)),
+      ...(b.chave ? [q(c, 'DELETE FROM escritos WHERE changes()=1 AND user_id=?1 AND chave=?2 AND texto=?3', a.id, key(b.chave), texto)] : [])
     ]);
+    if (!saved.meta.changes && !await q(c, "SELECT 1 ok FROM historico WHERE id=?1 AND user_id=?2 AND texto_aluno=?3 AND status IN ('pratica','simulado')", id, a.id, texto).first()) fail(409, 'conflict');
     return { id };
   },
   async 'pratica-avaliar'(c, a, b) {
@@ -310,12 +337,20 @@ const teacher = {
   async 'correcao-guardar'(c, a, b) {
     const d = await work(c, a, b.id);
     if (!d || d.status === 'recusada') fail(404, 'not_found');
-    const em = iso(), mim = device(b.aparelho), base = since(b.base), novo = JSON.stringify(feedback(b.correcao, d.texto, false));
-    const [, r] = await c.db.batch([
-      keepOther(c, a, 'correcao:' + d.id, REMARKS, em, mim, base, 'x.entrega_id=?5', novo),
-      q(c, 'INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em,aparelho) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,atualizado_em=excluded.atualizado_em,aparelho=excluded.aparelho WHERE ?5 IS NULL OR correcoes.atualizado_em IS ?6 OR coalesce(correcoes.aparelho,?5)=?5 OR correcoes.rascunho=excluded.rascunho', d.id, a.id, novo, em, mim, base)
+    const em = iso(), mim = device(b.aparelho), base = since(b.base), strict = Number(hasRevision(b.revisao));
+    const novo = JSON.stringify(feedback(b.correcao, d.texto, false));
+    const owns = (id, owner) => `EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id
+      WHERE e.id=${id} AND t.professor_id=${owner} AND e.status<>'recusada')`;
+    const [, , r] = await c.db.batch([
+      keepOther(c, a, 'correcao:' + d.id, REMARKS, em, mim, base, 'x.entrega_id=?5 AND ' + owns('x.entrega_id', '?1'), novo), trimVersions(c, a, 'correcao:' + d.id),
+      q(c, `INSERT INTO correcoes(entrega_id,autor_id,rascunho,atualizado_em,aparelho) SELECT ?1,?2,?3,?4,?5 WHERE ${owns('?1', '?2')}
+        ON CONFLICT(entrega_id) DO UPDATE SET autor_id=excluded.autor_id,rascunho=excluded.rascunho,aparelho=excluded.aparelho,
+          atualizado_em=CASE WHEN excluded.atualizado_em>correcoes.atualizado_em THEN excluded.atualizado_em
+            ELSE strftime('%Y-%m-%dT%H:%M:%fZ',correcoes.atualizado_em,'+0.001 seconds') END
+        WHERE correcoes.atualizado_em IS ?6 OR correcoes.rascunho=excluded.rascunho
+          OR (?7=0 AND (?5 IS NULL OR coalesce(correcoes.aparelho,?5)=?5)) RETURNING atualizado_em em`, d.id, a.id, novo, em, mim, base, strict)
     ]);
-    return r.meta.changes ? { em } : fail(409, 'conflict');
+    return r.results[0] || fail(409, 'conflict');
   },
   // `pedido` makes a retry harmless, `versao` stops one tab from publishing over another.
   async publicar(c, a, b) {

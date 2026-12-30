@@ -25,6 +25,8 @@ jobs:
         run: node cloudflare/test/run.mjs
       - name: Routes of the new screens
         run: node cloudflare/test/aula.mjs
+      - name: Draft synchronization
+        run: node cloudflare/test/drafts.mjs
       - name: Migration rehearsal
         run: node cloudflare/test/migration.mjs
       - name: Daily copy, restore and warnings

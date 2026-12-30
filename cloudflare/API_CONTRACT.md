@@ -40,9 +40,11 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 
 Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão de outra pessoa: `409 account_changed`, nada é gravado e a página recarrega.
 
-`escrito-guardar`, `escrito-apagar`, `entregar` e `pratica-guardar` aceitam `aparelho` (id sorteado, some ao sair da conta) e `base` (a versão de onde a página partiu). Versão mais nova de outro aparelho nunca é coberta nem apagada: `409 conflict` ao guardar, `409 draft_conflict` ao entregar; a pessoa escolhe entre os dois textos. `correcao-guardar` segue a mesma regra.
+`escrito-guardar`, `escrito-apagar`, `correcao-guardar` e `entregar` recebem `aparelho`, `base` (a versão de onde partiu a edição) e, nas telas atuais, `revisao` (UUID). Com `revisao`, a versão também é conferida entre abas do mesmo navegador. `escrito-guardar` aceita `anterior` quando a aba continua a partir de uma revisão específica cujo recibo ainda está a caminho. Um conflito retorna `409 conflict` ao guardar ou descartar e `409 draft_conflict` ao entregar. A gravação confirmada retorna a versão em `em`. As rotas `versoes` e `versao-guardar` tratam as cópias preservadas da própria conta.
 
-O texto que perde vai para `versoes`, só de quem escreveu, 30 dias, 20 por texto. `versoes` lista; `versao-guardar` põe de lado o texto que sai da tela.
+`entregar` confirma a entrega com `id`, `em` e `mesmo_texto`. Uma repetição identifica a entrega existente e preserva uma variante diferente em Versões guardadas. `pratica-guardar` confirma o `id` salvo em Progresso e uma repetição preserva o rascunho atual.
+
+O texto que perde vai para `versoes`, só de quem escreveu, 30 dias, 20 por texto e 200 por pessoa: as mais velhas saem primeiro. `versoes` lista; `versao-guardar` põe de lado o texto que sai da tela.
 
 Cada código do autenticador abre **uma** ação: repetido, `401 invalid_code`.
 

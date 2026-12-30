@@ -1,9 +1,9 @@
 // Practice alone: library, free writing, self check, paper sheets, mock exams, cards, progress. Works without any automatic correction.
-import { h, eu, app, recibo, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
+import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
 import { icone, aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, legenda, campo, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera } from './pecas.js';
 import { mostra } from './main.js';
-import { busca, editor, esquece, apaga, origem, sobra } from './rascunho.js';
-import { caixaEnunciado, chegou, guardadas, retorno, soltas } from './aluno.js';
+import { busca, editor, esquece, apaga, origem, sobra, confirmaRascunho } from './rascunho.js';
+import { caixaEnunciado, chegou, guardadas, retorno, soltas, mandaEntrega } from './aluno.js';
 import { ACERVO, PROVAS, enunciado, prova, lista as pontosDe, LIVRE } from './acervo.js';
 
 // The teacher's pages borrow parts from here, but not the pages.
@@ -56,7 +56,7 @@ async function escreverPratica(chave) {
   if (!x) throw new Falha(404, 'not_found');
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto || '', min: x.min, outra: r?.outra });
   return { titulo: x.livre ? 'Escrever livre' : 'Escrever', voltar: x.livre ? '/praticar' : '/enunciado/' + x.id, semMenu: true, corpo: h('div', { class: x.livre ? 've-texto ve-pilha' : 've-escrever' }, x.livre ? null : h('div', { class: 've-pilha' }, h('h2', { class: 've-secao ve-nome-tarefa' }, nome(x.titulo)), caixaEnunciado(x.texto)),
-    h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); }, { texto: true })), ed.guardadas)) };
+    h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Terminar e conferir', () => { if (ed.escolhaPendente()) return; if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai('/conferir/' + encodeURIComponent(chave)); }, { cheio: true }), x.livre ? null : botao('Usar foto da folha', '#/folha/' + encodeURIComponent(chave), { icone: 'camera', texto: true }), botao('Sair e guardar', async () => { await ed.agora(); vai('/praticar'); }, { texto: true })), ed.guardadas)) };
 }
 const abreEditor = chave => chave.startsWith('prova') ? fazProva(chave) : escreverPratica(chave);
 export { abreEditor as escrever };
@@ -69,13 +69,22 @@ rota('/conferir/:chave', async ({ chave }) => {
   const autoavaliacao = () => ({ itens: pontos.map(p => p[0]), feitos });
   const guarda = botao(x.livre ? 'Guardar em Progresso' : 'Ver o que revisar', async () => {
     const n = palavras(r.texto);
-    await app('pratica-guardar', { id, chave, nivel: x.nivel || await nivelMeu(), tipo: x.texto || 'Texto livre', titulo: x.titulo, texto: r.texto, min_palavras: x.min, autoavaliacao: autoavaliacao(), ...origem(chave) });
-    await apaga(chave);
+    await guardaPratica({ id, chave, nivel: x.nivel || await nivelMeu(), tipo: x.texto || 'Texto livre', titulo: x.titulo, texto: r.texto, min_palavras: x.min, autoavaliacao: autoavaliacao() });
+    esquece(chave, r.texto);
     mostra(resultado({ id, x, chave, texto: r.texto, n, pontos, feitos }));
   }, { cheio: true });
   return { titulo: 'Autoavaliação', voltar: '/escrever/' + encodeURIComponent(chave), menu: '/praticar', corpo: colunas([paragrafo('Releia o texto e marque o que você fez. Só você vê.'), bloco('Seu texto', papel(r.texto))], [bloco('Conferir', pontos.map((p, i) => marca(p[0], false, on => { feitos[i] = on; }))), acoes(guarda, botao('Voltar ao texto', escrever(chave)))]) };
 });
-const volta = (chave, x, t) => botao('Melhorar o texto', async () => { await app('escrito-guardar', { chave, titulo: x.titulo, dados: {}, texto: t }); esquece(chave); vai('/escrever/' + encodeURIComponent(chave)); }, { cheio: true });
+async function guardaPratica(dados) {
+  await confirmaRascunho(dados.chave);
+  if ((await app('pratica-guardar', dados))?.id !== dados.id) throw new Falha(502, 'draft_unconfirmed');
+}
+const volta = (chave, x, t) => botao('Melhorar o texto', async () => {
+  try {
+    if (!await busca(chave)) await app('escrito-guardar', { chave, titulo: x.titulo, dados: {}, texto: t, ...origem(chave, null) });
+  } catch (e) { if (e.codigo !== 'conflict') throw e; }
+  vai('/escrever/' + encodeURIComponent(chave));
+}, { cheio: true });
 function resultado({ id, x, chave, texto: t, n, pontos, feitos }) {
   if (x.livre) return { titulo: 'Guardado', menu: '/praticar', corpo: texto(aviso('sucesso', 'Seu texto está em Progresso', plural(n, 'palavra', 'palavras') + '. Só você vê.', { fala: true }), ajudaIA(x, t), acoes(botao('Escrever outro', escrever('livre'), { cheio: true }), botao('Voltar para Praticar', '#/praticar'))) };
   const dicas = [n < x.min && ['Faltam ' + (x.min - n) + ' palavras', 'Você escreveu ' + n + '. O mínimo é ' + x.min + '.'], ...pontos.filter((_, i) => !feitos[i]).map(p => [p[0], 'Você não marcou este ponto. ' + p[1]])].filter(Boolean);
@@ -140,9 +149,9 @@ rota('/folha/:chave', ({ chave }) => folhaDe(chave)());
 rota('/folha-troca', async () => ({ titulo: 'Trocar o enunciado', voltar: '/folha', menu: '/praticar', corpo: texto(apoio('Suas fotos continuam guardadas.'), cartao({ ao: () => { paraFoto = 'livre'; vai('/folha'); }, titulo: 'Sem enunciado', detalhe: 'A folha é um texto livre' }), caixaAcervo({ nivel: await nivelMeu(), linha: x => cartao({ ao: () => { paraFoto = 'pratica:' + x.id; vai('/folha'); }, titulo: nome(x.titulo), detalhe: x.tipo + ' · mínimo ' + x.min + ' palavras' }) })) }));
 rota('/digitar/:chave', async ({ chave }) => {
   if (!fotos.length) { vai('/folha/' + encodeURIComponent(chave)); return null; }
-  const turma = chave.startsWith('tarefa'), t = turma ? await app('tarefa', { id: chave.split(':')[1] }) : null, x = turma ? { titulo: t.titulo, min: t.min_palavras || 0 } : tipoDe(chave), r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto ?? t?.texto ?? '', min: x.min });
+  const turma = chave.startsWith('tarefa'), t = turma ? await app('tarefa', { id: chave.split(':')[1] }) : null, x = turma ? { titulo: t.titulo, min: t.min_palavras || 0 } : tipoDe(chave), r = await busca(chave).catch(e => { if (e.rede) return null; throw e; }), ed = editor({ chave, titulo: x.titulo, texto: r?.texto ?? t?.texto ?? '', min: x.min, outra: r?.outra });
   const segue = turma ? '/entregar/' + t.id : '/conferir/' + encodeURIComponent(chave);
-  return { titulo: 'Digitar a folha', voltar: '/folha/' + encodeURIComponent(chave), semMenu: true, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), apoio('Toque na página para ver grande.'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao(turma ? 'Conferir e entregar' : 'Terminar e conferir', () => { if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai(segue); }, { cheio: true })), ed.guardadas)) };
+  return { titulo: 'Digitar a folha', voltar: '/folha/' + encodeURIComponent(chave), semMenu: true, corpo: h('div', { class: 've-escrever' }, h('div', { class: 've-pilha' }, titulo('Sua folha'), apoio('Toque na página para ver grande.'), paginas()), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao(turma ? 'Conferir e entregar' : 'Terminar e conferir', () => { if (ed.escolhaPendente()) return; if (!ed.palavras()) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); } ed.agora(); vai(segue); }, { cheio: true })), ed.guardadas)) };
 });
 rota('/permitir-leitura/:chave', ({ chave }) => ({ titulo: 'Leitura automática', voltar: '/folha', menu: '/praticar', corpo: texto(aviso('ia', 'As fotos saem do site', 'Um serviço externo recebe as fotos e devolve o texto. Cubra seu nome e outros dados pessoais antes.', { i: 'info' }), paragrafo('Aqui você permite só a leitura de fotos. A correção automática é outra escolha. Você desliga quando quiser, em Conta.'),
   acoes(botao('Prefiro digitar', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), botao('Permitir e ler', async () => { const { ia } = await app('conta'); await app('ia-guardar', { ...ia, fotos: true }); vai('/lendo/' + encodeURIComponent(chave)); }))) }));
@@ -175,7 +184,7 @@ const chaveProva = id => 'prova:' + id;
 rota('/simulados', async () => {
   const p = await app('painel'), aberta = p.escritos.find(r => r.chave.startsWith('prova:') && prova(r.chave.slice(6)));
   return { titulo: 'Simulados', voltar: '/praticar', menu: '/praticar', corpo: texto(
-    aberta ? [aviso('info', 'Você tem uma prova começada', prova(aberta.chave.slice(6)).titulo + '. ' + (aberta.dados.resta == null ? 'Sem relógio.' : 'Faltavam ' + plural(min(aberta.dados.resta), 'minuto', 'minutos') + ' quando você saiu.'), { i: 'prazo' }), acoes(botao('Continuar a prova', escrever(aberta.chave), { cheio: true }), botao('Descartar esta prova', async () => { if (await confirma({ titulo: 'Descartar a prova?', texto: 'O texto desta prova some. Não dá para desfazer.', sim: 'Descartar', nao: 'Ficar com a prova', perigo: true })) { await apaga(aberta.chave); vai('/simulados'); } }, { texto: true, icone: 'excluir' }))] : null,
+    aberta ? [aviso('info', 'Você tem uma prova começada', prova(aberta.chave.slice(6)).titulo + '. ' + (aberta.dados.resta == null ? 'Sem relógio.' : 'Faltavam ' + plural(min(aberta.dados.resta), 'minuto', 'minutos') + ' quando você saiu.'), { i: 'prazo' }), acoes(botao('Continuar a prova', escrever(aberta.chave), { cheio: true }), botao('Descartar esta prova', async () => { if (await confirma({ titulo: 'Descartar a prova?', texto: 'O texto desta prova some. Não dá para desfazer.', sim: 'Descartar', nao: 'Ficar com a prova', perigo: true })) { await apaga(aberta.chave, aberta.atualizado_em); vai('/simulados'); } }, { texto: true, icone: 'excluir' }))] : null,
     bloco(aberta ? 'Ou comece outra prova' : 'Escolha a prova', lista(PROVAS.map(x => cartao({ href: '#/simulado/' + x.id, titulo: x.titulo, detalhe: x.parte + ' · ' + x.minutos + ' minutos' })))), apoio('Isto é treino. O resultado não é oficial e não vale como certificado.')) };
 });
 const MODOS = m => [['relogio', 'Com relógio', m + ' minutos, como na prova'], ['extra', 'Com tempo extra', Math.ceil(m * 1.5) + ' minutos, 50% a mais'], ['sem', 'Sem relógio', 'Treino no seu ritmo']];
@@ -214,9 +223,10 @@ async function fazProva(chave) {
     conta(); mostraRelogio();
     if (resta == null) return;
     for (const m of [10, 5]) if (resta <= m * 60 && resta > 0 && !avisados.has(m)) { avisados.add(m); troca(alerta, aviso('atencao', 'Faltam ' + m + ' minutos', 'Termine a frase e releia. O texto está guardado.', { fala: true, i: 'prazo' })); }
-    if (resta <= 0 && !acabou) { acabou = true; clearInterval(tique); livre = true; ed.entrada.readOnly = true; esgotou(); }
+    if (resta <= 0 && !acabou) { acabou = true; livre = true; ed.entrada.readOnly = true; esgotou(); }
   }, 1000), guardaTempo = setInterval(() => { if (resta != null) ed.dados({ resta: Math.max(0, Math.round(resta)) }); }, 30000);
-  saida.limpar.push(() => { clearInterval(tique); clearInterval(guardaTempo); });
+  const paraRelogio = () => { clearInterval(tique); clearInterval(guardaTempo); };
+  saida.limpar.push(paraRelogio);
   const paraTempo = () => { conta(); ed.dados({ resta: resta == null ? null : Math.max(0, Math.round(resta)) }); };
   saida.limpar.unshift(() => { if (!acabou && !livre) paraTempo(); });
   const sair = async onde_ => { if (await confirma({ titulo: 'Sair da prova?', texto: resta == null ? 'A prova fica guardada. Você continua depois.' : 'O relógio para e a prova fica guardada. Você continua depois, com o tempo que sobrou.', sim: 'Sair e guardar', nao: 'Continuar a prova' })) { paraTempo(); livre = true; await ed.agora(); if (onde_) vai(onde_); return true; } return false; };
@@ -227,37 +237,41 @@ async function fazProva(chave) {
     if (!txt.trim()) { diz('Não há texto para entregar.'); return; }
     if (t) {
       let r_;
-      try { r_ = await recibo('entregar', { tarefa: id, texto: txt }, 'entregue'); } catch (e) { if (!e.rede) throw e; livre = true; ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
-      livre = true; ed.para(); apaga(chave);
+      try { r_ = await mandaEntrega(id, chave, txt); } catch (e) { if (e.codigo === 'draft_conflict') { escreve(); await ed.disputa(); ed.escolhaPendente(); return; } if (!e.rede) throw e; livre = true; paraRelogio(); ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
+      livre = true; paraRelogio(); ed.para(); await sobra(chave, txt, 'tarefa:' + id);
       return mostra({ ...chegou(t, r_.outra), titulo: 'Simulado entregue' });
     }
     await guardaResultado(txt);
-    livre = true; ed.para(); await apaga(chave);
+    livre = true; paraRelogio(); ed.para(); esquece(chave, txt);
     vai('/simulado-feito/' + hid);
   };
-  const hid = novoId(), guardaResultado = txt => app('pratica-guardar', { id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos, ...origem(chave) });
+  const hid = novoId(), guardaResultado = txt => guardaPratica({ id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos });
   // The timed text stays as it was, in Progress. The same page goes on without a clock.
   const semRelogio = async () => {
     const txt = ed.texto();
-    await guardaResultado(txt); livre = true; ed.para(); await apaga(chave);
-    await app('escrito-guardar', { chave, titulo: x.titulo, dados: { resta: null }, texto: txt });
+    await guardaResultado(txt);
+    const outro = await busca(chave);
+    if (!outro) await app('escrito-guardar', { chave, titulo: x.titulo, dados: { resta: null }, texto: txt, ...origem(chave, null) });
+    ed.para();
     saida.antes = null; for (const f of saida.limpar.splice(0)) f();
     mostra(await fazProva(chave));
   };
   const conferir = () => {
+    if (ed.escolhaPendente()) return;
     const n = ed.palavras(), falta = x.min - n;
     if (!n) { diz('Escreva o texto primeiro.'); return ed.entrada.focus(); }
     troca(corpo, relogio, falta > 0 ? aviso('atencao', plural(falta, 'palavra falta', 'palavras faltam') + ' para o mínimo', 'Você pode voltar ao texto ou entregar assim.' + (resta == null ? '' : ' O relógio continua correndo.'), { fala: true }) : aviso('info', 'Releia antes de entregar', resta == null ? '' : 'O relógio continua correndo.', { fala: true }), bloco('Seu texto', papel(ed.texto())), acoes(botao(t ? 'Entregar ao professor' : 'Entregar a prova', entrega, { cheio: true }), botao('Voltar ao texto', () => { escreve(); ed.entrada.focus(); })));
     document.getElementById('titulo').textContent = 'Conferir e entregar';
   };
   const esgotou = async () => {
+    paraRelogio();
     await ed.agora();
     troca(corpo, aviso('atencao', 'O tempo acabou. Seu texto está guardado.', 'Nada foi apagado.', { fala: true, i: 'prazo' }), bloco('Seu texto', papel(ed.texto() || '—')), acoes(ed.texto().trim() ? botao(t ? 'Entregar ao professor' : 'Ver o resultado', entrega, { cheio: true }) : botao('Sair', async () => { livre = true; ed.para(); await apaga(chave); vai(onde); }, { cheio: true }), !t && ed.texto().trim() ? botao('Terminar como prática, sem relógio', semRelogio) : null));
     document.getElementById('titulo').textContent = 'O tempo acabou';
   };
   const escreve = () => { troca(corpo, h('div', { class: 've-prova' }, relogio, resta == null ? null : botao(escondido ? 'Mostrar o relógio' : 'Esconder o relógio', b => { escondido = !escondido; b.textContent = escondido ? 'Mostrar o relógio' : 'Esconder o relógio'; mostraRelogio(); }, { texto: true })), alerta, h('div', { class: 've-escrever' }, caixaEnunciado(x.texto), h('div', { class: 've-pilha' }, ed.raiz, acoes(botao('Conferir e entregar', conferir, { cheio: true }), botao('Sair da prova', () => sair(onde))), ed.guardadas))); const tt = document.getElementById('titulo'); if (tt) tt.textContent = x.titulo; };
   mostraRelogio(); escreve();
-  return { titulo: x.titulo, prova: true, corpo, depois: () => { if (resta != null && resta <= 0) { acabou = true; clearInterval(tique); livre = true; esgotou(); } else ed.entrada.focus(); } };
+  return { titulo: x.titulo, prova: true, corpo, depois: () => { if (resta != null && resta <= 0) { acabou = true; livre = true; esgotou(); } else ed.entrada.focus(); } };
 }
 rota('/simulado-feito/:id', async ({ id }) => {
   const [x, p] = await Promise.all([app('texto', { id }), app('painel')]), n = palavras(x.texto), feitos = x.autoavaliacao?.feitos || [false, false, false], itens = ['Respondi a tudo que o enunciado pede', 'Cumprimentei e me despedi, ou fechei o texto', 'Entendi o que faltou'];

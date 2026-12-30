@@ -114,9 +114,37 @@ ok('strange draft names are refused', (await on(lena, 'escrito-guardar', { chave
   const r = await on(lena, 'entregar', { tarefa: T.id, texto: text, aparelho: P1, base: a });
   ok('a text written elsewhere stops the delivery until the person chooses', r.data.error === 'draft_conflict' && (await on(lena, 'escrito', { chave: key })).data.texto === 'anderer Text' && (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 0, r);
 }
+{
+  const chave = 'livre:duas-abas', aparelho = 'same-browser', titulo = 'Rascunho de teste';
+  const put = (base, texto, revisoes = {}) => on(lena, 'escrito-guardar', { chave, titulo, texto, aparelho, base, revisao: uid(), ...revisoes });
+  const inicial = (await put(null, 'Erster Text.')).data.em;
+  const textos = ['Erste Änderung.', 'Zweite Änderung.'];
+  const resultados = await Promise.all(textos.map(texto => put(inicial, texto)));
+  const vencedor = resultados.findIndex(x => x.status === 200), salvo = await on(lena, 'escrito', { chave });
+  ok('two tabs editing the same base cannot both save', vencedor >= 0 && resultados[1 - vencedor].data.error === 'conflict' && salvo.data.texto === textos[vencedor] && salvo.data.atualizado_em > inicial, resultados);
+  const revisao = uid(), repetir = await put(inicial, salvo.data.texto, { revisao });
+  ok('retrying the same edit after losing its response is acknowledged', repetir.status === 200 && (await on(lena, 'escrito', { chave })).data.texto === salvo.data.texto);
+  const texto = 'Weiter aus dem anderen Tab.', retomada = await put(inicial, texto, { anterior: revisao });
+  ok('a tab can continue an exact adopted revision before seeing its receipt', retomada.status === 200 && (await on(lena, 'escrito', { chave })).data.texto === texto);
+  const apagar = await on(lena, 'escrito-apagar', { chave, aparelho, base: inicial, revisao: uid() });
+  ok('trying to discard an outdated copy reports conflict and retains the current draft', apagar.status === 409 && (await on(lena, 'escrito', { chave })).data.texto === texto);
+  await on(lena, 'escrito-apagar', { chave });
+}
+{
+  const quantas = async chave => (await sql('SELECT count(*) n FROM versoes WHERE user_id=?1' + (chave ? ' AND chave=?2' : ''), ...[ben.id, chave].filter(Boolean)).first()).n, em = i => iso(Date.now() - (400 - i) * 1000);
+  for (let i = 0; i < 205; i++) await sql('INSERT INTO versoes(user_id,id,chave,texto,em) VALUES(?1,?2,?3,?4,?5)', ben.id, uid(), 'livre:v' + i, 'Text ' + i, em(i)).run();
+  await sql('INSERT INTO versoes(user_id,id,chave,texto,em) VALUES(?1,?2,?3,?4,?5)', lena.id, uid(), 'livre:v0', 'Text 0', em(0)).run();
+  await on(ben, 'versao-guardar', { id: uid(), chave: 'livre:neu', texto: 'Neu.' });
+  ok('one person keeps at most 200 versions, the newest', await quantas() === 200 && await quantas('livre:neu') === 1 && await quantas('livre:v0') === 0 && await quantas('livre:v204') === 1 && !!await sql("SELECT 1 x FROM versoes WHERE user_id=?1 AND chave='livre:v0'", lena.id).first(), await quantas());
+  let base = null; for (let i = 0; i < 24; i++) base = (await on(ben, 'escrito-guardar', { chave: 'livre:viele', titulo: 'x', texto: 'Fassung ' + i, aparelho: 'geraet-00' + i, base, revisao: uid() })).data.em;
+  ok('and at most 20 of one text, also when a save puts them aside', await quantas('livre:viele') === 20 && await quantas() <= 200 && await quantas('livre:v204') === 1, [await quantas('livre:viele'), await quantas()]);
+  await on(ben, 'escrito-apagar', { chave: 'livre:viele' }); await sql("DELETE FROM versoes WHERE user_id=?1 OR texto='Text 0'", ben.id).run();
+}
 ok('a page of somebody else is refused', (await call({ cookie: ben.cookie, page: lena.id }, 'app/escrito-guardar', { chave: 'livre', titulo: 'x', texto: 'von Lena' })).data.error === 'account_changed' && (await on(ben, 'escrito', { chave: 'livre' })).data === null && (await call({ cookie: ben.cookie, page: ben.id }, 'app/painel', {})).status === 200);
 const twice = await Promise.all([1, 2].map(() => on(lena, 'entregar', { tarefa: T.id, texto: text })));
 ok('delivering twice leaves one text', twice.every(x => x.data.estado === 'entregue') && (await sql('SELECT count(*) n FROM entregas_turma').first()).n === 1, twice.map(x => x.data));
+const outro = await on(lena, 'entregar', { tarefa: T.id, texto: 'Eine andere Fassung.' });
+ok('a receipt identifies the delivery and distinguishes a different text', twice.every(x => x.data.id === outro.data.id && x.data.mesmo_texto === true) && outro.data.repetida === true && outro.data.mesmo_texto === false, outro.data);
 ok('delivering clears the draft and tells both', (await on(lena, 'escrito', { chave: key })).data === null && (await on(lena, 'avisos')).data.some(x => x.tipo === 'entregue') && (await on(weber, 'avisos')).data.filter(x => x.tipo === 'entrega').length === 1);
 ok('after the first text the prompt stays', (await on(weber, 'atividade-texto', { id: T.id, titulo: 'x', enunciado: 'y' })).status === 409 && (await on(weber, 'atividade-apagar', { id: T.id })).status === 409);
 await sql('UPDATE aufgabas_turma SET prazo=?1', iso(Date.now() - 1000)).run();
@@ -147,6 +175,10 @@ ok('unfinished feedback is kept with missing points', (await on(weber, 'correcao
   ok('remarks from another device are not written over', late.data.error === 'conflict' && (r = await now()).rascunho.geral === 'Am Laptop.' && r.guardado_de === 'laptop-001', late);
   await save('phone-0001', r.guardado_em, 'Am Handy.');
   ok('after choosing, the other remarks stay among the versions of the teacher', (await now()).rascunho.geral === 'Am Handy.' && (await on(weber, 'versoes', { chave: 'correcao:' + d })).data.some(v => JSON.parse(v.texto).geral === 'Am Laptop.') && (await on(rui, 'versoes', { chave: 'correcao:' + d })).data.length === 0);
+  const base = (await now()).guardado_em, textos = ['Erste Bemerkung.', 'Zweite Bemerkung.'];
+  const salvos = await Promise.all(textos.map(geral => on(weber, 'correcao-guardar', { id: d, aparelho: 'phone-0001', base, revisao: uid(), correcao: { ...good, geral } })));
+  const vencedor = salvos.findIndex(x => x.status === 200);
+  ok('two tabs of one teacher cannot save different remarks against the same version', vencedor >= 0 && salvos[1 - vencedor].data.error === 'conflict' && (await now()).rascunho.geral === textos[vencedor], salvos);
 }
 ok('the pupil sees nothing before it is published', (await on(lena, 'tarefa', { id: T.id })).data.feedback === null);
 ok('publishing asks for the four points', (await on(weber, 'publicar', { id: d, pedido: uid(), versao: -1, correcao: { ...good, pontos: { conteudo: 3 } } })).data.error === 'points_missing');
@@ -176,6 +208,17 @@ ok('who has not delivered', (await on(weber, 'atividade', { id: T.id })).data.fa
 const h = { id: uid(), titulo: 'Simulado IVA 2 (A2)', tipo: 'Schreib eine E-Mail.', nivel: 'A2', texto: 'Sehr geehrte Damen und Herren', min_palavras: 40, prova_min: 45, autoavaliacao: { itens: ['a'], feitos: [true] } };
 await on(lena, 'pratica-guardar', h); await on(lena, 'pratica-guardar', h);
 ok('a practice text is stored once and stays private', (r = (await on(lena, 'progresso')).data).textos.length === 2 && r.textos[0].palavras === 5 && r.textos.some(x => x.retorno && x.erros[0] === 'Lugar do verbo') && (await on(ben, 'texto', { id: h.id })).status === 404, r);
+{
+  const chave = 'livre:retomada', titulo = h.titulo;
+  const primeira = { ...h, id: uid(), chave };
+  await on(ben, 'escrito-guardar', { chave, titulo, texto: primeira.texto });
+  await on(ben, 'pratica-guardar', primeira);
+  await on(ben, 'escrito-guardar', { chave, titulo, texto: 'Neuer Entwurf.' });
+  const repetir = await on(ben, 'pratica-guardar', primeira);
+  ok('a retry acknowledges the first result and retains a new practice draft', repetir.data?.id === primeira.id && (await on(ben, 'escrito', { chave })).data?.texto === 'Neuer Entwurf.');
+  await on(ben, 'escrito-apagar', { chave });
+  await sql('DELETE FROM historico WHERE id=?1 AND user_id=?2', primeira.id, ben.id).run();
+}
 ok('asking the teacher for an opinion, once', (await on(lena, 'pedir-retorno', { texto: h.id, turma: azul.id })).data.estado === 'pedido' && (await on(lena, 'pedir-retorno', { texto: h.id, turma: azul.id })).data.estado === 'ja_pedido' && (await on(weber, 'painel')).data.fila.some(x => x.titulo === h.titulo));
 ok('classmates do not see it, not even through the older route', (await on(ben, 'painel')).data.tarefas.length === 1 && (await on(ben, 'tarefa', { id: h.id })).status === 404 && (await app.fetch(new Request(origin + '/api/v1/aufgabas_turma?turma_id=eq.' + azul.id, { headers: { Cookie: ben.cookie } }), env, { waitUntil() {} }).then(x => x.json())).length === 1);
 ok('somebody else\'s text cannot be sent', (await on(ben, 'pedir-retorno', { texto: h.id, turma: azul.id })).status === 404);

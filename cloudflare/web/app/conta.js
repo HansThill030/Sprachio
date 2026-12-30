@@ -32,7 +32,7 @@ rota('/conta', async () => {
 });
 rota('/conta/perfil', async () => {
   const c = await app('conta'); let nivel = c.nivel || c.turmas[0]?.nivel || 'A2';
-  const f = formulario(async d => { await app('perfil-guardar', { nome: d.nome, ...(aluno() ? { nivel } : {}) }); eu.nome = d.nome.trim(); try { const s = JSON.parse(localStorage.getItem('sprachio:eu')); s.user.name = eu.nome; localStorage.setItem('sprachio:eu', JSON.stringify(s)); sessionStorage.setItem('sprachio:nivel', nivel); } catch { /* not kept here */ } diz('Perfil guardado'); vai('/conta'); },
+  const f = formulario(async d => { await app('perfil-guardar', { nome: d.nome, ...(aluno() ? { nivel } : {}) }); eu.nome = d.nome.trim(); try { const s = JSON.parse(localStorage.getItem('sprachio:eu')); s.user.name = eu.nome; localStorage.setItem('sprachio:eu', JSON.stringify(s)); sessionStorage.setItem('sprachio:nivel:' + eu.id, nivel); } catch { /* not kept here */ } diz('Perfil guardado'); vai('/conta'); },
     campo({ rotulo: 'Nome', nome: 'nome', valor: c.nome, ajuda: aluno() ? 'Seu professor vê este nome.' : 'Seus alunos veem este nome.', required: true, maxlength: 80, autocomplete: 'name' }),
     aluno() ? escolha('Nível que você treina', 'nivel', Object.entries(NIVEL).map(([k, t]) => [k, t, c.turmas.some(x => x.nivel === k) ? 'O nível da sua turma' : null]), nivel, v => { nivel = v; }) : null, acoes(botao('Guardar', null, { cheio: true, tipo: 'submit' }), botao('Cancelar', '#/conta')));
   const mail = !aluno() ? bloco('E-mail', paragrafo(c.email), apoio('Para trocar, fale com o administrador.')) : bloco('E-mail', paragrafo(c.email), c.email_ligado && c.senha ? h('details', { class: 've-enunciado' }, h('summary', null, 'Trocar o e-mail'), formulario(async d => {

@@ -15,9 +15,15 @@ mkdirSync(shots, { recursive: true });
 console.log = () => {};
 setTimeout(() => { write('FAIL stuck\n'); process.exit(1); }, 12 * 60e3).unref();
 let lost = null; // the server does the work, but its answer never arrives
-let forged = null; // [path, answer]: an answer that did not come from the site. Made here, not with page.route: WebKit does not show it what passes a service worker
+let forged = null;
 const DB = localD1(), mails = [], problems = [], results = [], sql = (q, ...a) => DB.prepare(q).bind(...a), PASS = 'Senha inventada 1', NEW = 'Outra senha inventada 2';
-const wrapped = { fetch: async (request, ...rest) => { const path = new URL(request.url).pathname; if (forged && path.endsWith(forged[0])) return new Response(JSON.stringify(forged[1]), { headers: { 'Content-Type': 'application/json' } }); const r = await app.fetch(request, ...rest); if (lost && path.endsWith(lost)) throw new Error('lost'); return r; } };
+const wrapped = { fetch: async (request, ...rest) => {
+  const path = new URL(request.url).pathname;
+  if (forged && path.endsWith(forged[0])) return Response.json(forged[1], { headers: { 'cache-control': 'no-store' } });
+  const r = await app.fetch(request, ...rest);
+  if (lost && path.endsWith(lost)) throw new Error('lost');
+  return r;
+} };
 const site = await serve(wrapped, { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 't@example.test', EMAIL: { send: async m => { mails.push(m); } }, STORAGE: { put: async () => {}, delete: async () => {}, list: async () => ({ objects: [] }) } });
 const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH, args: ['--no-sandbox'] } : {});
 const check = (name, pass, detail) => { results.push(!!pass); write((pass ? 'PASS ' : 'FAIL ') + name + (pass || detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 400)) + '\n'); };
@@ -164,7 +170,9 @@ await steps('writing', async () => {
   check('two devices: the other text is not written over', (await sql('SELECT texto FROM escritos').first()).texto === 'Am Computer geschrieben.' && await L.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena');
   await L.reload(); await L.sees('Este texto também mudou em outro aparelho'); await L.getByRole('group', { name: 'Outro aparelho' }).getByText('Am Computer geschrieben.').waitFor();
   check('both texts stand side by side, with the difference marked and counted', await L.locator('.ve-versao mark').count() > 1 && /palavras só aqui/.test(await text(L)));
-  await inspect(L, 'two versions of a text'); await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho'); await L.tap('Ficar com este'); await L.sees(/Guardado às/);
+  await inspect(L, 'two versions of a text'); await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho');
+  check('a conflict keeps the editor open with focus on the choice', L.url().endsWith('#' + place) && await L.evaluate(() => document.activeElement.textContent === 'Ficar com este'));
+  await L.tap('Ficar com este'); await L.sees(/Guardado às/);
   check('and the person chooses, before delivering', (await sql('SELECT texto FROM escritos').first()).texto === HOSTILE + ' Lena'); await two.reload(); await two.title('Escrever');
   check('the other device then opens the chosen text', await two.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena'); await two.context().close();
   const field = L.getByLabel('Seu texto'), kept_ = L.locator('.ve-versoes'), open = async () => { await kept_.locator('summary').first().click(); await kept_.locator('li summary', { hasText: '3 palavras' }).first().click(); };
@@ -330,7 +338,14 @@ await steps('another person in the same browser', async () => {
 await steps('leaving', async () => {
   await T.at('/'); await T.reload(); await T.title('Olá, Claudia');
   if (engine === 'chromium' && !process.env.DEVICE) { await T.waitForFunction(() => navigator.serviceWorker?.controller); site.down = true; await T.reload(); await T.sees('Sem internet'); check('the site opens without internet and says so', true); site.down = false; await T.reload(); await T.title('Olá, Claudia'); }
-  await T.at('/conta'); await T.title('Conta'); await T.tap('Sair da conta'); await T.sees('Escreva em alemão com calma');
+  await T.at('/conta'); await T.title('Conta');
+  forged = ['/auth/logout', {}];
+  try {
+    await T.tap('Sair da conta'); await T.sees('A conta pode continuar aberta');
+    check('a response without a logout receipt does not remove local data', await T.evaluate(() => !!localStorage.getItem('sprachio:eu')));
+  } finally { forged = null; }
+  await T.tap('Tentar de novo'); await T.sees('Escreva em alemão com calma');
+
   check('signing out leaves nothing of the person on the device', await T.evaluate(() => Object.keys(localStorage).filter(k => k !== 'sprachio:aparencia').length) === 0);
   await T.goto(site.origin + '/#/correcoes'); await T.sees('Escreva em alemão com calma'); check('and closes the pages', true);
   // The second step: the page believes the session, not the answer to the code.

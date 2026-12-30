@@ -69,11 +69,29 @@ export const vai = caminho => { if (location.hash === '#' + caminho) dispatchEve
 export const saida = { antes: null, limpar: [] };
 
 /* ---------- Device memory: each key belongs to one account ---------- */
+const emMemoria = new Map();
+const prefixoLocal = () => 'sprachio:' + eu.id + ':';
 export const local = {
-  ler(k) { try { return JSON.parse(localStorage.getItem('sprachio:' + eu.id + ':' + k)); } catch { return null; } },
-  por(k, v) { try { localStorage.setItem('sprachio:' + eu.id + ':' + k, JSON.stringify(v)); return true; } catch { return false; } },
-  tirar(k) { try { localStorage.removeItem('sprachio:' + eu.id + ':' + k); } catch { /* nothing to remove */ } },
-  chaves() { try { const p = 'sprachio:' + eu.id + ':'; return Object.keys(localStorage).filter(k => k.startsWith(p)).map(k => k.slice(p.length)); } catch { return []; } }
+  ler(k) {
+    const nome = prefixoLocal() + k;
+    try { return JSON.parse(emMemoria.get(nome) ?? localStorage.getItem(nome)); } catch { return null; }
+  },
+  por(k, v) {
+    const nome = prefixoLocal() + k, valor = JSON.stringify(v);
+    try { localStorage.setItem(nome, valor); emMemoria.delete(nome); return true; }
+    catch { if (/^(texto|correcao):/.test(k)) emMemoria.set(nome, valor); return false; }
+  },
+  tirar(k) {
+    const nome = prefixoLocal() + k;
+    emMemoria.delete(nome);
+    try { localStorage.removeItem(nome); } catch { /* nothing to remove */ }
+  },
+  persistiu(k) { return !emMemoria.has(prefixoLocal() + k); },
+  chaves() {
+    const p = prefixoLocal(), nomes = new Set(emMemoria.keys());
+    try { for (const nome of Object.keys(localStorage)) nomes.add(nome); } catch { /* memory-only drafts */ }
+    return [...nomes].filter(k => k.startsWith(p)).map(k => k.slice(p.length));
+  }
 };
 
 /* ---------- Words and dates ---------- */

@@ -213,7 +213,7 @@ test('Final strict acceptance audit: RD-01..09, J1–J8, Admin, 3 roles, 2 theme
 
   const swText = await pPage.evaluate(() => fetch('/service-worker.js').then(r => r.text()));
   report.sw = {
-    excludesApi: swText.includes("'/api/'"),
+    excludesApi: /\^\\\/api\(/.test(swText),
     excludesAuthNav: /login|convite|reset-password|auth-callback/.test(swText),
     noOldBackend: !/supabase|gemini-proxy/i.test(swText),
     cacheApiCheck: await pPage.evaluate(async () => {

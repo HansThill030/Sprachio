@@ -13,7 +13,7 @@ test.beforeAll(async () => {
   await qa.sql('INSERT INTO turma_membros(turma_id,user_id,joined_at) VALUES(?1,?2,?3)', turma, aluna, new Date().toISOString()).run();
 });
 test.afterAll(() => qa?.close());
-test.beforeEach(async () => { qa.semFalhas(); await qa.sql('DELETE FROM escritos').run(); await qa.sql('DELETE FROM session').run(); });
+test.beforeEach(async () => { qa.semFalhas(); for (const t of ['escritos', 'versoes']) await qa.sql('DELETE FROM ' + t).run(); await qa.sql('DELETE FROM session').run(); });
 
 async function entra(page, email = A) {
   await page.goto(qa.origin + '/login#/entrar');
@@ -97,8 +97,8 @@ test('leaving at the second step takes what this person had on the device', asyn
   await entra(page, P);
   await page.evaluate(async () => { const s = await (await fetch('/api/v1/auth/session')).json(); localStorage.setItem('sprachio:' + s.user.id + ':correcao:x', '{"valor":"segredo"}'); });
   await botao(page, 'Sair').click();
-  await page.waitForURL(u => u.hash === '#/entrar' || u.hash === '');
-  await expect.poll(() => page.evaluate(() => Object.values(localStorage).filter(v => v.includes('segredo')).length).catch(() => 'still moving')).toBe(0);
+  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible();
+  expect(await page.evaluate(() => Object.values(localStorage).filter(v => v.includes('segredo')).length)).toBe(0);
 });
 
 test('words of a text and of the automatic answer stay words', async ({ page }) => {
@@ -135,4 +135,163 @@ test('a page that did not arrive whole still has a title and a way on', async ({
   await page.getByRole('link', { name: 'Abrir de novo' }).click();
   await expect(page.locator('h1')).not.toHaveText('A página não carregou inteira');
   await page.close();
+});
+
+/* ---------- Drafts: two tabs, lost answers, repeats ---------- */
+const guardados = async () => [...(await qa.sql('SELECT texto FROM escritos').all()).results, ...(await qa.sql('SELECT texto FROM versoes').all()).results].map(x => x.texto).join('\n');
+
+test('a tab that slept does not write over the other one unseen', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage();
+  await b.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true)); // what a sleeping tab does not hear
+  await entra(a);
+  await abre(a, '/escrever/livre', 'Escrever livre');
+  await a.fill('textarea', 'Anfang.'); await a.waitForSelector('text=Guardado às');
+  await abre(b, '/escrever/livre', 'Escrever livre');
+  await a.fill('textarea', 'Anfang. Aus Fenster A.'); await a.waitForTimeout(6500);
+  await b.locator('textarea').press('End'); await b.locator('textarea').pressSequentially(' Aus Fenster B.'); await b.waitForTimeout(6500);
+  const aqui = await b.evaluate(() => Object.values(localStorage).join('\n')), tudo = await guardados() + aqui + await b.inputValue('textarea');
+  expect(tudo).toContain('Aus Fenster A.'); expect(tudo).toContain('Aus Fenster B.');
+});
+
+test('a finished text sent twice leaves the newer draft alone', async ({ page }) => {
+  await entra(page);
+  await page.evaluate(async () => {
+    const app = async (n, b) => { const r = await fetch('/api/v1/app/' + n, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) throw new Error(n + r.status); return r.json(); };
+    const aparelho = crypto.randomUUID(), g = texto => app('escrito-guardar', { chave: 'livre', titulo: 'x', dados: {}, texto, aparelho });
+    const { em } = await g('Alter Text.'), corpo = { id: crypto.randomUUID(), chave: 'livre', nivel: 'A2', tipo: 'x', titulo: 'x', texto: 'Alter Text.', aparelho, base: em };
+    await app('pratica-guardar', corpo); await new Promise(r => setTimeout(r, 20)); await g('Ganz neuer Text.'); await app('pratica-guardar', corpo);
+  });
+  expect(await guardados()).toContain('Ganz neuer Text.');
+});
+
+test('an answer without a receipt is not called saved', async ({ page }) => {
+  await entra(page);
+  await abre(page, '/escrever/livre', 'Escrever livre');
+  qa.falha({ caminho: '/escrito-guardar', status: 200, corpo: {}, vezes: 9 });
+  await page.fill('textarea', 'Nie angekommen.'); await page.waitForTimeout(6500);
+  await expect(page.locator('.ve-guardado')).not.toHaveText(/^Guardado às/);
+});
+
+test('a discard that did not reach the site says so', async ({ page }) => {
+  await entra(page); await abre(page, '/simulados', 'Simulados');
+  const id = (await page.locator('a[href^="#/simulado/"]').first().getAttribute('href')).split('/').pop();
+  await page.evaluate(id => fetch('/api/v1/app/escrito-guardar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: 'prova:' + id, titulo: 'x', dados: {}, texto: 'Meine Prüfung.' }) }), id);
+  await abre(page, '/praticar', 'Praticar'); await abre(page, '/simulados', 'Simulados');
+  qa.falha({ caminho: '/escrito-apagar', status: 503, vezes: 9 });
+  await botao(page, 'Descartar esta prova').click(); await botao(page, 'Descartar').click();
+  await expect(page.locator('main')).toContainText('O site não respondeu');
+});
+
+const escreve = (p, t) => p.evaluate(t => { const e = document.querySelector('textarea'); e.value += t; e.dispatchEvent(new Event('input')); }, t);
+const deTodo = async p => await guardados() + '\n' + await p.evaluate(() => Object.values(localStorage).join('\n'));
+
+test('two tabs without internet: neither text is lost', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage();
+  await b.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true));
+  await entra(a); await abre(a, '/escrever/livre', 'Escrever livre'); await a.fill('textarea', 'Anfang.'); await a.waitForSelector('text=Guardado às'); await abre(b, '/escrever/livre', 'Escrever livre');
+  await context.setOffline(true);
+  await escreve(a, ' Aus Fenster A.'); await a.waitForTimeout(1000); await escreve(b, ' Aus Fenster B.'); await b.waitForTimeout(1000);
+  const t = await deTodo(b); expect(t).toContain('Aus Fenster A.'); expect(t).toContain('Aus Fenster B.');
+  await context.setOffline(false);
+});
+test('two tabs writing at the same moment: neither text is lost', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage();
+  await entra(a); await abre(a, '/escrever/livre', 'Escrever livre'); await a.fill('textarea', 'Anfang.'); await a.waitForSelector('text=Guardado às'); await abre(b, '/escrever/livre', 'Escrever livre');
+  await Promise.all([escreve(a, ' Eins.'), escreve(b, ' Zwei.')]); await a.waitForTimeout(6500);
+  const t = await deTodo(a); expect(t).toContain('Eins.'); expect(t).toContain('Zwei.');
+});
+test('a save whose answer got lost is not taken for another device', async ({ page }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre');
+  await page.fill('textarea', 'Eins.'); await page.waitForSelector('text=Guardado às');
+  qa.falha({ caminho: '/escrito-guardar', chega: true, status: 503 });
+  await escreve(page, ' Zwei.'); await page.waitForSelector('text=/Guardado neste aparelho|Guardado só/');
+  await escreve(page, ' Drei.');
+  await expect.poll(async () => (await qa.sql('SELECT texto FROM escritos').first())?.texto, { timeout: 40000 }).toBe('Eins. Zwei. Drei.');
+  await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
+});
+test('the same, after closing the page', async ({ page }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre');
+  await page.fill('textarea', 'Eins.'); await page.waitForSelector('text=Guardado às');
+  qa.falha({ caminho: '/escrito-guardar', chega: true, status: 503 }); qa.falha({ caminho: '/escrito-guardar', status: 503, vezes: 3 });
+  await escreve(page, ' Zwei.'); await page.waitForSelector('text=/Guardado neste aparelho|Guardado só/');
+  await escreve(page, ' Drei.'); await page.goto('about:blank'); qa.semFalhas(); await abre(page, '/escrever/livre', 'Escrever livre');
+  await expect(page.locator('textarea')).toHaveValue('Eins. Zwei. Drei.'); await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
+});
+test('a finished text whose last save failed leaves no older draft behind', async ({ page }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre');
+  await page.fill('textarea', 'Eins.'); await page.waitForSelector('text=Guardado às');
+  qa.falha({ caminho: '/escrito-guardar', status: 503 }); await escreve(page, ' Zwei.');
+  await botao(page, 'Terminar e conferir').click(); await expect(page.locator('h1')).toHaveText('Autoavaliação'); await page.waitForTimeout(500);
+  await botao(page, 'Guardar em Progresso').click(); await expect(page.locator('h1')).toHaveText('Guardado'); expect(await rascunhos()).toEqual([]);
+});
+
+test('remarks of a teacher whose answer got lost are not taken for another device', async ({ page }) => {
+  const tarefa = crypto.randomUUID(), id = crypto.randomUUID(), em = new Date().toISOString(), prof = (await qa.sql("SELECT id FROM \"user\" WHERE email=?1", P).first()).id;
+  await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib.','Mein Tag',?3)", tarefa, turma, em).run();
+  await qa.sql("INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,texto,enviado_em) VALUES(?1,?2,?3,?4,?5,?6)", id, tarefa, turma, aluna, TEXTO, em).run();
+  await entra(page, P); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', prof).run();
+  await page.goto(qa.origin + '/#/correcao/' + id); await page.reload();
+  const geral = page.getByLabel('Comentário geral'); await geral.fill('Eins.'); await page.waitForSelector('text=Guardado às');
+  qa.falha({ caminho: '/correcao-guardar', chega: true, status: 503 }); await geral.fill('Eins. Zwei.'); await page.waitForSelector('text=Guardado só');
+  await geral.fill('Eins. Zwei. Drei.'); await page.reload(); // closed and opened again before it went up
+  await expect(page.getByLabel('Comentário geral')).toHaveValue('Eins. Zwei. Drei.'); await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
+  await page.getByLabel('Comentário geral').blur();
+  await expect.poll(async () => JSON.parse((await qa.sql('SELECT rascunho FROM correcoes WHERE entrega_id=?1', id).first()).rascunho).geral, { timeout: 40000 }).toBe('Eins. Zwei. Drei.');
+  await expect(page.getByText('Este texto também mudou em outro aparelho')).toHaveCount(0);
+});
+test('a text delivered after a lost answer is not stopped', async ({ page }) => {
+  const id = crypto.randomUUID();
+  await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib.','Mein Sonntag',?3)", id, turma, new Date().toISOString()).run();
+  await entra(page); await abre(page, '/escrever/tarefa:' + id, 'Escrever');
+  await page.fill('textarea', 'Eins.'); await page.waitForSelector('text=Guardado às');
+  qa.falha({ caminho: '/escrito-guardar', chega: true, status: 503 }); await escreve(page, ' Zwei.'); await page.waitForSelector('text=Guardado só'); await escreve(page, ' Drei.');
+  await botao(page, 'Conferir e entregar').click(); await expect(page.locator('h1')).toHaveText('Conferir e entregar'); await botao(page, 'Entregar').click();
+  await expect(page.locator('h1')).toHaveText('Entregue'); expect((await qa.sql('SELECT texto FROM entregas_turma WHERE tarefa_id=?1', id).first()).texto).toBe('Eins. Zwei. Drei.'); expect(await rascunhos()).toEqual([]);
+});
+test('the level chosen in the profile is the one of the library', async ({ page }) => {
+  await entra(page);
+  const nivel = () => page.locator('[role=status]').filter({ hasText: 'enunciados para' }), escolhe = v => page.locator('input[type=radio][value=' + v + ']').first().check({ force: true });
+  await abre(page, '/acervo', 'Acervo'); await escolhe('B1'); await expect(nivel()).toContainText('B1');
+  await page.goto(qa.origin + '/#/conta/perfil'); await expect(page.locator('h1')).toHaveText('Perfil'); await escolhe('C1'); await botao(page, 'Guardar').first().click(); await expect(page.locator('h1')).toHaveText('Conta');
+  await abre(page, '/acervo', 'Acervo'); await expect(nivel()).toContainText('C1');
+});
+
+/* ---------- Mock exams of a class ---------- */
+async function provaDaTurma(titulo) {
+  const id = crypto.randomUUID();
+  await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at,prova_min) VALUES(?1,?2,'A2','Schreib eine E-Mail.',?3,?4,45)", id, turma, titulo, new Date().toISOString()).run();
+  return id;
+}
+async function comecaProva(page, id) {
+  await page.goto(qa.origin + '/#/tarefa/' + id); await botao(page, 'Preparar').click(); await botao(page, 'Ler as instruções').click(); await botao(page, 'Começar a prova').click(); await page.waitForSelector('textarea');
+}
+test('a mock exam that changed on another device is delivered only after the person chooses', async ({ page, browser }) => {
+  const id = await provaDaTurma('Simulado A'), lido = async () => (await qa.sql('SELECT texto FROM entregas_turma WHERE tarefa_id=?1', id).first())?.texto;
+  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Am Handy.'); await page.waitForSelector('text=Guardado às');
+  const b = await (await browser.newContext()).newPage(); await entra(b); await b.goto(qa.origin + '/#/escrever/prova:' + id); await expect(b.locator('textarea')).toHaveValue('Am Handy.');
+  await b.fill('textarea', 'Am Handy. Und am Laptop.'); await b.waitForSelector('text=Guardado às'); await b.context().close();
+  await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click();
+  await expect(page.getByText('Este texto também mudou em outro aparelho')).toBeVisible(); expect(await lido()).toBeUndefined();
+  await botao(page, 'Conferir e entregar').click(); await expect(page.getByText('Este texto também mudou em outro aparelho')).toBeVisible(); // no way round the choice
+  await botao(page, 'Usar o outro').click(); await expect(page.locator('textarea')).toHaveValue('Am Handy. Und am Laptop.');
+  await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click();
+  await expect(page.locator('h1')).toHaveText('Simulado entregue'); expect(await lido()).toBe('Am Handy. Und am Laptop.'); expect(await rascunhos()).toEqual([]);
+});
+test('the clocks of a mock exam stop when it is delivered', async ({ page }) => {
+  const id = await provaDaTurma('Simulado B'); await page.clock.install();
+  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fertig.');
+  await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click(); await expect(page.locator('h1')).toHaveText('Simulado entregue');
+  const antes = qa.pedidos.filter(p => p.endsWith('/escrito-guardar')).length;
+  for (let i = 0; i < 5; i++) { await page.clock.runFor(31000); await page.waitForTimeout(200); }
+  expect(qa.pedidos.filter(p => p.endsWith('/escrito-guardar')).length).toBe(antes); expect(await rascunhos()).toEqual([]);
+  await expect(page.locator('h1')).toHaveText('Simulado entregue');
+});
+test('when the time is over nothing more is written by itself', async ({ page }) => {
+  const id = await provaDaTurma('Simulado C'); await page.clock.install();
+  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Zu Ende.');
+  await page.clock.runFor(46 * 60000); await expect(page.locator('h1')).toHaveText('O tempo acabou'); await page.waitForTimeout(500);
+  const antes = qa.pedidos.filter(p => p.endsWith('/escrito-guardar')).length;
+  for (let i = 0; i < 4; i++) { await page.clock.runFor(31000); await page.waitForTimeout(200); }
+  expect(qa.pedidos.filter(p => p.endsWith('/escrito-guardar')).length).toBe(antes);
+  await botao(page, 'Entregar ao professor').click(); await expect(page.locator('h1')).toHaveText('Simulado entregue');
 });
