@@ -172,7 +172,7 @@ A jornada vai do convite à exclusão da conta: convite, idade, autorização, t
 | Firefox; Pixel 7 | GitHub | 70/70; 71/71 |
 | WebKit de mesa, iPhone, iPad; Safari real e simuladores | GitHub, macOS | 70/70 cada; tudo |
 | Suíte independente | GitHub, Chromium, Firefox, WebKit | 10/10 cada |
-| Suíte independente no site publicado, só leitura | GitHub | Chromium e WebKit: ver a execução do commit que traz esta linha |
+| Suíte independente no site publicado, só leitura | GitHub | 2/2, em Chromium e WebKit; carga em 0,7 s, em 4G lento simulado 1,4 s, salto de tela 0,004 |
 
 A suíte veio da revisão de 30/12, feita por outra pessoa sobre um commit anterior. O que lá só era medido aqui é exigido. As nove corridas foram rodadas também no código de antes: sete falhavam.
 
