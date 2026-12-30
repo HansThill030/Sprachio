@@ -23,7 +23,7 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-pagina{width:100%;margin:0 auto;padding:var(--ve-espaco-16) max(var(--ve-espaco-16),env(safe-area-inset-right)) var(--ve-espaco-32) max(var(--ve-espaco-16),env(safe-area-inset-left))}
 .ve-menu{z-index:2;padding-bottom:max(var(--ve-espaco-4),env(safe-area-inset-bottom))}
 .ve .ve-menu a{color:var(--ve-texto-2)}.ve .ve-menu a[aria-current=page]{color:var(--ve-sobre-marca-suave)}.ve-menu a:hover{background:var(--ve-fundo-2)}
-.ve-estreito{max-width:30rem;width:100%;margin-inline:auto}.ve-texto{max-width:44rem;width:100%}
+.ve .ve-estreito{max-width:30rem;width:100%;margin-inline:auto}.ve-espera-inicio{animation:ve-aparece 0s .6s both}@keyframes ve-aparece{from{visibility:hidden}}.ve-texto{max-width:44rem;width:100%}
 .ve-pilha>.ve-pilha{gap:var(--ve-espaco-16)}
 .ve-pilha{gap:var(--ve-espaco-16)}section.ve-pilha{gap:var(--ve-espaco-12)}
 .ve-lista{list-style:none;display:grid;gap:var(--ve-espaco-12)}

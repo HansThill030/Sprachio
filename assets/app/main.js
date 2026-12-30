@@ -45,7 +45,7 @@ export async function abre(caminho = aqui()) {
 }
 export function mostra(p, caminho = aqui(), semFoco) {
   troca(palco, moldura(p, p.menu || menuDe(caminho)));
-  document.title = p.titulo + ' · Sprachio';
+  document.title = p.titulo === 'Sprachio' ? p.titulo : p.titulo + ' · Sprachio';
   scrollTo(0, 0);
   if (!semFoco) document.getElementById('titulo').focus({ preventScroll: true });
   p.depois?.();
