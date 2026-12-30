@@ -32,7 +32,7 @@ export const etiqueta = (texto, tom = '', i) => h('span', { class: 've-etiqueta 
 export function cartao({ etiqueta: e, titulo: t, detalhe, href, ao, i }) {
   const dentro = h('span', { class: 've-corpo' }, e, h('b', null, t), [detalhe].flat().filter(Boolean).map(d => h('span', { class: 've-apoio' }, d)));
   if (href) return h('a', { class: 've-cartao', href }, i && icone(i, 'frente'), dentro, icone('abrir'));
-  if (ao) return h('button', { class: 've-cartao', type: 'button', onclick: ao }, i && icone(i, 'frente'), dentro, icone('abrir'));
+  if (ao) return h('button', { class: 've-cartao', type: 'button', onclick(e) { const b = e.currentTarget; return ocupa(b, () => ao(b)); } }, i && icone(i, 'frente'), dentro, icone('abrir'));
   return h('div', { class: 've-cartao' }, dentro);
 }
 export const destaque = (...f) => h('section', { class: 've-cartao destaque' }, f);

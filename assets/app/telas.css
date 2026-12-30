@@ -16,7 +16,7 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-tela{display:flex;flex-direction:column;min-height:100dvh}.ve-tela>main{flex:1 0 auto}
 .ve-com-menu{display:flex;flex-direction:column;min-height:100dvh}.ve-com-menu .ve-tela{flex:1;min-height:0}
 .ve-cabecalho{position:sticky;top:0;z-index:2;background:var(--ve-fundo);border:0;padding-inline:max(var(--ve-espaco-16),env(safe-area-inset-left)) max(var(--ve-espaco-8),env(safe-area-inset-right))}
-.ve-cabecalho h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline-offset:-2px}.ve-cabecalho h1:focus:not(:focus-visible){outline:0}
+.ve-cabecalho h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline-offset:-2px}.ve h1[tabindex='-1']:focus{outline:0}
 .ve-cabecalho>a:first-child{margin-left:calc(-1*var(--ve-espaco-12))}
 .ve .ve-so-icone{color:var(--ve-texto)}.ve-so-icone:hover{background:var(--ve-fundo-2)}
 .ve-sino{position:relative}.ve-sino.tem::after{content:'';position:absolute;top:.6rem;right:.6rem;width:.65rem;height:.65rem;border-radius:50%;background:var(--ve-erro);border:2px solid var(--ve-fundo)}
@@ -93,6 +93,8 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-prova{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ve-espaco-8);position:sticky;top:3.5rem;z-index:1;background:var(--ve-fundo);padding:var(--ve-espaco-4) 0}
 .ve-relogio .ve-icone{width:1.25rem;height:1.25rem}
 .ve-rola{overflow-x:auto}.ve-tabela{border-radius:var(--ve-raio-cartao);overflow:hidden}.ve-tabela th{background:var(--ve-fundo-2)}
+/* a link that stands alone is a target of 24 px or more; the page does not move */
+.ve .ve-tabela a,.ve p>a:only-child:not(.ve-botao){display:inline-block;padding-block:var(--ve-espaco-4);margin-block:calc(-1*var(--ve-espaco-4))}
 .ve-pergunta{max-height:calc(100dvh - 2rem);overflow:auto}.ve-larga{max-width:36rem}
 .ve-qr{width:min(15rem,100%);height:auto;border-radius:var(--ve-raio-campo);display:block}.ve-chave-texto{display:block;font:700 1.1rem/1.6 ui-monospace,Menlo,Consolas,monospace;padding:var(--ve-espaco-12);background:var(--ve-superficie);border:var(--ve-traco) solid var(--ve-controle);border-radius:var(--ve-raio-campo);overflow-wrap:anywhere;user-select:all}
 .ve-codigo-turma code{font:700 1.75rem/2.25rem var(--ve-letra-texto);letter-spacing:.12em}
@@ -106,7 +108,7 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-escrever .ve-enunciado{background:var(--ve-fundo-2);box-shadow:none}.ve-escrever .ve-enunciado summary{color:var(--ve-texto)}
 @media(min-width:64rem){.ve-colunas{gap:var(--ve-espaco-32)}.ve-pagina{padding-top:var(--ve-espaco-32)}}
 /* Writing has the whole screen: no menu below it, as in Penpot. "Sair e guardar" and the arrow lead out. */
-@media(max-width:63.99rem){.ve-com-menu:has(#texto,.ve-corrigir)>.ve-menu{display:none}}
+@media(max-width:63.99rem){.ve-com-menu:has(.ve-corrigir)>.ve-menu{display:none}}
 /* Two versions of one text: what only one of them has is underlined and tinted, never only tinted. */
 .ve-versao mark{background:var(--ve-info-suave);color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}.ve-versao{max-height:20rem;overflow:auto}.ve-parte{font-size:var(--ve-tamanho-texto);line-height:var(--ve-linha-texto);font-weight:700}.ve-versoes li>details>summary{color:var(--ve-acao);font-weight:400;min-height:2.75rem;display:list-item;padding-block:var(--ve-espaco-8)}
 /* Fields grow with the text, so that on a phone the main button stays in sight, as in Penpot. */
