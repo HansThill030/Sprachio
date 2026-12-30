@@ -41,3 +41,4 @@
 - Teste de IA que qualquer pessoa pode repetir: `bench/`.
 - `fe2c812`: revisão independente, 13 falhas corrigidas. **Publicado.**
 - 30/12, `a1a56cd`: telas novas, todas as áreas. Migração 0007. **Publicado.** Dados de exemplo na homologação: uma turma, quatro atividades, duas entregas.
+- 30/12, `414b35b`: três proteções vindas da correção do Codex na produção (`codex/production-draft-hotfix`), refeitas para as telas novas: outra pessoa no mesmo navegador; dois aparelhos no mesmo texto; rascunho só some se for o mesmo. Página da turma e detalhes como no Penpot. Resposta cortada não vira lista vazia. **Publicado.**

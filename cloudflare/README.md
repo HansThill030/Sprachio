@@ -5,7 +5,7 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 | | Homologação Cloudflare | Produção Supabase |
 |---|---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev | https://sprachio.hanst030.com |
-| Código | commit `a1a56cd` | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
+| Código | commit `414b35b` | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
 | Banco e contas | D1, contas fictícias | Supabase, contas reais |
 | IA | Workers AI | Gemini |
 
@@ -35,10 +35,10 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 
 | Suíte | Resultado |
 |---|---|
-| Regras do servidor; rotas das telas novas | 211/211; 79/79 |
-| Regras quebradas de propósito | 70/70 percebidas |
-| Jornada inteira no Chromium; axe em 41 páginas, dois temas | 54/54; nada achado |
-| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 48/48 cada |
+| Regras do servidor; rotas das telas novas | 212/212; 85/85 |
+| Regras quebradas de propósito | 75/75 percebidas |
+| Jornada inteira no Chromium; axe em 41 páginas, dois temas | 62/62; nada achado |
+| Firefox, Pixel 7; WebKit de mesa, iPhone e iPad | tudo; 55/56, 56/56 e 56/56 (o caso do WebKit de mesa foi corrigido depois; ver TEST_REPORT) |
 | Safari real no Mac; iPhone e iPad simulados | 12/12 cada |
 | Site publicado: arquivos iguais ao commit, Turnstile, política de segurança | 9/9 |
 

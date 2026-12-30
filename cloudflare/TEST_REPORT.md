@@ -115,6 +115,23 @@ Resultados em [MIGRACAO.md](MIGRACAO.md).
 
 **WebKit de iPhone, uma falha em 29/12:** logo depois do segundo fator, a página do professor pediu login de novo. Passou no WebKit de mesa, no iPad e no Safari na mesma rodada. Causa provável, não repetida: o navegador saiu da página antes de guardar a sessão nova. Agora a página confere a sessão antes de sair.
 
+## Rascunhos e Penpot, 30/12/2026, commit `414b35b`
+
+| O quê | Resultado |
+|---|---|
+| Regras do servidor; rotas das telas; migração | 212 de 212; 85 de 85; 38 de 38 |
+| Regras quebradas de propósito | 75 de 75 percebidas |
+| Jornada no Chromium; axe em 41 páginas, dois temas | 62 de 62; nada achado |
+| Pixel 7; Firefox | 57 de 57; 56 de 56 |
+| WebKit iPhone e iPad; Safari no Mac, iPhone e iPad simulados | 56 de 56 cada; 12 de 12 cada, no commit `1452ba4`, uma linha antes |
+| WebKit de mesa | 55 de 56 em `1452ba4`: uma resposta cortada pela troca de página virava lista vazia. Corrigido em `414b35b`; a repetição espera um Mac livre no GitHub |
+
+Testes novos: a página de uma pessoa não grava na conta de outra; sair numa aba fecha as outras; dois aparelhos no mesmo texto, um deles sem internet, e a pessoa escolhe; entregar não apaga texto mais novo de outro aparelho; abrir um rascunho não grava nada; aceitar e recusar pedidos na página da turma; fim da cota da IA dito como tal.
+
+Site contra o arquivo do Penpot, textos iguais com o mesmo estilo e lugar: Início 14 e 13 de 14; Retorno 15, 12 e 13 de 15; Escrever 4 e 2 de 5; Correção 13 de 17 e 17 de 21; Turma 13 de 20 (antes, 0 de 5); Entrar 5 de 7; Conta 3 de 10 (o site tem menu ao lado). O resto é conteúdo de exemplo e as diferenças listadas em ETAPA_3_REDESIGN.md, seção 11.
+
+**Não testado:** as jornadas com login no endereço publicado, porque o Turnstile fica ligado; são feitas com o mesmo código nos testes. O Penpot aberto: sem conexão neste dia.
+
 ## Telas novas, 30/12/2026, commit `a1a56cd`
 
 | O quê | Resultado |

@@ -24,7 +24,8 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | **no ar** desde 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
+| `b7619196-0408-4160-9286-c0b23353376c` | **no ar** desde 30/12, 10:12 UTC: commit `414b35b`, com Turnstile |
+| `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | volta imediata, sem mexer no banco; no ar de 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
 | `de0764e7-5393-4edf-8751-ecf2b8cd9b68` | commit `26615c7`, telas novas, primeira meia hora |
 | `4b6d04e6-cb7e-4c7c-9126-e4a0c585451a` | **para voltar às telas antigas**: commit `fe2c812`, com Turnstile. Funciona com o banco de hoje: testada com a migração 0007 |
 | `3fec5fd6-5062-4aa6-ba5d-11778f6db521` | commit `486e9e3`, com Turnstile |
