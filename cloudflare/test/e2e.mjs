@@ -305,7 +305,7 @@ await steps('accessibility', async () => {
 await steps('administration', async () => {
   await A.menu('Turmas'); await A.tap('Turma Azul'); await A.tap('Arquivar a turma'); await A.type('Seu código de 6 números', '000000'); await A.tap('Arquivar'); await A.sees('Este código não vale'); check('a wrong code changes nothing', !(await sql('SELECT arquivada_em FROM turmas').first()).arquivada_em);
   await A.tap('Cancelar'); await A.menu('Contas'); await A.type('Buscar por nome ou e-mail', 'ben'); await A.sees('1 de 1 conta'); await A.tap('Ben Exemplo'); await A.tap('Suspender a conta'); await A.type('Motivo', 'Teste'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Suspender'); await A.sees('Nada foi apagado');
-  await B.at('/progresso'); await B.reload(); await B.sees('Entre de novo'); check('a suspended person is out at once', true);
+  await B.goto('about:blank'); await B.at('/progresso'); await B.sees('Entre de novo'); check('a suspended person is out at once', true);
   await A.tap('Reativar a conta'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Reativar'); await A.sees('Ativa');
   await A.menu('Pedidos'); await A.tap('Lena Beispiel'); await A.type('Digite EXCLUIR para confirmar', 'EXCLUIR'); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Excluir a conta'); await A.sees('Faltam itens');
   for (const c of await A.locator('main').getByRole('checkbox').all()) await c.check(); await A.type('Seu código de 6 números', await code(boss.secret)); await A.tap('Excluir a conta'); await A.sees('A conta foi excluída');

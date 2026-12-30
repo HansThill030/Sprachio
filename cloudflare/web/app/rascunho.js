@@ -52,7 +52,7 @@ export function guarda(k, estado, briga, base0) {
   const sobeEste = async () => {
     clearTimeout(relogio); relogio = null;
     const v = local.ler(k) || ultimo;
-    if (!v?.falta) return true;
+    if (!v?.falta) { if (vivo && ultimo) estado('Guardado às ' + hora(Date.now()), 'ok'); return true; } // it went up with the others
     if (parado) return false;
     try {
       const r = await envia(k, v), agora = local.ler(k) || ultimo;
@@ -60,6 +60,7 @@ export function guarda(k, estado, briga, base0) {
       if (vivo) estado('Guardado às ' + hora(Date.now()), 'ok');
       return true;
     } catch (e) {
+      if (e.codigo === 'conflict' && (ultimo || local.ler(k))?.base !== v.base) return sobeEste(); // sent before the person chose; the choice goes now
       if (e.codigo === 'conflict' && briga) { if (!vivo) return false; parado = true; estado('Guardado só neste aparelho', 'erro'); if (await briga() !== false) return false; parado = false; }
       if (e.status === 401) { if (vivo) estado('Guardado neste aparelho. Entre de novo para continuar.', 'erro'); return false; }
       if (vivo) estado(e.rede ? 'Guardado neste aparelho às ' + hora(Date.now()) : erroAqui ? 'Ainda não guardado. Não feche esta página.' : 'Guardado só neste aparelho', e.rede ? 'offline' : 'erro');
