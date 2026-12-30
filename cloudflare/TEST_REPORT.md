@@ -189,4 +189,32 @@ A suíte veio da revisão de 30/12, feita por outra pessoa sobre um commit anter
 | sem cota para o segundo | 1 | 1 | 5,7 s |
 | primeiro recusado por serviço cheio | 2, só o segundo chegou ao modelo | 1 | 7,9 s |
 
-Nos quatro: JSON válido, todos os campos, 16 de 16 trechos iguais ao texto. Gasto: uns 69 neurons, perto de 14 por pedido. Neste teste o pedido perdedor não foi cortado: ele também gastou. Depois disso `AI_SECOND_REQUEST=yes` foi ao ar. **Não provado:** um atraso de verdade, foto, correção escolar nesta rodada, e a qualidade do alemão, que espera um professor.
+Nos quatro: JSON válido, todos os campos, 16 de 16 trechos iguais ao texto. Gasto: uns 69 neurons, perto de 14 por pedido. Neste teste o pedido perdedor não foi cortado: ele também gastou. Depois disso `AI_SECOND_REQUEST=yes` foi ao ar. **Não provado aqui:** um atraso de verdade e a qualidade do alemão, que espera um professor.
+
+### Gemma real, foto e correção escolar, 30/12, 20:31 UTC
+
+Mesmo modelo e mesma via, com os textos de instrução, o limite de saída e o esquema JSON da versão 45. Um pedido de cada.
+
+| Caso | Resultado | Tempo | Gasto |
+|---|---|---|---|
+| Folha `test/handwriting/kalam.jpg` (letra de fonte, não de pessoa) | igual ao gabarito, palavra por palavra, com o erro do aluno mantido | 2,3 s | 7 neurons |
+| Correção escolar, texto inventado A2 com 4 erros | JSON válido, 7 de 7 campos, os 4 erros achados, 4 de 4 trechos iguais ao texto, nenhum erro inventado | 6,4 s | 15 neurons |
+
+## 30/12/2026, commit `55b3fee`, versão 46
+
+Muda só o Worker: um teto de IA por dia que a homologação pode baixar. Os arquivos das telas são os mesmos da versão 45, conferido no pacote.
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Regras do servidor; rotas das telas | GitHub | 220/220; 105/105 |
+| Regras quebradas de propósito | GitHub | 93/93 percebidas |
+| Migração; cópia diária e avisos; jornada no Chromium; suíte independente | GitHub | passou |
+| Firefox; Pixel 7 | GitHub | passou |
+| WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | falta: o GitHub não tinha máquina Apple livre |
+| Site publicado: arquivos, Turnstile, política de segurança | GitHub | em curso |
+
+Na versão 45 a suíte independente falhou uma vez, na saída pela tela do segundo passo. Era o teste: lia a página no meio da troca. Agora ele espera. Passou três vezes seguidas aqui e no GitHub.
+
+**Rascunhos, seguindo o roteiro do iPhone:** fechar no meio, escrever sem internet, voltar, dois aparelhos, juntar e recuperar uma versão. No Chromium, no servidor local: nenhuma frase perdida.
+
+**Continua sem teste:** o caminho inteiro com login e IA no site publicado, que o Turnstile fecha a robôs. É o roteiro do dono, num iPhone de verdade.

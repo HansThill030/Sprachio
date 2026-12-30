@@ -9,7 +9,7 @@
 | A1 | Credenciais Google; botão escondido até lá | D | abrir login Google |
 | A2 | Criar a conta no Resend e aprovar os 3 registros DNS; cadastro e recuperação fechados até lá | D | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
-| A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade | D | abrir a alunos |
+| A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade, e seguir o roteiro de validação que o dono tem | D | abrir a alunos |
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
 
@@ -37,7 +37,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | I3 | O que quer dizer `-external` no nome do modelo atual | carta, P1 | dados reais |
 | I4 | Comparar com professores de alemão e com folhas escritas por pessoas, com autorização | D com T | confiar na correção |
 | I5 | A pontuação varia; nunca usar como nota | regra permanente | sempre |
-| I8 | Feito em 30/12: Gemma real provado nas sugestões de treino, segundo pedido automático ligado. Falta: a qualidade, julgada por um professor de alemão, e o caminho inteiro com login no site publicado | T | contar com a IA |
+| I8 | Feito em 30/12: Gemma real provado nas sugestões de treino, na leitura de uma folha e na correção escolar; segundo pedido automático ligado. Falta: a qualidade, julgada por um professor de alemão, e o caminho inteiro com login no site publicado | T | contar com a IA |
 | I9 | Professor de alemão rever os 30 enunciados, os 6 simulados e as listas de conferência. As 23 perguntas: `node test/qa/pedagogia.mjs --lista`. Nada disso está aprovado | D | abrir a alunos |
 | I6 | Fotos e nomes vão ao modelo | D, com P2 | dados reais |
 
@@ -46,7 +46,7 @@ A escolha definitiva corre em separado. Nada aqui a decide.
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
 | N1 | Workers pago, US$ 5 por mês | D | uma escola inteira |
-| N2 | Junto com N1, subir os tetos de IA e pôr alerta de gasto | T | N1 |
+| N2 | Junto com N1, subir os tetos de IA. Os alertas de gasto e de cota já existem: COSTS.md | T | N1 |
 | N3 | `main` está atrás da produção; decidir a branch oficial | D | a próxima publicação |
 | N4 | Repositório público e prévia da Vercel a cada envio: manter ou fechar | D | dados reais |
 | N5 | Rodar a ferramenta de migração contra o Supabase. Ensaiada no D1 definitivo com dados inventados do mesmo tamanho; contagens reais conferidas, nada fora das regras | D autoriza e tem a senha do banco | migração |

@@ -35,8 +35,8 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 
 | Suíte | Resultado |
 |---|---|
-| Regras do servidor; rotas das telas novas | 219/219; 105/105 |
-| Regras quebradas de propósito | 92/92 percebidas |
+| Regras do servidor; rotas das telas novas | 220/220; 105/105 |
+| Regras quebradas de propósito | 93/93 percebidas |
 | Jornada inteira no Chromium; axe em 41 páginas e 3 estados, dois temas | 79/79; nada achado |
 | Suíte independente (`npm run test:qa`): 9 critérios, 8 jornadas, 8 tamanhos, 9 corridas | 10/10 em Chromium, Firefox e WebKit |
 | Enunciados e provas (`test/qa/pedagogia.mjs`) | sem erro técnico; 23 perguntas esperam um professor de alemão |

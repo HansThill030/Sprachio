@@ -24,8 +24,9 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `66f77576-1dd2-41e0-9563-83463b80c070` | **no ar** desde 30/12, 20:12 UTC: commit `39a4535`, com Turnstile e `AI_SECOND_REQUEST=yes` |
-| `6414cab2-eba2-4de5-84fe-724655f5dd81` | volta imediata, sem mexer no banco: o mesmo commit `39a4535`, sem o segundo pedido à IA |
+| `7f49addd-96a6-44da-9404-a2ad2fbb60e0` | **no ar** desde 30/12, 20:47 UTC: commit `55b3fee`, com Turnstile, `AI_SECOND_REQUEST=yes` e `AI_DAILY_NEURONS=3000` |
+| `66f77576-1dd2-41e0-9563-83463b80c070` | volta imediata, sem mexer no banco: commit `39a4535`, as mesmas telas, teto de 9.000 neurons |
+| `6414cab2-eba2-4de5-84fe-724655f5dd81` | sem mexer no banco: o mesmo commit `39a4535`, sem o segundo pedido à IA |
 | `b7619196-0408-4160-9286-c0b23353376c` | sem mexer no banco: commit `414b35b`, telas novas, com Turnstile. Testada com a migração 0008 |
 | `0d061c3e-5cac-4c61-9144-2a1d4a59538b` | no ar de 30/12, 01:00 UTC: commit `a1a56cd`, telas novas, com Turnstile |
 | `de0764e7-5393-4edf-8751-ecf2b8cd9b68` | commit `26615c7`, telas novas, primeira meia hora |

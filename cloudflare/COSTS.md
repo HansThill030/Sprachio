@@ -52,7 +52,31 @@ Impostos e câmbio à parte. O que passa de 10 mil neurônios por dia custa US$ 
 
 **Leitura:** grátis serve para homologação e para um piloto com uma ou duas turmas. Para uma escola, o pago compra CPU garantida, IA que não para às 10h e e-mail, por US$ 5.
 
-Ao passar para o pago, subir junto o teto próprio: `DAILY_NEURONS` em `src/ai.mjs` e o `CHECK` de `ai_neurons_day`, hoje 9.000. Definir também um alerta de gasto no painel.
+Ao passar para o pago, subir junto o teto próprio: `DAILY_NEURONS` em `src/ai.mjs` e o `CHECK` de `ai_neurons_day`, hoje 9.000. Os alertas abaixo já existem.
+
+## Limites e alertas, 30/12/2026
+
+**O que impede.** A conta está no Workers grátis: a IA para em 10.000 neurons por dia e não cobra. Dentro disso, o site tem tetos próprios, reservados antes de cada pedido:
+
+| | Homologação | Sem a variável |
+|---|---|---|
+| Site inteiro, por dia | **3.000 neurons** (`AI_DAILY_NEURONS`), 400 pedidos | 9.000 neurons, 400 pedidos |
+| Aluno, por dia | 900 neurons, 40 pedidos | igual |
+| Professor, por dia | 3.000 neurons, 40 pedidos | igual |
+
+`AI_DAILY_NEURONS` só baixa o teto. O dia do site vira às 00:00 UTC. A cota da Cloudflare virou mais tarde em 30/12: às 08:22 UTC ainda recusava, às 20:10 UTC já aceitava.
+
+**O que avisa,** por e-mail, no endereço do alerta de orçamento que a conta já tinha:
+
+| Alerta na Cloudflare | Dispara |
+|---|---|
+| Sprachio: gasto acima de US$ 1 | qualquer cobrança da conta a partir de US$ 1 |
+| Sprachio: metade da cota de IA | 5.000 neurons em 24 h, conta inteira |
+| Sprachio: 80% da cota de IA | 8.000 neurons em 24 h, conta inteira |
+| Sprachio: cota de IA esgotada | 1 pedido recusado por falta de cota (erro 4006) em 1 h |
+| Sprachio homologação: erro ou aviso do site | 1 erro no registro do Worker em 1 h; inclui a conferência diária das 03:17 UTC |
+
+Conferem a cada 10 minutos e repetem no máximo a cada 24 h. Um alerta de prova, igual aos de cota mas com limite 1, disparou e foi enviado às 20:38 UTC de 30/12; depois foi apagado. **Alerta avisa, não corta.** A Cloudflare não tem corte de gasto para IA e R2: num plano pago, só os tetos do site seguram a IA, e só a deste site. Os pedidos feitos à mão na mesma conta, como os testes de 29/12, contam na cota de 10.000 e não passam pelos tetos do site.
 
 ## E-mail
 
