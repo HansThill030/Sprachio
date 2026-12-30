@@ -72,6 +72,13 @@ await steps('entry', async () => {
   await A.title('Contas');
 });
 const invite = async (who, role) => { await A.menu('Convites'); await A.title('Convites'); await A.tap('Novo convite'); await A.title('Novo convite'); await A.type('E-mail', who.email); if (role) await A.getByRole('radio', { name: role }).check(); await A.tap('Enviar convite'); await A.sees('Enviado para ' + who.email); who.link = await mail(who.email, /https?:\S+convite#token=\w+/); };
+if (engine === 'chromium') await steps('page that did not arrive', async () => {
+  const page = await device(phone); let broken = true;
+  await page.route('**/app/pecas.js', r => broken ? r.abort() : r.continue());
+  await page.goto(site.origin + '/login'); await page.sees('A página não carregou inteira');
+  broken = false; await page.getByRole('link', { name: 'Abrir de novo' }).click(); await page.sees('Escreva em alemão com calma');
+  check('a page that did not arrive says so and opens again', true); await page.context().close();
+});
 await steps('invitations', async () => {
   await invite(teacher, /Professor/); await invite(lena); await invite(ben);
   await T.goto(teacher.link); await T.sees('Sua escola convidou você'); await T.tap('Criar minha conta');
