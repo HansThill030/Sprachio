@@ -236,7 +236,7 @@ test('remarks of a teacher whose answer got lost are not taken for another devic
   const tarefa = crypto.randomUUID(), id = crypto.randomUUID(), em = new Date().toISOString(), prof = (await qa.sql("SELECT id FROM \"user\" WHERE email=?1", P).first()).id;
   await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib.','Mein Tag',?3)", tarefa, turma, em).run();
   await qa.sql("INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,texto,enviado_em) VALUES(?1,?2,?3,?4,?5,?6)", id, tarefa, turma, aluna, TEXTO, em).run();
-  await entra(page, P); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', prof).run();
+  await entra(page, P); await page.waitForURL(/segundo-passo/); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', prof).run();
   await page.goto(qa.origin + '/#/correcao/' + id); await page.reload();
   const geral = page.getByLabel('Comentário geral'); await geral.fill('Eins.'); await page.waitForSelector('text=Guardado às');
   qa.falha({ caminho: '/correcao-guardar', chega: true, status: 503 }); await geral.fill('Eins. Zwei.'); await page.waitForSelector('text=Guardado só');
