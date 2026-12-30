@@ -1,5 +1,5 @@
 {
- "commit": "889607dd501c21f438502429aa977677a5cefe1a",
+ "commit": "b4985c74056f610f51ef9ce88bb1637dac86fa84",
  "files": {
   "assets/_headers": "94fae167af9d3a7f1b53cc703339aaecc5e2c5f9b09a571d0ad453ef043cc22b",
   "assets/admin-access.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
@@ -19,7 +19,7 @@
   "assets/professor.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/reset-password.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
-  "assets/service-worker.js": "2c237e6afe744cf6b79bff25544799db425411423c7780111af61df1f6183645",
+  "assets/service-worker.js": "0fa41296aaab2b3d7ca6d54a2729109d9ea90b00a8f7d0336617fa7048c60dca",
   "assets/trainer-hub.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/trainer.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
   "assets/vokabeln.html": "a9979b6fc8367eb64acf27426d3c4e9eacea7d8878fdbc5de848b800bf4c7027",
@@ -43,7 +43,7 @@
   "assets/app/privacidade.js": "28e6786c2fe7373298b7173a73dd126ee7181c3586e1fec269b8c31ca10a2fcd",
   "assets/app/professor.js": "2fdea6e68f4a202cf6117554ade1713468f96bd2993a880587e90c9d7d0cddbd",
   "assets/app/qr.js": "21a86077a2f70ce3de6749b60c44686a9dc05c6fc8d110997eb2afab49191c53",
-  "assets/app/rascunho.js": "cde101c7b165dacc8a5098cb14ca586326183feead07ff764db98d05a3d5dd8e",
+  "assets/app/rascunho.js": "d0ed95ed42fd63584cd8d7a019f3d1bb66a8691470ce46cf71b434818ebcafc9",
   "assets/app/source-serif-4.woff": "401727ba603cf45132b7338d2c16800c87f1f29cafcd171de9fd453f1bff1004",
   "assets/app/telas.css": "4b60ea43ce198f628ef22043bcdd93d2dcce725d306ecec43f98c53f05c4358a",
   "assets/app/tema.js": "f44dd4087f558532a5e1d6962b0e842ade3b5097da221b62059824f85ff67364",
