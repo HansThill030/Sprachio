@@ -137,8 +137,7 @@ const pupil = {
     if (!t) fail(404, 'not_found');
     const again = t.status === 'recusada';
     if (t.entrega && !again) return handed(c, a, t, texto);
-    const late = !!t.prazo && t.prazo < now;
-    if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');
+    if (t.encerrada_em || t.arquivada_em) fail(409, 'task_closed'); // the deadline is asked where the text is written
     const draftKey = (t.prova_min ? 'prova:' : 'tarefa:') + t.id, mim = device(b.aparelho), base = since(b.base), strict = hasRevision(b.revisao);
     const readDraft = () => q(c, "SELECT texto,atualizado_em,json_extract(dados,'$.de') de FROM escritos WHERE user_id=?1 AND chave=?2", a.id, draftKey).first();
     const draft = await readDraft(), seen = draft?.atualizado_em ?? null;

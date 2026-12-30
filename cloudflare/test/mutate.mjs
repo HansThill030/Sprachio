@@ -69,7 +69,7 @@ const MUTANTS = [
   ['aula.mjs', "'SELECT * FROM turmas WHERE id=?1 AND professor_id=?2'", "'SELECT * FROM turmas WHERE id=?1 AND ?2=?2'", 'class of another teacher'],
   ['aula.mjs', 'WHERE e.id=?1 AND t.professor_id=?2`', 'WHERE e.id=?1 AND ?2=?2`', 'text of another class'],
   ['aula.mjs', 'WHERE k.id=?1 AND t.professor_id=?2 AND', 'WHERE k.id=?1 AND ?2=?2 AND', 'activity of another teacher'],
-  ['aula.mjs', "if (t.encerrada_em || t.arquivada_em || late && !again && !t.aceita_atraso) fail(409, 'task_closed');", '', 'deadline'],
+  ['aula.mjs', 'AND (k.prazo IS NULL OR k.prazo>=${at} OR k.aceita_atraso=1)', '', 'deadline'],
   ['aula.mjs', "if (original.slice(inicio, inicio + trecho.length) !== trecho || ", 'if (', 'remark sits on its text'],
   ['aula.mjs', "if (b.versao !== had) fail(409, 'conflict');", '', 'no publishing over another tab'],
   ['aula.mjs', "ready ? fail(400, 'points_missing') : null", 'null', 'four points before publishing'],
