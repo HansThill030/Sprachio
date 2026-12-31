@@ -230,8 +230,8 @@ Junta a revisão `700a49b` do Codex (rascunhos, recibos, cache) e fecha o que a 
 | Migração; cópia diária; site definitivo e cache | GitHub | 38/38; passou; passou |
 | Jornada, Chromium com axe | GitHub | 81/81 |
 | Suíte independente, com 26 corridas | GitHub, Chromium, Firefox, WebKit | 27/27 cada |
-| Firefox; Pixel 7; WebKit, iPhone, iPad, Safari real e simuladores | GitHub | passou |
-| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+| Firefox; Pixel 7; WebKit, iPhone, iPad, Safari real e simuladores | GitHub | passou. O Safari no commit `894cfb1`, com os mesmos arquivos de site |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | 9/9; 2/2, em Chromium e WebKit |
 
 **O que a revisão do Codex resolvia, conferido com teste que falhava na 46:** aba que dormiu escrevia por cima; repetir um envio apagava o rascunho novo; resposta sem recibo contava como guardado.
 
