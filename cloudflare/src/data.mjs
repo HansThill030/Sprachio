@@ -53,7 +53,7 @@ const TABLES = {
       fields: { id: uuid, turma_id: uuid, niveau: level, aufgabenstellung: text(20000) },
       stamps: ['created_at'],
       check: a => a.staff,
-      where: 'EXISTS(SELECT 1 FROM turmas o WHERE o.id=:turma_id AND o.professor_id=?1)'
+      where: 'EXISTS(SELECT 1 FROM turmas o WHERE o.id=:turma_id AND o.professor_id=?1 AND o.arquivada_em IS NULL)'
     },
     // Deleting would cascade into student work, so only unanswered tasks can go.
     remove: a => a.staff ? ownsClass + ' AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)' : nobody
@@ -67,7 +67,7 @@ const TABLES = {
       fields: { tarefa_id: uuid, turma_id: uuid, aluno_id: uuid, aluno_email: maybe(text(254)), texto: text(20000), status: v => v === 'enviada' ? v : bad() },
       stamps: ['enviado_em'],
       check: (a, r) => a.role === 'student' && r.aluno_id === a.id && (r.aluno_email === null || r.aluno_email === a.email),
-      where: "EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id AND k.so_para IS NULL AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1 OR k.prazo>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
+      where: "EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id JOIN turmas o ON o.id=k.turma_id AND o.arquivada_em IS NULL WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id AND k.so_para IS NULL AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1 OR k.prazo>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
     }
   },
   historico: {

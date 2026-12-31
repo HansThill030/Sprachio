@@ -4,6 +4,7 @@ import { totpCode, unbase32, iso } from '../src/auth.mjs';
 import { tidy, generate, answer as firstAnswer } from '../src/ai.mjs';
 import { MAILS, mailer, NOTICE_DAY } from '../src/mail.mjs';
 import { warnings } from '../src/care.mjs';
+import { ApiError } from '../../supabase/functions/gemini-proxy-v2/handler.mjs';
 
 const uid = () => crypto.randomUUID();
 
@@ -370,6 +371,14 @@ export async function runContract(app, env, origin, part) {
     await sql('UPDATE ai_neurons_day SET neurons=2990 WHERE day=?1', dayKey).run();
     changes.AI_DAILY_NEURONS = '3000';
     ok('a lower daily budget of the site holds', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    await sql('UPDATE ai_neurons_day SET neurons=0 WHERE day=?1', dayKey).run();
+    changes.AI_DAILY_NEURONS = '0';
+    ok('a budget of zero switches the model off', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    changes.AI_DAILY_NEURONS = 'viel';
+    ok('a budget that is no number is no budget', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    changes.AI_DAILY_NEURONS = '1000'; await sql('UPDATE ai_user_day SET neurons=495 WHERE user_id=?1', B.id).run();
+    ok('nobody takes more than half of a small budget', (await call(B, 'POST', 'practice', { texto: 'x' })).status === 429 && seen.length === sofar + 9);
+    await sql('UPDATE ai_user_day SET neurons=0 WHERE user_id=?1', B.id).run();
     delete changes.AI_DAILY_NEURONS;
     await sql('UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1', dayKey, keep).run();
     await sql('UPDATE ai_user_day SET neurons=890 WHERE user_id=?1', B.id).run();
@@ -383,6 +392,10 @@ export async function runContract(app, env, origin, part) {
       const out = await generate({ env: { AI_PROVIDER: 'workers-ai', AI_SECOND_REQUEST: 'yes', AI }, db }, { id: B.id }, { prompt: 'x', maxTokens: 500, operation: 'practice', requestId: uid() }).catch(e => e.code);
       ok('a request over midnight is answered', out === '{"tipp":"x"}', out);
       ok('a lost request is not on the bill of the person', turn === 2 && Math.abs(await ownDay() - 20) < .01 && Math.abs(await used() - all - 40) < .01, [await ownDay(), await used() - all]);
+      await sql('UPDATE ai_neurons_day SET neurons=0 WHERE day=?1', dayKey).run(); await sql('UPDATE ai_user_day SET neurons=0 WHERE user_id=?1', B.id).run();
+      const late = { run: async () => { throw new ApiError(504, 'model_timeout'); } };
+      await generate({ env: { AI_PROVIDER: 'workers-ai', AI: late }, db }, { id: B.id }, { prompt: 'x', maxTokens: 500, operation: 'practice', requestId: uid() }).catch(e => e.code);
+      ok('an answer that never came counts in full for the site, not for the person', await used() > 500 * .027 && await ownDay() < 5, [await used(), await ownDay()]);
       await sql('UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1', dayKey, all).run();
     }
     const task4 = { ...task, id: uid() };

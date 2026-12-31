@@ -19,6 +19,7 @@ function fixture(mode='ok'){
  return {send,calls};
 }
 await test('pattern minimization strips common identifiers, does not claim anonymization',()=>{const r=minimizePrompt('a@example.test https://example.test/foo 123.456.789-10 (51) 99999-1234 Anna');assert.equal(r.count,4);assert(!r.prompt.includes('example.test'));assert(r.prompt.includes('Anna'));});
+await test('phone numbers as written in Germany and Brazil leave the text, dates and prices stay',()=>{for(const p of ['+49 176 1234567','0049 89 123456','0176 12345678','089/1234567','0176-123 45 678','+55 51 99999-1234','51999991234'])assert(!/\d/.test(minimizePrompt('Ruf an: '+p+' bitte').prompt),p+' -> '+minimizePrompt('Ruf an: '+p+' bitte').prompt);for(const t of ['Am 31.12.2026 um 18:30 Uhr','Es kostet 1.200 Euro im Jahr 2026','Um 08 Uhr 15 sind 30 Leute da','Seite 100-120, 2025/2026'])assert.equal(minimizePrompt(t).prompt,t);});
 await test('default denied policy stops before quota or model',async()=>{const f=fixture('denied');assert.equal((await f.send()).status,403);assert.deepEqual(f.calls.map(x=>x[0]),['gate']);});
 await test('policy outage fails closed',async()=>{const f=fixture('outage');assert.equal((await f.send()).status,503);assert.equal(f.calls.length,1);});
 await test('school gate occurs before claim, receives only delivery ID',async()=>{const f=fixture('denied');assert.equal((await f.send('school_correction')).status,403);assert.deepEqual(f.calls,[['gate',actor,'school_correction',delivery]]);});

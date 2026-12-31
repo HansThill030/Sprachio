@@ -168,6 +168,15 @@ jobs:
           git add -A && git commit -qm "Build of $GITHUB_SHA" && git push -q origin cloudflare-build
           git rev-parse HEAD
 
+  # Staging publishes itself when everything above is green. Off until the owner sets the variable PUBLICAR_HOMOLOGACAO to `sim`
+  # and puts the Cloudflare token into the environment `homologacao` (DEPLOYMENT.md).
+  publicar:
+    needs: [test, build, compat, apple]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' && vars.PUBLICAR_HOMOLOGACAO == 'sim'
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/publicar.yml
+    secrets: inherit
+
   # Runs only when the commit message contains [load], with accounts the operator inserts. A site with Turnstile on refuses it: use a separate one.
   load:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[load]')

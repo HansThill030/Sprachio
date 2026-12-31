@@ -2,7 +2,7 @@
 // Secrets, set once and never committed (wrangler secret put NAME):
 //   AUTH_SECRET                            required, 32+ random characters
 //   TURNSTILE_SITE_KEY, TURNSTILE_SECRET   human check on sign-up, login and reset
-//   RESEND_API_KEY, MAIL_FROM              without both, sign-up and reset stay closed
+//   RESEND_API_KEY                         with it e-mail is on (new password, invitations, warnings); MAIL_FROM below is no secret
 //   ALERT_EMAIL                            where the daily check sends warnings; without it they stay in the log
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET without both, the Google button stays hidden
 {
@@ -13,7 +13,7 @@
   "compatibility_date": "2026-12-25",
   "compatibility_flags": ["nodejs_compat"],
   "ai": { "binding": "AI" },
-  "vars": { "AI_PROVIDER": "workers-ai", "AI_SECOND_REQUEST": "yes", "AI_DAILY_NEURONS": "3000" }, // a third of the free day: tests here must not use it all up
+  "vars": { "AI_PROVIDER": "workers-ai", "AI_SECOND_REQUEST": "yes", "AI_DAILY_NEURONS": "3000", "MAIL_FROM": "nao-responda@mail.hanst030.com" }, // a third of the free day: tests here must not use it all up
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },

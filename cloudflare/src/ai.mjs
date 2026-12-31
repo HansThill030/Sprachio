@@ -80,7 +80,7 @@ export function tidy(text, operation, photo) {
 
 async function reserveNeurons(db, actor, day, amount, cap) {
   await db.prepare('INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING').bind(actor.id, day).run(); // the day may have changed since the request was counted
-  const mine = await db.prepare('UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4').bind(actor.id, day, amount, PERSON_NEURONS[actor.staff ? 'staff' : 'student']).run();
+  const mine = await db.prepare('UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4').bind(actor.id, day, amount, Math.min(cap / 2, PERSON_NEURONS[actor.staff ? 'staff' : 'student'])).run(); // half of a small budget at most
   if (mine.meta.changes !== 1) fail(429, 'daily_limit_reached');
   await db.prepare('INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,0) ON CONFLICT DO NOTHING').bind(day).run();
   const r = await db.prepare('UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3').bind(day, amount, cap).run();
@@ -138,7 +138,8 @@ export async function generate(c, actor, { prompt, images = [], maxTokens, opera
     ...(operation === 'school_correction' ? { response_format: { type: 'json_schema', json_schema: { name: 'feedback', schema: SCHOOL, strict: true } } }
       : /\bJSON\b/.test(prompt) ? { response_format: { type: 'json_object' } } : {})
   }, { signal })), again, slow, slow + 45000); } catch (e) {
-    await c.db.batch(settle(c.db, actor, day, await held(), input * calls));
+    const reserved = await held(); // without an answer in time the model may still have worked: the site counts it in full, the person does not pay
+    await c.db.batch(settle(c.db, actor, day, reserved, e?.code === 'model_timeout' ? reserved : input * calls, input * calls));
     throw /\b(3036|4006)\b|daily free allocation/.test(e?.message) ? new ApiError(429, 'daily_limit_reached') : e; // the free day of the account is over: "try again soon" would be wrong
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];

@@ -41,10 +41,13 @@ const keepVersion = (c, a, id, chave, texto) => c.db.batch([
 ]);
 const DRAFT = { nome: 'escritos', texto: 'texto', de: "json_extract(x.dados,'$.de')" }, REMARKS = { nome: 'correcoes', texto: 'rascunho', de: 'x.aparelho' };
 
+// Remarks quote the pupil: who no longer teaches the class no longer reads the versions either.
+export const READABLE = "(chave NOT LIKE 'correcao%' OR EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id WHERE e.id=substr(versoes.chave,10) AND t.professor_id=?1))";
+
 /* ---------- Everybody ---------- */
 const all = {
   async versoes(c, a, b) {
-    return rows(c, 'SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 ORDER BY em DESC LIMIT ?4', a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
+    return rows(c, 'SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 AND ' + READABLE + ' ORDER BY em DESC LIMIT ?4', a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
   },
   async 'versao-guardar'(c, a, b) {
     const chave = versionKey(b.chave);
@@ -173,11 +176,11 @@ const pupil = {
     const h = await q(c, 'SELECT id,niveau,thema,texto_aluno,prova_min,min_palavras,textsorte FROM historico WHERE id=?1 AND user_id=?2', uuid(b.texto), a.id).first();
     const t = await q(c, 'SELECT t.id,t.nome,t.professor_id FROM turmas t JOIN turma_membros m ON m.turma_id=t.id AND m.user_id=?1 WHERE t.id=?2 AND t.arquivada_em IS NULL', a.id, uuid(b.turma)).first();
     if (!h?.texto_aluno?.trim() || !t) fail(404, 'not_found');
-    const titulo = h.thema || h.textsorte, now = iso(); // the task keeps the id of the text, so asking twice makes one
+    const titulo = h.thema || h.textsorte, now = iso(), id = crypto.randomUUID(); // the task keeps the id of the text, so asking twice makes one
     const [made] = await c.db.batch([
       q(c, 'INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,created_at,titulo,min_palavras,prova_min,so_para) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 ON CONFLICT DO NOTHING', h.id, t.id, h.niveau, h.textsorte, now, titulo.slice(0, 120), h.min_palavras, h.prova_min, a.id),
-      q(c, "INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em) SELECT ?1,?2,?3,?4,?5,?6,'enviada',?7 WHERE changes()=1", crypto.randomUUID(), h.id, t.id, a.id, a.email, h.texto_aluno, now),
-      tell(c, t.professor_id, 'entrega', a.name + ' pediu um retorno', titulo + ' · ' + t.nome, '#/correcoes')
+      q(c, "INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em) SELECT ?1,?2,?3,?4,?5,?6,'enviada',?7 WHERE changes()=1", id, h.id, t.id, a.id, a.email, h.texto_aluno, now),
+      tell(c, t.professor_id, 'entrega', a.name + ' pediu um retorno', titulo + ' · ' + t.nome, '#/correcao/' + id)
     ]);
     return { estado: made.meta.changes ? 'pedido' : 'ja_pedido' };
   },

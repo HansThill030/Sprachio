@@ -68,7 +68,7 @@ export async function classAccess(db, actor, klass, action) {
   const set = { open: 'aberta=1', close: 'aberta=0', rotate: 'codigo=?3' }[action];
   const args = action === 'rotate' ? [klass, actor.id, code] : [klass, actor.id];
   const [done] = await db.batch([
-    db.prepare('UPDATE turmas SET ' + set + ' WHERE id=?1 AND professor_id=?2 RETURNING codigo,aberta').bind(...args),
+    db.prepare('UPDATE turmas SET ' + set + ' WHERE id=?1 AND professor_id=?2 AND arquivada_em IS NULL RETURNING codigo,aberta').bind(...args),
     audit(db, actor.id, 'CLASS_' + action.toUpperCase(), null, { turma_id: klass }),
     ...(action === 'rotate' ? [db.prepare('DELETE FROM turma_bloqueios WHERE turma_id=?1 AND changes()=1').bind(klass)] : [])
   ]);

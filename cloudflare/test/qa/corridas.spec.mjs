@@ -378,3 +378,53 @@ test('signing out without internet closes the account on this device', async ({ 
   expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0); expect(await page.evaluate(() => localStorage.getItem('sprachio:saida'))).toBeNull();
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await expect(page.locator('textarea')).toHaveValue('Geheimer Text.'); // nothing was lost, and the next sign-in stays
 });
+
+/* ---------- What the audit of version 48 looked at ---------- */
+const naMemoria = page => page.evaluate(() => Object.keys(localStorage).filter(k => /:(texto|tarefa|versao):/.test(k)).length);
+const resta = page => page.evaluate(() => { const k = Object.keys(localStorage).find(k => k.includes(':texto:prova:')); return JSON.parse(localStorage.getItem(k)).dados.resta; });
+test('opening an exam again gives no time back', async ({ page }) => {
+  const id = await provaDaTurma('Simulado H'); await page.clock.install(); await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Zeit.');
+  for (let i = 0; i < 3; i++) { await page.clock.runFor(25000); await page.reload(); await page.waitForSelector('textarea'); }
+  expect(await resta(page)).toBeLessThanOrEqual(45 * 60 - 74); await expect(page.locator('textarea')).toHaveValue('Zeit.');
+});
+test('an exam that the teacher gave back can be done again', async ({ page }) => {
+  const id = await provaDaTurma('Simulado I'); await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Erste Fassung.');
+  await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click(); await expect(page.locator('h1')).toHaveText('Simulado entregue');
+  await qa.sql("UPDATE entregas_turma SET status='recusada',recado='Falta a despedida.' WHERE tarefa_id=?1", id).run();
+  await page.goto(qa.origin + '/#/atividades'); await page.goto(qa.origin + '/#/tarefa/' + id); await expect(page.getByText('Falta a despedida.')).toBeVisible();
+  await botao(page, 'Preparar').click(); await botao(page, 'Ler as instruções').click(); await botao(page, 'Começar a prova').click(); await expect(page.locator('textarea')).toHaveValue('Erste Fassung.');
+  await page.fill('textarea', 'Erste Fassung. Viele Grüße'); await botao(page, 'Conferir e entregar').click(); await botao(page, 'Entregar ao professor').click(); await expect(page.locator('h1')).toHaveText('Simulado entregue');
+  expect(await qa.sql('SELECT texto,status FROM entregas_turma WHERE tarefa_id=?1', id).first()).toEqual({ texto: 'Erste Fassung. Viele Grüße', status: 'enviada' });
+});
+test('a session that ended leaves on the device only what the site does not have', async ({ page }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Schon oben.'); await page.waitForSelector('text=Guardado às');
+  await page.goto(qa.origin + '/#/praticar'); await expect(page.locator('h1')).toHaveText('Praticar');
+  await page.evaluate(() => { const k = Object.keys(localStorage).find(k => k.includes(':texto:')); localStorage.setItem(k.replace('livre', 'pratica:b1-handys'), JSON.stringify({ titulo: 'x', texto: 'Noch nicht oben.', dados: {}, falta: true })); });
+  expect(await naMemoria(page)).toBe(2); await qa.sql('DELETE FROM session').run(); await page.reload(); await expect(page.getByText('Sua sessão terminou')).toBeVisible();
+  expect(await naMemoria(page)).toBe(1); expect(await page.evaluate(() => JSON.stringify(localStorage))).toContain('Noch nicht oben.');
+  await entra(page); await expect.poll(async () => (await rascunhos()).sort()).toEqual(['livre', 'pratica:b1-handys']);
+});
+test('signing out finishes also when the network never went away, only the internet', async ({ page, context }) => {
+  await entra(page); await abre(page, '/conta', 'Conta'); await context.route('**/api/**', r => r.abort()); await botao(page, 'Sair da conta').click();
+  await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); await context.unroute('**/api/**');
+  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 25000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
+});
+test('signing out without internet is remembered also when the device is full', async ({ page, context }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Voll.'); await page.waitForSelector('text=Guardado às'); await page.goto(qa.origin + '/#/conta'); await expect(page.locator('h1')).toHaveText('Conta');
+  await page.evaluate(() => { const id = JSON.parse(localStorage.getItem('sprachio:eu')).user.id; let n = 1 << 22, i = 0; while (n) try { localStorage.setItem('sprachio:' + id + ':versao:' + i++, 'x'.repeat(n)); } catch { n >>= 1; } });
+  await context.route('**/api/**', r => r.abort()); await botao(page, 'Sair da conta').click(); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('sprachio:saida'))).toBe(aluna);
+});
+test('an administrator gives the other one a new second step, and nothing else', async ({ page }) => {
+  const eu = await qa.pessoa('adm.um@example.test', 'Adm Um', 'admin'), outro = await qa.pessoa('adm.dois@example.test', 'Adm Dois', 'admin');
+  await qa.sql("INSERT INTO auth_totp(userId,secret,confirmed) VALUES(?1,'x',1)", outro).run();
+  await entra(page, 'adm.um@example.test'); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
+  await page.goto(qa.origin + '/#/conta-de/' + outro); await page.reload(); await expect(page.locator('h1')).toHaveText('Adm Dois');
+  await expect(page.locator('main').getByRole('link')).toHaveText(['Zerar o segundo passo']); await page.getByRole('link', { name: 'Zerar o segundo passo' }).click(); await expect(page.locator('h1')).toHaveText('Zerar o segundo passo');
+  await page.goto(qa.origin + '/#/conta-de/' + eu); await expect(page.locator('h1')).toHaveText('Adm Um'); await expect(page.locator('main').getByRole('link')).toHaveCount(0);
+});
+test('going back after signing out shows nothing of the account', async ({ page }) => {
+  await entra(page); await abre(page, '/conta', 'Conta');
+  await page.evaluate(() => { localStorage.removeItem('sprachio:eu'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+  await expect(page.locator('h1:has-text("Conta")')).toHaveCount(0);
+});

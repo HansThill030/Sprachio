@@ -360,7 +360,7 @@ const routes = {
       c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?5,u.id,'credential',u.id,?2,?4,?4 FROM \"user\" u WHERE u.id=?1 AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4) ON CONFLICT(providerId,accountId) DO UPDATE SET password=excluded.password,updatedAt=excluded.updatedAt").bind(user.id, hash, id, at, crypto.randomUUID()),
       own(c, user.id, 'PASSWORD_RESET'),
       c.db.prepare('DELETE FROM session WHERE userId=?1 AND ' + valid).bind(user.id, id, at),
-      c.db.prepare('DELETE FROM verification WHERE identifier=?1 AND ' + valid).bind('reset:' + user.id, id, at)
+      c.db.prepare('DELETE FROM verification WHERE identifier IN(?1,?4) AND ' + valid).bind('reset:' + user.id, id, at, 'email:' + user.id) // a change of address still open may be a stranger's
     ]);
     if (changed.meta.changes !== 1) fail(400, 'invalid_token');
     const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
@@ -399,7 +399,7 @@ const routes = {
     await c.db.batch([
       c.db.prepare("UPDATE account SET password=?2,updatedAt=?3 WHERE userId=?1 AND providerId='credential'").bind(a.id, await hashPassword(password), iso()),
       c.db.prepare('DELETE FROM session WHERE userId=?1 AND id<>?2').bind(a.id, a.sessionId),
-      c.db.prepare('DELETE FROM verification WHERE identifier=?1').bind('reset:' + a.id)
+      c.db.prepare('DELETE FROM verification WHERE identifier IN(?1,?2)').bind('reset:' + a.id, 'email:' + a.id)
     ]);
     await refund(c.db, [counter]);
     sendMail(c, a.email, 'passwordChanged');

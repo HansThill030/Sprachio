@@ -302,6 +302,48 @@ r = (await adm('log')).data;
   ok('the download has the record of the account and names no other person', mine.registro.some(x => x.action === 'CLASS_ACCEPT' && !x.por_mim) && mine.registro.some(x => x.action === 'PASSWORD_RESET' && x.por_mim) && ['turma_pedidos', 'turma_bloqueios', 'correcoes', 'rascunhos_automaticos'].every(k => Array.isArray(mine[k])) && ![weber, rui, chefe, lena].some(p => all.includes(p.id) || all.includes(p.email)) && hers.registro.length > 5, mine.registro);
 }
 ok('the record names actions, never texts or secrets', r.some(x => x.action === 'CLASS_ARCHIVE') && !/pbkdf2|token|weil wir/.test(JSON.stringify(r)));
+{ // a class that changes hands, is archived, and a pupil who leaves for good
+  const ida = await person('Idalina'), otto = await person('Otto', 'teacher'), vera = await person('Vera', 'teacher'), mar = { id: uid(), nome: 'Turma Mar', nivel: 'A2' };
+  mar.codigo = (await on(otto, 'turma-criar', mar)).data.codigo; await on(ida, 'turma-pedir', { codigo: mar.codigo }); await on(otto, 'responder', { turma: mar.id, aluno: ida.id, aceitar: true });
+  const t1 = { ...T, id: uid(), turma: mar.id, prazo: null, aceita_atraso: true }, t2 = { ...t1, id: uid() }; for (const t of [t1, t2]) await on(otto, 'atividade-criar', t);
+  await on(ida, 'entregar', { tarefa: t1.id, texto: text }); const own = { ...h, id: uid() }; await on(ida, 'pratica-guardar', own); await on(ida, 'pedir-retorno', { texto: own.id, turma: mar.id });
+  const e = (await on(otto, 'painel')).data.fila[0].id, chave = 'correcao:' + e, seen = async who => (await on(who, 'versoes', { chave })).data.length + (await call(who, 'export')).data.versoes.length;
+  await on(otto, 'versao-guardar', { id: uid(), chave, texto: '{"geral":"Zitat von Idalina"}' });
+  const before = await seen(otto); await adm('class-transfer', { id: mar.id, to: vera.id });
+  ok('who hands a class over no longer reads versions of remarks on its texts', before === 2 && await seen(otto) === 0, [before, await seen(otto)]);
+  await adm('class-archive', { id: mar.id });
+  const older = (who, path, b) => call(who, path, b).then(x => x.status);
+  ok('an archived class is not opened again by its teacher', (await on(vera, 'turma-codigo', { id: mar.id, acao: 'open' })).status === 404 && (await call(vera, 'rpc/sprach_class_access', { p_class: mar.id, p_action: 'rotate' })).data === 'denied' && (await on(ben, 'turma-pedir', { codigo: mar.codigo })).data.estado === 'unavailable');
+  ok('nor does it take texts, tasks or school AI', await older(ida, 'entregas_turma', { tarefa_id: t2.id, turma_id: mar.id, aluno_id: ida.id, aluno_email: ida.email, texto: 'x', status: 'enviada' }) === 403 && await older(vera, 'aufgabas_turma', { id: uid(), turma_id: mar.id, niveau: 'A2', aufgabenstellung: 'x' }) === 403 && (await adm('class-ai', { id: mar.id, enabled: true })).data.state === 'unavailable');
+  await on(ida, 'exclusao-pedir', { confirmar: 'EXCLUIR' }); const ask = (await adm('requests')).data.find(x => x.email === ida.email);
+  const done = await adm('close-request', { id: ask.request_id, action: 'complete' }), left = [];
+  for (const { name } of (await sql("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results) if (/idalina/i.test(JSON.stringify((await sql('SELECT * FROM "' + name + '"').all()).results)) || JSON.stringify((await sql('SELECT * FROM "' + name + '"').all()).results).includes(ida.id)) left.push(name);
+  ok('after an account is erased no table names the person', done.data.state === 'erased' && !left.length, left);
+}
+{ // the second administrator: made outside the site, by the script of the operator
+  const { spawnSync } = await import('node:child_process'), out = spawnSync(process.execPath, [new URL('../scripts/invite.mjs', import.meta.url).pathname, 'nora@example.test', 'admin', 'Nora', "O'Neil"], { encoding: 'utf8', env: { ...process.env, SITE: origin } });
+  for (const line of out.stdout.split('\n').filter(Boolean)) await sql(line).run();
+  const nora = { email: 'nora@example.test' }, link = out.stderr.match(/https:\S+#token=([0-9a-f]{64})/);
+  ok('the link of the script leads to this site, and the account has no password before it is used', link[0].startsWith(origin + '/reset-password#') && (await call({}, 'auth/login', { email: nora.email, password: PASS })).status === 401);
+  await call(null, 'auth/reset', { token: link[1], password: PASS }); await call(nora, 'auth/login', { email: nora.email, password: PASS }); await call(nora, 'auth/totp-enroll', {}); await Promise.all(jobs);
+  const key = (await call(nora, 'auth/totp-enroll', { mailCode: mails.filter(m => m.to === nora.email).pop().text.match(/\n(\d{6})\n/)[1] })).data.secret, denied = (await call(nora, 'admin/users')).status;
+  await call(nora, 'auth/totp-verify', { code: await totpCode(unbase32(key), Math.floor(Date.now() / 30000)) });
+  ok('the second administrator comes in with an own second step', denied === 403 && (r = (await call(nora, 'admin/users', { query: 'nora' })).data).contas[0]?.role === 'admin' && r.contas[0].name === "Nora O'Neil", [denied, r]);
+  const id = r.contas[0].id, same = b => adm('role', { id, from: 'admin', to: 'teacher', ...b });
+  ok('it is on the record, and one administrator can only give the other a new second step', (await adm('log', { filter: 'papeis' })).data.some(x => x.action === 'ACCOUNT_SETUP' && x.target === "Nora O'Neil") && (await same()).data.state === 'denied' && (await adm('link', { id })).data.state === 'unavailable' && (await adm('suspend', { id, on: true, reason: 'x' })).data.state === 'unavailable'
+    && (await adm('factor-reset', { id, checked: true })).data.state === 'saved' && (await call(nora, 'admin/users')).status === 401 && (await adm('factor-reset', { id: chefe.id, checked: true })).data.state === 'unavailable');
+}
+{ // somebody who knew the password asked for another address; the owner of the account then changes the password
+  const ask = async to => { await call(ben, 'auth/email-change', { email: to, password: PASS }); await Promise.all(jobs); return mails.filter(m => m.to === to).pop().text.match(/#email=([0-9a-f]{64})/)[1]; };
+  const one = await ask('dieb1@example.test'); await call(ben, 'auth/password-change', { current: PASS, password: PASS + 'n' });
+  const after = await call(null, 'auth/email-confirm', { token: one });
+  await call(null, 'auth/forgot', { email: ben.email }); await call(ben, 'auth/password-change', { current: PASS + 'n', password: PASS });
+  const two = await ask('dieb2@example.test'); await call(null, 'auth/forgot', { email: ben.email }); await Promise.all(jobs);
+  const reset = await call(null, 'auth/reset', { token: mails.filter(m => m.to === ben.email && /#token=/.test(m.text)).pop().text.match(/#token=([0-9a-f]{64})/)[1], password: PASS });
+  const last = await call(null, 'auth/email-confirm', { token: two });
+  ok('a new password also ends a change of address that is still open', after.status === 400 && reset.status === 200 && last.status === 400, [after.status, reset.status, last.status]);
+  await sql('UPDATE "user" SET email=?2 WHERE id=?1', ben.id, ben.email).run(); await call(ben, 'auth/login', { email: ben.email, password: PASS });
+}
 env = { ...base, EMAIL: undefined };
 ok('without mail nothing pretends to be sent', (await call(ben, 'auth/email-change', { email: 'b2@example.test', password: PASS })).status === 503);
 
