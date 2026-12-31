@@ -218,3 +218,34 @@ Na versão 45 a suíte independente falhou uma vez, na saída pela tela do segun
 **Rascunhos, seguindo o roteiro do iPhone:** fechar no meio, escrever sem internet, voltar, dois aparelhos, juntar e recuperar uma versão. No Chromium, no servidor local: nenhuma frase perdida.
 
 **Continua sem teste:** o caminho inteiro com login e IA no site publicado, que o Turnstile fecha a robôs. É o roteiro do dono, num iPhone de verdade.
+
+## 31/12/2026, commit `674fd62`, versão 47
+
+Junta a revisão `700a49b` do Codex (rascunhos, recibos, cache) e fecha o que a auditoria da versão 44 deixou. Telas, cores, IA e migrações: iguais.
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Regras do servidor; rotas das telas; rascunhos (`test/drafts.mjs`) | GitHub | 220/220; 114/114; passou |
+| Regras quebradas de propósito | GitHub | 97/97 percebidas |
+| Migração; cópia diária; site definitivo e cache | GitHub | 38/38; passou; passou |
+| Jornada, Chromium com axe | GitHub | 81/81 |
+| Suíte independente, com 26 corridas | GitHub, Chromium, Firefox, WebKit | 27/27 cada |
+| Firefox; Pixel 7; WebKit, iPhone, iPad, Safari real e simuladores | GitHub | passou |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+
+**O que a revisão do Codex resolvia, conferido com teste que falhava na 46:** aba que dormiu escrevia por cima; repetir um envio apagava o rascunho novo; resposta sem recibo contava como guardado.
+
+**O que ela trazia de volta ou deixava aberto, corrigido por cima, cada um com teste:**
+
+| Caso | Agora |
+|---|---|
+| Resposta perdida ao guardar: o próprio texto parecia de outro aparelho, no aluno e no professor | o mesmo envio repete até ter recibo |
+| Texto terminado depois de uma falha: o rascunho velho voltava (CDX-01) | o último texto sobe antes de terminar ou entregar |
+| Prova recém-começada: conflito falso nas primeiras palavras | a prova vazia já nasce com revisão |
+| Duas abas sem internet, ou no mesmo instante: um dos textos sumia | os dois ficam, um em Versões guardadas |
+| Simulado da turma mudado em outro aparelho (NOVO-V44-05): a entrega parava sem dizer por quê | os dois textos lado a lado, e a pessoa escolhe |
+| Versões guardadas sem limite por pessoa (NOVO-V44-01) | 200 por pessoa, 20 por texto, 30 dias |
+| Relógios e ouvintes de telas antigas (NOVO-V44-03) | param ao entregar, ao acabar o tempo e ao desenhar o texto de novo |
+| Página seguinte lida antes de o texto chegar (CDX-01) | espera o envio que está a caminho |
+| Botão que falhava calado, como descartar a prova | aviso na tela |
+| Nível mudado no Perfil não valia no Acervo (CDX-03) | vale |
