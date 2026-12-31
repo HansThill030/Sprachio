@@ -26,7 +26,7 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 |---|---|
 | `46ea8058-1922-4e64-8435-362b662edca1` | **no ar** desde 31/12, 21:26 UTC: commit `8375aca`, marca C3, com `RESEND_API_KEY` |
 | `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono |
-| `9df37147-12ae-4ffc-ae7c-253bdcc77984` | **não usar**: versão 52, marca C3, uma hora no ar; um aparelho aberto no minuto da troca podia guardar arquivos misturados |
+| `9df37147-12ae-4ffc-ae7c-253bdcc77984` | **não usar**: versão 52, marca C3, meia hora no ar; um aparelho aberto no minuto da troca podia guardar arquivos misturados |
 | `9ac5e799-0347-4806-9795-f13ebeb6d269` | sem a chave do Resend: o envio de e-mail desliga. Commit `7c35a4e`, privacidade, permissões, simulados e limites da IA |
 | `441579eb-c116-4963-88c6-2cc705d8a4e1` | sem mexer no banco, sem a chave do Resend: commit `5987ded`, pendências da auditoria da versão 44 |
 | `09857ef9-8d97-4235-b976-10c27581e635` | sem mexer no banco: commit `674fd62`, rascunhos e entregas com recibo |
