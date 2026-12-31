@@ -330,3 +330,17 @@ Kit do dono integrado inteiro: logo claro e escuro, `favicon.svg`, `favicon.ico`
 **Resend de verdade, 31/12:** convite das 17:07 UTC recusado (`mail 401`), antes da chave certa. Chave posta às 17:12. Convite das 17:28 aceito pelo Resend: resposta de enviado, nenhuma falha registrada. **Não provado:** a chegada na caixa, a senha nova com envio real (o Turnstile barra robôs, e fica ligado), a aparência em Gmail, Outlook e iPhone.
 
 **Penpot:** nenhuma sessão ligada. O arquivo do design system ganhou a página da marca: 12 componentes, 6 cores, um grupo de tokens, página inicial em celular e computador, claro e escuro. O que já existia ficou igual, byte a byte, fora a lista de tokens. Conferido com as regras do Penpot, **não aberto no Penpot**.
+
+## 01/01/2027, ramo `preparo/alertas`, commit `2d60c2f`: **não publicado**
+
+**E-mail de verdade, 31/12, conferido pelo dono na caixa dele:** convite, senha nova, aviso de senha trocada. O registro do Worker combina: convite aceito 21:56 UTC, senha nova 21:58 UTC, nenhum `mail_failed` depois da chave certa.
+
+| Teste | Resultado |
+|---|---|
+| O que o dono guarda no Worker vai junto: texto comum vira segredo, segredo vem da versão no ar, falta de um para tudo, valor nunca impresso, nenhum endereço de caixa pessoal no repositório | passou |
+| Aviso de teste: só administrador com segundo fator, um a cada 10 minutos, só para o dono, endereço fora da resposta, do Registro e do log; desligado e recusado dizem a verdade | passou |
+| Regras do servidor; rotas; mutação; jornada com axe | 227/227; 128/128; 114/114; 81/81 |
+| Suíte independente em Chromium, Firefox e WebKit | 63/63 cada |
+| Pixel 7, iPhone, iPad, Safari real e simuladores | passou |
+
+**Não provado:** a entrega do aviso na caixa do dono, e a passagem de `ALERT_EMAIL` a segredo na Cloudflare de verdade. As duas pedem uma publicação, e a homologação está em auditoria.
