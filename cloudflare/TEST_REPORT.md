@@ -304,7 +304,7 @@ Privacidade, saída sem internet, permissões, simulados e limites da IA, confer
 | Jornada; Pixel 7; Firefox | GitHub | passou |
 | Suíte independente, com 39 corridas | GitHub, Chromium, Firefox, WebKit | 40/40 cada |
 | WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | passou |
-| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | 9/9; 2/2; nenhum erro no Worker |
 
 **Preparado, à espera do dono:** e-mail pelo Resend, segundo administrador, publicação automática da homologação. O segundo administrador foi ensaiado do começo ao fim com pessoa inventada. O envio real pelo Resend e a publicação automática não: dependem das chaves.
 
