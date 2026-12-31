@@ -26,7 +26,7 @@ export async function comeca({ resend = false } = {}) { // resend: the e-mails g
   } }, env);
   const sql = (q, ...a) => DB.prepare(q).bind(...a);
   return {
-    origin: site.origin, close: site.close, sql, pedidos,
+    site, origin: site.origin, close: site.close, sql, pedidos,
     // { caminho, vezes, espera, status, corpo, cai, chega }
     falha(f) { falhas.push({ vezes: 1, ...f }); },
     semFalhas() { falhas = []; pedidos.length = 0; },

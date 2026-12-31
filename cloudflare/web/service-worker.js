@@ -1,7 +1,19 @@
 // Keeps the pages readable without internet. Never touches /api/: answers with personal data are not stored here.
 const CACHE = 'sprachio-__VERSION__';
 const FILES = ['/', '/app/tema.js', '/app/main.js', '/app/nucleo.js', '/app/pecas.js', '/app/icones.js', '/app/rascunho.js', '/app/qr.js', '/app/acervo.js', '/app/privacidade.js', '/app/entrada.js', '/app/aluno.js', '/app/praticar.js', '/app/professor.js', '/app/conta.js', '/app/admin.js', '/app/tokens.css', '/app/pecas.css', '/app/telas.css', '/app/atkinson-hyperlegible-next.woff2', '/app/source-serif-4.woff2', '/assets/icon-192.png', '/assets/favicon.svg', '/assets/logo-claro.svg', '/assets/logo-escuro.svg', '/manifest.json'];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+const SUMS = ['__SUMS__']; // SHA-256 of each file of this version, in the same order; the build writes them
+// A new version takes seconds to reach every place of the network. A file of the one before in this cache would stay until
+// the next version, so the whole set is checked first. A set that does not match is dropped, and the next visit tries again.
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const set = await Promise.all(FILES.map(async (f, n) => {
+    const r = await fetch(new Request(f, { cache: 'reload' })), sum = r.ok && await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer());
+    if (!sum || Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, '0')).join('') !== SUMS[n]) throw new Error('Not of this version: ' + f);
+    return [f, r];
+  }));
+  const c = await caches.open(CACHE);
+  await Promise.all(set.map(([f, r]) => c.put(f, r)));
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys
   .filter(key => key !== CACHE && /^sprachio-[a-f0-9]{12}$/.test(key))
   .map(key => caches.delete(key)))).then(() => self.clients.claim())));

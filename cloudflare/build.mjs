@@ -18,6 +18,7 @@ const once = (text, from, to, path) => {
 };
 // The real site refuses to build until the owner has written who answers for the data (web/responsavel.txt, after legal review).
 const TEST_WORDS = /ambiente de testes|homologação|dados fictícios|deste ambiente|texto de exemplo|revisão jurídica/i;
+const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 const literal = s => JSON.stringify(s.trim());
 
 const policy = turnstile => "default-src 'none'; script-src 'self'" + (turnstile ? ' https://challenges.cloudflare.com' : '') + "; style-src 'self'" +
@@ -43,12 +44,14 @@ export async function buildSite(read, live = false) {
   // Include the shell and its cache rules, since either can change without an asset changing.
   const worker = decode(await read('cloudflare/web/service-worker.js'));
   const digest = await crypto.subtle.digest('SHA-256', await new Blob([...out.values(), html, worker]).arrayBuffer());
-  const version = Array.from(new Uint8Array(digest).slice(0, 6), b => b.toString(16).padStart(2, '0')).join('');
-  out.set('service-worker.js', encode(once(worker, '__VERSION__', version, 'service-worker.js')));
+  const version = hex(digest).slice(0, 12);
   for (const name of ['index', ...DOORS, ...OLD]) {
     out.set(name + '.html', encode(html));
     policies.push('/' + (name === 'index' ? '' : name) + '\n  Content-Security-Policy: ' + policy(name === 'login'));
   }
+  const kept = JSON.parse(worker.match(/const FILES = (\[.*\]);/)[1].replaceAll("'", '"'));
+  const sums = await Promise.all(kept.map(async f => hex(await crypto.subtle.digest('SHA-256', out.get(f === '/' ? 'index.html' : f.slice(1))))));
+  out.set('service-worker.js', encode(once(once(worker, '__VERSION__', version, 'service-worker.js'), "'__SUMS__'", sums.map(s => "'" + s + "'").join(', '), 'service-worker.js')));
   if (live) for (const f of ['robots.txt', 'google82dfd5ccac07f907.html']) out.set(f, await read(f));
   else out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
   for (const [path, bytes] of out) {

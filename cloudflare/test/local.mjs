@@ -69,7 +69,7 @@ export function serve(app, env, port = 0) {
     if (path.includes('..') || path === '/_headers' || !existsSync(file)) { const r = await app.fetch(new Request(url, { method: req.method }), env, { waitUntil: p => p.catch(() => {}) }); res.writeHead(r.status, [...r.headers].flat()); return res.end(Buffer.from(await r.arrayBuffer())); } // as on Cloudflare: no file, so the Worker answers
     for (const [k, v] of headersFor(url.pathname)) if (k !== 'Strict-Transport-Security') res.setHeader(k, v);
     res.setHeader('Content-Type', TYPES[extname(path)] || 'application/octet-stream');
-    res.end(readFileSync(file));
+    res.end(site.old?.[url.pathname] ?? readFileSync(file)); // old: while a new version spreads, a place may still send a file of the one before
   });
   return new Promise(done => server.listen(port, '127.0.0.1', () => done(Object.assign(site, { origin: 'http://localhost:' + server.address().port, close: () => server.close() }))));
 }

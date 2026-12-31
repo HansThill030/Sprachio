@@ -85,3 +85,14 @@ test('invitation and new password, from the e-mail that Resend gets to the open 
   await page.goto(link(nova)); await page.reload(); await expect(page.locator('h1')).toHaveText('Link vencido');
   await page.goto(qa.origin + '/login#/entrar'); await page.fill('[name=email]', aluno); await page.fill('[name=password]', SENHA + 'x'); await page.locator('button[type=submit]').click(); await page.waitForURL(u => !u.pathname.startsWith('/login')); await expect(page.locator('h1')).toBeVisible();
 });
+
+test('a device keeps a new version whole or not at all, also while it is still spreading', async ({ page }) => {
+  const guardado = () => page.evaluate(async () => { const r = await caches.match('/app/main.js'); return r ? (await r.text()).includes('versao velha') ? 'velha' : 'nova' : 'nada'; });
+  const atual = await (await page.request.get(qa.origin + '/app/main.js')).text();
+  qa.site.old = { '/app/main.js': atual + '\n// versao velha' };
+  try {
+    await page.goto(qa.origin + '/login'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(1500);
+    expect(await guardado()).toBe('nada');
+  } finally { qa.site.old = null; }
+  await page.reload(); await expect.poll(guardado).toBe('nova');
+});
