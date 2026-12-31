@@ -1,5 +1,5 @@
 {
- "commit": "44c02aba3a08951f42a64871a2375101712728d1",
+ "commit": "8375aca601307d0c49e1c43aa402b187975e4643",
  "files": {
   "assets/_headers": "94fae167af9d3a7f1b53cc703339aaecc5e2c5f9b09a571d0ad453ef043cc22b",
   "assets/admin-access.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
@@ -20,7 +20,7 @@
   "assets/professor.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
   "assets/reset-password.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
   "assets/robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
-  "assets/service-worker.js": "ca98df19d3e5eef6d952f69f92454837f36ed32d68124af9de3cf0df2bd70c6f",
+  "assets/service-worker.js": "d5eed7a367f6d84991d4f6d7fe6bf13ad5a1d894b773d99bb6269da4c7841085",
   "assets/trainer-hub.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
   "assets/trainer.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
   "assets/vokabeln.html": "1d79c4513bf5f631be57895b0d7bb5a70c33e57b423fd12b97ffba9280ae7d5c",
