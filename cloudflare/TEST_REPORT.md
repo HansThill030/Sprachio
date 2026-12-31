@@ -309,3 +309,23 @@ Privacidade, saída sem internet, permissões, simulados e limites da IA, confer
 **Preparado, à espera do dono:** e-mail pelo Resend, segundo administrador, publicação automática da homologação. O segundo administrador foi ensaiado do começo ao fim com pessoa inventada. O envio real pelo Resend e a publicação automática não: dependem das chaves.
 
 **Limites:** texto que não subiu de quem teve a sessão vencida fica no aparelho até a mesma pessoa entrar, para não se perder. O relógio do simulado é do aparelho: é treino, não prova oficial.
+
+## 31/12/2026, commit `8375aca`, versão 53: marca C3
+
+Kit do dono integrado inteiro: logo claro e escuro, `favicon.svg`, `favicon.ico`, ícones de 180, 192 e 512, dois com margem, página inicial, 14 e-mails.
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Logo em 320, 390, 768 e 1440 px, tema do aparelho e tema fixado, 5 páginas: um `h1`, imagem certa, proporção, nada passa da borda, nenhum erro | GitHub, Chromium, Firefox, WebKit | 16/16 |
+| Ícones do tamanho que dizem; logo guardado para abrir sem internet | os mesmos | passou |
+| 14 e-mails em 320, 390 e 680 px, claro e escuro: contraste de 4,5:1, nada passa da borda | os mesmos | passou |
+| Convite até a conta aberta; senha nova até entrar com ela; link usado não vale de novo. O pedido ao Resend é lido na porta: logo dentro da mensagem, nada externo | os mesmos | passou |
+| Suíte independente completa | os mesmos | 62/62 cada |
+| Regras do servidor; rotas; mutação; jornada com axe | GitHub | 224/224; 128/128; 112/112; 81/81 |
+| Pixel 7, iPhone, iPad, Safari real e simuladores | GitHub | passou |
+
+**Achado ao conferir a versão 52 no ar:** um navegador que abriu o site no minuto da troca guardou `main.js` velho com o resto novo, e ficou assim. O defeito vinha das versões anteriores. Agora cada arquivo é conferido por SHA-256 antes de guardar; o teste falha no código antigo.
+
+**Resend de verdade, 31/12:** convite das 17:07 UTC recusado (`mail 401`), antes da chave certa. Chave posta às 17:12. Convite das 17:28 aceito pelo Resend: resposta de enviado, nenhuma falha registrada. **Não provado:** a chegada na caixa, a senha nova com envio real (o Turnstile barra robôs, e fica ligado), a aparência em Gmail, Outlook e iPhone.
+
+**Penpot:** nenhuma sessão ligada. O arquivo do design system ganhou a página da marca: 12 componentes, 6 cores, um grupo de tokens, página inicial em celular e computador, claro e escuro. O que já existia ficou igual, byte a byte, fora a lista de tokens. Conferido com as regras do Penpot, **não aberto no Penpot**.

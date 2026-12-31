@@ -14,7 +14,7 @@ Só afeta `sprach-cloudflare-staging`. As duas voltas foram ensaiadas em 26/12/2
 
 Voltar tudo: os dois comandos abaixo com esses valores.
 
-**Ao publicar, herdar da versão no ar:** `inherit` sem versão copia da última *enviada*, que pode ser outra. Pelo endereço `workers/workers/{id}/versions`, cada segredo aceita `version_id`. Foi assim em 28/12, sem ler nem redigitar segredo. Conferir na versão nova `AUTH_SECRET`, `TURNSTILE_SECRET` e `TURNSTILE_SITE_KEY` antes de pôr no ar.
+**Ao publicar, herdar da versão no ar:** `inherit` sem versão copia da última *enviada*, que pode ser outra. Pelo endereço `workers/workers/{id}/versions`, cada segredo aceita `version_id`. Foi assim em 28/12, sem ler nem redigitar segredo. Conferir na versão nova `AUTH_SECRET`, `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY` e `RESEND_API_KEY` antes de pôr no ar.
 
 ## Código, cerca de 1 segundo
 
@@ -24,8 +24,11 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `9ac5e799-0347-4806-9795-f13ebeb6d269` | **no ar** desde 31/12, 15:42 UTC: commit `7c35a4e`, privacidade, permissões, simulados e limites da IA |
-| `441579eb-c116-4963-88c6-2cc705d8a4e1` | volta imediata, sem mexer no banco: commit `5987ded`, pendências da auditoria da versão 44 |
+| `46ea8058-1922-4e64-8435-362b662edca1` | **no ar** desde 31/12, 21:26 UTC: commit `8375aca`, marca C3, com `RESEND_API_KEY` |
+| `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono |
+| `9df37147-12ae-4ffc-ae7c-253bdcc77984` | **não usar**: versão 52, marca C3, uma hora no ar; um aparelho aberto no minuto da troca podia guardar arquivos misturados |
+| `9ac5e799-0347-4806-9795-f13ebeb6d269` | sem a chave do Resend: o envio de e-mail desliga. Commit `7c35a4e`, privacidade, permissões, simulados e limites da IA |
+| `441579eb-c116-4963-88c6-2cc705d8a4e1` | sem mexer no banco, sem a chave do Resend: commit `5987ded`, pendências da auditoria da versão 44 |
 | `09857ef9-8d97-4235-b976-10c27581e635` | sem mexer no banco: commit `674fd62`, rascunhos e entregas com recibo |
 | `7f49addd-96a6-44da-9404-a2ad2fbb60e0` | sem mexer no banco. Página aberta na 47 pede para verificar a entrega até ser recarregada: commit `55b3fee`, com Turnstile, `AI_SECOND_REQUEST=yes` e `AI_DAILY_NEURONS=3000` |
 | `66f77576-1dd2-41e0-9563-83463b80c070` | sem mexer no banco: commit `39a4535`, as mesmas telas, teto de 9.000 neurons |
@@ -61,6 +64,8 @@ Troca o banco inteiro: o que veio depois se perde.
 | Antes da migração 0008 | `00000051-00000000-00005151-0ec968c82c40ea48ef2b9147edb789a0` |
 | Antes da versão 47 | `00000059-00000000-00005152-94ddc0068e58b4a1e4974fba9a1cf5df` |
 | Antes da versão 48 | `0000005d-00000000-00005152-bf07ea946bf34bef2920fbf4826b9d4b` |
+| Antes da versão 53 | `0000006d-00000000-00005152-ed30c26f5d66fb83c0cb6d376305dcdf` |
+| Antes da versão 52 | `0000006c-00000000-00005152-a542835fd0e188ff84aa15eb2962b971` |
 | Antes da versão 49 | `00000061-00000000-00005152-49d3fcaef12e5acf834acc02234dc999` |
 
 O histórico do D1 expira (7 dias no plano grátis, 30 no pago). A cópia completa está no R2, privada: `sprach-staging-storage/backup-d1-before-0003.json`, SHA-256 `1030022a4f45ff3eb6606ad932b4034cbc2fc4b525a69369601f72604dbd1dbe`.

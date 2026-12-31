@@ -1,18 +1,24 @@
 # Pendências
 
-30/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
+31/12/2026. **D** = depende do dono. **T** = técnica, posso fazer quando autorizada. "Antes de" diz o que cada uma trava.
 
 ## Autenticação
 
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
 | A1 | Credenciais Google; botão escondido até lá | D | abrir login Google |
-| A2 | Criar a conta no Resend, aprovar os registros DNS e guardar `RESEND_API_KEY` e `ALERT_EMAIL` no Worker. Remetente já posto. Cadastro e recuperação fechados até lá | D | abrir a alunos |
+| A2 | Resend ligado em 31/12. Falta ver o convite e a senha nova chegarem numa caixa de verdade (Gmail, Outlook, iPhone, claro e escuro) e guardar `ALERT_EMAIL`, para onde vão os avisos | D | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
 | A5 | Segundo administrador: escolher a pessoa. O operador cria com `scripts/invite.mjs`, testado | D | abrir a alunos |
 | A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade, e seguir o roteiro de validação que o dono tem | D | abrir a alunos |
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
+
+## Desenho
+
+| | Pendência | Quem | Antes de |
+|---|---|---|---|
+| D1 | Importar e abrir no Penpot o arquivo do design system com a página "5 — Identidade C3". Feito e conferido fora do Penpot; nenhuma sessão estava ligada | D | usar o arquivo como oficial |
 
 ## Privacidade
 
