@@ -109,7 +109,7 @@ test('Staging read-only audit: health, auth config, headers, unauth boundaries, 
   result.endpoints.serviceWorker = {
     status: sw.status(),
     bytes: swText.length,
-    excludesApi: swText.includes("'/api/'"),
+    excludesApi: /\^\\\/api\(/.test(swText),
     excludesAuthPaths: /login|convite|reset-password|auth-callback/.test(swText),
     cacheControl: sw.headers()['cache-control'] || null
   };
