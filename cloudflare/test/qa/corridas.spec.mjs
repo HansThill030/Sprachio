@@ -22,6 +22,7 @@ async function entra(page, email = A) {
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(u => !u.pathname.startsWith('/login') || u.hash.includes('segundo-passo'));
   await page.waitForSelector('h1');
+  if (page.url().includes('segundo-passo')) await page.waitForLoadState('networkidle'); // staff: this page loads twice
 }
 const abre = async (page, rota, h1) => { await page.goto(qa.origin + '/#' + rota); await expect(page.locator('h1')).toHaveText(h1); };
 const rascunhos = async () => (await qa.sql('SELECT chave FROM escritos').all()).results.map(r => r.chave);
@@ -237,7 +238,7 @@ test('remarks of a teacher whose answer got lost are not taken for another devic
   await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib.','Mein Tag',?3)", tarefa, turma, em).run();
   await qa.sql("INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,texto,enviado_em) VALUES(?1,?2,?3,?4,?5,?6)", id, tarefa, turma, aluna, TEXTO, em).run();
   await entra(page, P); await page.waitForURL(/segundo-passo/); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', prof).run();
-  await page.goto(qa.origin + '/#/correcao/' + id); await page.reload();
+  await page.goto(qa.origin + '/#/correcao/' + id);
   const geral = page.getByLabel('Comentário geral'); await geral.fill('Eins.'); await page.waitForSelector('text=Guardado às');
   qa.falha({ caminho: '/correcao-guardar', chega: true, status: 503 }); await geral.fill('Eins. Zwei.'); await page.waitForSelector('text=Guardado só');
   await geral.fill('Eins. Zwei. Drei.'); await page.reload(); // closed and opened again before it went up
@@ -334,7 +335,7 @@ async function correcao(page, titulo) {
   await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib.',?3,?4)", tarefa, turma, titulo, em).run();
   await qa.sql('INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,texto,enviado_em) VALUES(?1,?2,?3,?4,?5,?6)', id, tarefa, turma, aluna, TEXTO, em).run();
   await entra(page, P); await page.waitForURL(/segundo-passo/); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', prof).run();
-  await page.goto(qa.origin + '/#/correcao/' + id); await page.reload();
+  await page.goto(qa.origin + '/#/correcao/' + id);
   for (const n of ['conteudo', 'estrutura', 'vocabulario', 'gramatica']) await page.locator('.ve-nota').nth(['conteudo', 'estrutura', 'vocabulario', 'gramatica'].indexOf(n)).locator('input[value="2"]').check({ force: true });
   await page.getByLabel('Comentário geral').fill('Am Handy.'); await page.waitForSelector('text=Guardado às');
   // The laptop of the same teacher goes on from what the phone has saved.
@@ -418,7 +419,7 @@ test('signing out without internet is remembered also when the device is full', 
 test('an administrator gives the other one a new second step, and nothing else', async ({ page }) => {
   const eu = await qa.pessoa('adm.um@example.test', 'Adm Um', 'admin'), outro = await qa.pessoa('adm.dois@example.test', 'Adm Dois', 'admin');
   await qa.sql("INSERT INTO auth_totp(userId,secret,confirmed) VALUES(?1,'x',1)", outro).run();
-  await entra(page, 'adm.um@example.test'); await page.waitForURL(/segundo-passo/); await page.waitForLoadState('networkidle'); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
+  await entra(page, 'adm.um@example.test'); await page.waitForURL(/segundo-passo/); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
   await page.goto(qa.origin + '/#/conta-de/' + outro); await expect(page.locator('h1')).toHaveText('Adm Dois');
   await expect(page.locator('main').getByRole('link')).toHaveText(['Zerar o segundo passo']); await page.getByRole('link', { name: 'Zerar o segundo passo' }).click(); await expect(page.locator('h1')).toHaveText('Zerar o segundo passo');
   await page.goto(qa.origin + '/#/conta-de/' + eu); await expect(page.locator('h1')).toHaveText('Adm Um'); await expect(page.locator('main').getByRole('link')).toHaveCount(0);
