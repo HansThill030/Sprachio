@@ -405,15 +405,15 @@ test('a session that ended leaves on the device only what the site does not have
   expect(await naMemoria(page)).toBe(1); expect(await page.evaluate(() => JSON.stringify(localStorage))).toContain('Noch nicht oben.');
   await entra(page); await expect.poll(async () => (await rascunhos()).sort()).toEqual(['livre', 'pratica:b1-handys']);
 });
-test('signing out finishes also when the network never went away, only the internet', async ({ page, context }) => {
-  await entra(page); await abre(page, '/conta', 'Conta'); await context.route('**/api/**', r => r.abort()); await botao(page, 'Sair da conta').click();
-  await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); await context.unroute('**/api/**');
+test('signing out finishes also when the network never went away, only the internet', async ({ page }) => {
+  await entra(page); await abre(page, '/conta', 'Conta'); qa.falha({ caminho: '/auth/logout', cai: true, vezes: 9 }); await botao(page, 'Sair da conta').click();
+  await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); qa.semFalhas();
   await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 25000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
 });
-test('signing out without internet is remembered also when the device is full', async ({ page, context }) => {
+test('signing out without internet is remembered also when the device is full', async ({ page }) => {
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Voll.'); await page.waitForSelector('text=Guardado às'); await page.goto(qa.origin + '/#/conta'); await expect(page.locator('h1')).toHaveText('Conta');
   await page.evaluate(() => { const id = JSON.parse(localStorage.getItem('sprachio:eu')).user.id; let n = 1 << 22, i = 0; while (n) try { localStorage.setItem('sprachio:' + id + ':versao:' + i++, 'x'.repeat(n)); } catch { n >>= 1; } });
-  await context.route('**/api/**', r => r.abort()); await botao(page, 'Sair da conta').click(); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible();
+  qa.falha({ caminho: '/auth/logout', cai: true, vezes: 9 }); await botao(page, 'Sair da conta').click(); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('sprachio:saida'))).toBe(aluna);
 });
 test('an administrator gives the other one a new second step, and nothing else', async ({ page }) => {
