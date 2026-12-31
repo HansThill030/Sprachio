@@ -26,12 +26,19 @@ const humano = () => robo?.id != null ? window.turnstile.getResponse(robo.id) ||
 const outraVez = () => { if (robo?.id != null) window.turnstile.reset(robo.id); };
 
 /* ---------- Start and sign in ---------- */
-rota('/', () => ({ titulo: 'Sprachio', corpo: h('div', { class: 've-porta' },
-  h('div', { class: 've-pilha' }, h('p', { class: 've-titulo' }, 'Escreva em alemão com calma e veja o que melhorar.'),
-    paragrafo('Para quem estuda para as provas de alemão IVA e DSD. A escola convida. Você treina com a turma e também por conta própria.'),
+rota('/', () => ({ titulo: 'Sprachio', corpo: h('div', { class: 've-porta ve-porta-c3' },
+  h('section', { class: 've-pilha ve-porta-intro', 'aria-labelledby': 'boas-vindas' },
+    h('h2', { id: 'boas-vindas', class: 've-porta-titulo' }, 'Escreva em alemão. Evolua a cada texto.'),
+    paragrafo('Pratique escrita, prepare-se para IVA e DSD e acompanhe seu aprendizado com o apoio da sua escola.'),
     acoes(botao('Entrar', '#/entrar', { cheio: true }), botao('Tenho um convite', '#/convite')),
-    apoio('Sem propaganda. A correção automática começa desligada.'), h('p', null, h('a', { href: '#/privacidade' }, 'Privacidade e termos'))),
-  h('div', { class: 've-folha ve-amostra', 'aria-hidden': 'true' }, h('p', { lang: 'de' }, 'Lieber Tom,\nam Samstag ', h('del', null, 'ich habe'), ' ', h('ins', null, 'habe ich'), ' Geburtstag. Kommst du zu meiner Party?'), h('ol', { class: 've-margem' }, h('li', null, h('span', { class: 've-numero' }, '1'), h('div', null, h('b', null, 'Lugar do verbo'), h('p', null, 'Depois de “am Samstag”, o verbo vem antes de “ich”.'))))) ) }));
+    h('p', null, h('a', { href: '#/privacidade' }, 'Privacidade e termos'))),
+  h('section', { class: 've-porta-recursos', 'aria-label': 'O que você pode fazer' },
+    ...[
+      ['Praticar escrita', 'Exercícios e simulados no seu nível.'],
+      ['Aprender com o retorno', 'Veja as correções do professor e revise seus textos.'],
+      ['Acompanhar seu progresso', 'Revise vocabulário e veja o que já aprendeu.']
+    ].map(([t, d]) => h('div', { class: 've-porta-recurso' }, h('h3', { class: 've-secao' }, t), paragrafo(d))),
+    apoio('A correção automática começa desligada.'))) }));
 
 rota('/entrar', async () => {
   const caixa = await conferencia(), e = email('', 'O mesmo do convite.'), s = campo({ rotulo: 'Senha', nome: 'password', tipo: 'password', ajuda: 'Pode colar a senha ou usar a que o aparelho guardou.', autocomplete: 'current-password', required: true, maxlength: 128 });
