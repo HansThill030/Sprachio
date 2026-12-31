@@ -196,41 +196,45 @@ rota('/simulado/:id', async ({ id }) => {
 });
 export async function tarefaProva(t) {
   const base = { titulo: t.titulo, voltar: '/atividades', menu: '/atividades' }, chave = chaveProva(t.id), linha = apoio(t.turma + ' · ' + (t.prazo ? 'fazer até ' + prazo(t.prazo, true) : 'sem prazo'));
-  if (t.entrega) await sobra(chave, t.texto, 'tarefa:' + t.id);
-  if (t.entrega) return { ...base, titulo: 'Simulado entregue', corpo: texto(aviso('sucesso', 'Entregue ' + quando(t.enviado_em), plural(palavras(t.texto), 'palavra', 'palavras') + '. Você recebe um aviso quando ' + t.professor + ' responder.'), bloco('Seu texto', papel(t.texto)), guardadas(t, 'tarefa:' + t.id), apoio(NOTA), acoes(botao('Ver atividades', '#/atividades', { cheio: true }))) };
-  if (t.encerrada_em || t.prazo && t.prazo < new Date().toISOString() && !t.aceita_atraso) return { ...base, corpo: texto(linha, aviso('atencao', 'Este simulado não aceita mais textos', 'O prazo passou, ou seu professor encerrou. Fale com ele.'), acoes(botao('Fazer um simulado por conta própria', '#/simulados', { cheio: true }))) };
+  const voltou = t.status === 'recusada', recado = voltou ? aviso('atencao', t.professor + ' devolveu seu texto', '“' + t.recado + '”', { i: 'devolver' }) : null;
+  if (t.entrega && !voltou) await sobra(chave, t.texto, 'tarefa:' + t.id);
+  if (t.entrega && !voltou) return { ...base, titulo: 'Simulado entregue', corpo: texto(aviso('sucesso', 'Entregue ' + quando(t.enviado_em), plural(palavras(t.texto), 'palavra', 'palavras') + '. Você recebe um aviso quando ' + t.professor + ' responder.'), bloco('Seu texto', papel(t.texto)), guardadas(t, 'tarefa:' + t.id), apoio(NOTA), acoes(botao('Ver atividades', '#/atividades', { cheio: true }))) };
+  if (t.encerrada_em || !voltou && t.prazo && t.prazo < new Date().toISOString() && !t.aceita_atraso) return { ...base, corpo: texto(linha, recado, aviso('atencao', 'Este simulado não aceita mais textos', 'O prazo passou, ou seu professor encerrou. Fale com ele.'), acoes(botao('Fazer um simulado por conta própria', '#/simulados', { cheio: true }))) };
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; });
-  if (r) return { ...base, corpo: texto(linha, aviso('info', 'Você tem uma prova começada', 'Faltavam ' + plural(min(r.dados.resta), 'minuto', 'minutos') + ' quando você saiu. O relógio está parado.', { i: 'prazo' }), acoes(botao('Continuar a prova', escrever(chave), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
-  return { ...base, corpo: texto(linha, aviso('info', t.prova_min + ' minutos, quando você quiser', 'O relógio só começa quando você tocar em Começar. Depois de entregar, seu professor corrige. Não é resultado oficial.', { i: 'prazo' }), acoes(botao('Preparar', () => mostra(preparo({ chave, titulo: t.titulo, minutos: t.prova_min, modos: t.tempo_extra ? [['relogio', 'Tempo da prova', t.prova_min + ' minutos'], ['extra', 'Com tempo extra', Math.ceil(t.prova_min * 1.5) + ' minutos, 50% a mais. Seu professor permitiu.']] : [['relogio', 'Tempo da prova', t.prova_min + ' minutos']], voltar: '/atividades', menu: '/atividades', detalhe: t.turma + ' · com relógio' })), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
+  if (r) return { ...base, corpo: texto(linha, recado, aviso('info', 'Você tem uma prova começada', 'Faltavam ' + plural(min(r.dados.resta), 'minuto', 'minutos') + ' quando você saiu. O relógio está parado.', { i: 'prazo' }), acoes(botao('Continuar a prova', escrever(chave), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
+  return { ...base, corpo: texto(linha, recado, aviso('info', t.prova_min + ' minutos, quando você quiser', 'O relógio só começa quando você tocar em Começar. Depois de entregar, seu professor corrige. Não é resultado oficial.', { i: 'prazo' }), acoes(botao('Preparar', () => mostra(preparo({ chave, titulo: t.titulo, antes: voltou ? t.texto : '', minutos: t.prova_min, modos: t.tempo_extra ? [['relogio', 'Tempo da prova', t.prova_min + ' minutos'], ['extra', 'Com tempo extra', Math.ceil(t.prova_min * 1.5) + ' minutos, 50% a mais. Seu professor permitiu.']] : [['relogio', 'Tempo da prova', t.prova_min + ' minutos']], voltar: '/atividades', menu: '/atividades', detalhe: t.turma + ' · com relógio' })), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
 }
-function preparo({ chave, titulo: nomeP, minutos, modos, voltar, menu, detalhe }) {
+function preparo({ chave, titulo: nomeP, antes = '', minutos, modos, voltar, menu, detalhe }) {
   let modo = modos[0][0];
   const instrucoes = () => ({ titulo: 'Instruções', voltar, menu, corpo: texto(bloco('Durante a prova', h('ol', { class: 've-passos' }, ['O relógio começa quando você tocar em Começar.', 'O texto é guardado sozinho.', 'Você recebe um aviso aos 10 e aos 5 minutos.', 'Se o tempo acabar, o texto fica como está.', 'Se a internet cair, continue. Nada se perde.'].slice(modo === 'sem' ? 1 : 0).filter((_, i) => modo !== 'sem' || i === 0 || i === 3).map(t => h('li', null, t)))), aviso('info', 'Sem ajuda durante a prova', 'Vocabulário, correção e dicas ficam fechados até você entregar.', { i: 'privado' }),
-    acoes(botao('Começar a prova', async () => { const dados = { modo, resta: modo === 'sem' ? null : Math.round(minutos * 60 * (modo === 'extra' ? 1.5 : 1)) }; local.por('texto:' + chave, { titulo: nomeP, dados, texto: '', em: new Date().toISOString(), falta: true }); vai('/escrever/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Voltar', () => mostra(preparo({ chave, titulo: nomeP, minutos, modos, voltar, menu, detalhe }))))) });
+    acoes(botao('Começar a prova', async () => { const dados = { modo, resta: modo === 'sem' ? null : Math.round(minutos * 60 * (modo === 'extra' ? 1.5 : 1)) }; local.por('texto:' + chave, { titulo: nomeP, dados, texto: antes, em: new Date().toISOString(), falta: true }); vai('/escrever/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Voltar', () => mostra(preparo({ chave, titulo: nomeP, antes, minutos, modos, voltar, menu, detalhe }))))) });
   return { titulo: 'Preparação', voltar, menu, corpo: texto(h('h2', { class: 've-titulo' }, nomeP), apoio(detalhe), escolha(modos.length > 1 ? 'Como você quer fazer?' : 'Seu tempo', 'modo', modos, modo, v => { modo = v; }), bloco('Antes de começar', ['Tenho um lugar tranquilo', 'Tenho água e papel para rascunho', 'Vou fazer sem dicionário'].map(t => marca(t)), apoio('A lista é só um lembrete. Nada impede você de começar.')), acoes(botao('Ler as instruções', () => mostra(instrucoes()), { cheio: true }), botao('Fazer depois', '#' + voltar))) };
 }
 // The clock runs only while the page is open: leaving stops it, as the instructions say.
 async function fazProva(chave) {
   const id = chave.slice(6), propria = prova(id), t = propria ? null : await app('tarefa', { id }).then(x => { local.por('tarefa:' + id, x); return x; }, e => { if (e.rede && local.ler('tarefa:' + id)) return local.ler('tarefa:' + id); throw e; });
   const x = propria || { titulo: t.titulo, texto: t.enunciado, min: t.min_palavras || 0, minutos: t.prova_min }, onde = t ? '/tarefa/' + id : '/simulados', r = await busca(chave);
-  if (!r || t?.entrega) { vai(onde === '/simulados' && !r ? '/simulado/' + id : onde); return null; }
+  if (!r || t?.entrega && t.status !== 'recusada') { vai(onde === '/simulados' && !r ? '/simulado/' + id : onde); return null; }
   let resta = r.dados.resta, ultimo = Date.now(), escondido = false, acabou = false, livre = false;
   const ed = editor({ chave, titulo: x.titulo, dados: r.dados, texto: r.texto, min: x.min, altura: 14, outra: r.outra }), relogio = h('span', { class: 've-relogio' }), alerta = h('div'), corpo = h('div', { class: 've-pilha' });
   const conta = () => { const agora = Date.now(); if (resta != null) resta -= (agora - ultimo) / 1000; ultimo = agora; };
   const mostraRelogio = () => { if (resta == null) return troca(relogio, icone('prazo'), 'Sem relógio'); relogio.classList.toggle('pouco', resta <= 300); troca(relogio, icone(escondido ? 'esconder' : 'prazo'), escondido && resta > 300 ? 'Relógio escondido' : 'Faltam ' + min(resta) + ' min'); };
   const avisados = new Set([10, 5].filter(m => resta != null && resta <= m * 60));
-  let tique, guardaTempo;
+  let tique, guardaTempo, anda = false;
   const bate = () => {
     conta(); mostraRelogio();
     if (resta == null) return;
     for (const m of [10, 5]) if (resta <= m * 60 && resta > 0 && !avisados.has(m)) { avisados.add(m); troca(alerta, aviso('atencao', 'Faltam ' + m + ' minutos', 'Termine a frase e releia. O texto está guardado.', { fala: true, i: 'prazo' })); }
     if (resta <= 0 && !acabou) { acabou = true; livre = true; ed.entrada.readOnly = true; esgotou(); }
-  }, paraRelogio = () => { clearInterval(tique); clearInterval(guardaTempo); };
-  const andaRelogio = () => { paraRelogio(); tique = setInterval(bate, 1000); guardaTempo = setInterval(() => { if (resta != null) ed.dados({ resta: Math.max(0, Math.round(resta)) }); }, 30000); };
+  }, paraRelogio = () => { anda = false; clearInterval(tique); clearInterval(guardaTempo); };
+  const andaRelogio = () => { paraRelogio(); anda = true; tique = setInterval(bate, 1000); guardaTempo = setInterval(() => { if (resta != null) ed.dados({ resta: Math.max(0, Math.round(resta)) }); }, 30000); };
   andaRelogio();
   saida.limpar.push(paraRelogio);
   const paraTempo = () => { conta(); ed.dados({ resta: resta == null ? null : Math.max(0, Math.round(resta)) }); };
   saida.limpar.unshift(() => { if (!acabou && !livre) paraTempo(); });
+  // Closing or reloading the page must not give back the seconds since the last save.
+  const some = () => { if (anda && !acabou && !livre && document.visibilityState === 'hidden') paraTempo(); };
+  document.addEventListener('visibilitychange', some); saida.limpar.push(() => document.removeEventListener('visibilitychange', some));
   const sair = async onde_ => { if (await confirma({ titulo: 'Sair da prova?', texto: resta == null ? 'A prova fica guardada. Você continua depois.' : 'O relógio para e a prova fica guardada. Você continua depois, com o tempo que sobrou.', sim: 'Sair e guardar', nao: 'Continuar a prova' })) { paraTempo(); paraRelogio(); livre = true; await ed.agora(); if (onde_) vai(onde_); return true; } return false; };
   saida.antes = async () => livre || await sair();
   const entrega = async () => {

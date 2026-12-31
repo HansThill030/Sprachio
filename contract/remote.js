@@ -32207,6 +32207,10 @@ function minimizePrompt(text4) {
     /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi,
     /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g,
     /\b\d{11}\b/g,
+    /(?:\+|\b00)\d{1,3}(?:[ ./()-]{0,3}\d){7,12}\b/g,
+    // +49 176 1234567, 0049 ...
+    /\b0\d{2,4} ?[/ -] ?\d(?:[ -]?\d){4,8}\b/g,
+    // 0176 12345678, 089/123456
     /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{4,5}[\s.-]\d{4}\b/g
   ];
   let minimized = text4;
@@ -51638,7 +51642,10 @@ init_id();
 init_json();
 
 // src/day.mjs
-var dayCap = /* @__PURE__ */ __name((env2) => Math.min(9e3, Number(env2.AI_DAILY_NEURONS) || 9e3), "dayCap");
+var dayCap = /* @__PURE__ */ __name((env2) => {
+  const n = Number(env2.AI_DAILY_NEURONS ?? 9e3);
+  return n > 0 ? Math.min(9e3, n) : 0;
+}, "dayCap");
 var iso = /* @__PURE__ */ __name((ms = Date.now()) => new Date(ms).toISOString(), "iso");
 
 // src/mail.mjs
@@ -52080,7 +52087,8 @@ var routes = {
       c.db.prepare(`INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?5,u.id,'credential',u.id,?2,?4,?4 FROM "user" u WHERE u.id=?1 AND EXISTS(SELECT 1 FROM verification WHERE id=?3 AND expiresAt>?4) ON CONFLICT(providerId,accountId) DO UPDATE SET password=excluded.password,updatedAt=excluded.updatedAt`).bind(user.id, hash, id, at, crypto.randomUUID()),
       own2(c, user.id, "PASSWORD_RESET"),
       c.db.prepare("DELETE FROM session WHERE userId=?1 AND " + valid).bind(user.id, id, at),
-      c.db.prepare("DELETE FROM verification WHERE identifier=?1 AND " + valid).bind("reset:" + user.id, id, at)
+      c.db.prepare("DELETE FROM verification WHERE identifier IN(?1,?4) AND " + valid).bind("reset:" + user.id, id, at, "email:" + user.id)
+      // a change of address still open may be a stranger's
     ]);
     if (changed.meta.changes !== 1) fail2(400, "invalid_token");
     const owner = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user.id).first();
@@ -52119,7 +52127,7 @@ var routes = {
     await c.db.batch([
       c.db.prepare("UPDATE account SET password=?2,updatedAt=?3 WHERE userId=?1 AND providerId='credential'").bind(a.id, await hashPassword2(password), iso()),
       c.db.prepare("DELETE FROM session WHERE userId=?1 AND id<>?2").bind(a.id, a.sessionId),
-      c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind("reset:" + a.id)
+      c.db.prepare("DELETE FROM verification WHERE identifier IN(?1,?2)").bind("reset:" + a.id, "email:" + a.id)
     ]);
     await refund(c.db, [counter]);
     sendMail(c, a.email, "passwordChanged");
@@ -52295,7 +52303,7 @@ var TABLES = {
       fields: { id: uuid2, turma_id: uuid2, niveau: level, aufgabenstellung: text(2e4) },
       stamps: ["created_at"],
       check: /* @__PURE__ */ __name((a) => a.staff, "check"),
-      where: "EXISTS(SELECT 1 FROM turmas o WHERE o.id=:turma_id AND o.professor_id=?1)"
+      where: "EXISTS(SELECT 1 FROM turmas o WHERE o.id=:turma_id AND o.professor_id=?1 AND o.arquivada_em IS NULL)"
     },
     // Deleting would cascade into student work, so only unanswered tasks can go.
     remove: /* @__PURE__ */ __name((a) => a.staff ? ownsClass + " AND NOT EXISTS(SELECT 1 FROM entregas_turma e WHERE e.tarefa_id=t.id)" : nobody, "remove")
@@ -52309,7 +52317,7 @@ var TABLES = {
       fields: { tarefa_id: uuid2, turma_id: uuid2, aluno_id: uuid2, aluno_email: maybe(text(254)), texto: text(2e4), status: /* @__PURE__ */ __name((v) => v === "enviada" ? v : bad(), "status") },
       stamps: ["enviado_em"],
       check: /* @__PURE__ */ __name((a, r) => a.role === "student" && r.aluno_id === a.id && (r.aluno_email === null || r.aluno_email === a.email), "check"),
-      where: "EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id AND k.so_para IS NULL AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1 OR k.prazo>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
+      where: "EXISTS(SELECT 1 FROM turma_membros m JOIN aufgabas_turma k ON k.turma_id=m.turma_id JOIN turmas o ON o.id=k.turma_id AND o.arquivada_em IS NULL WHERE m.user_id=?1 AND m.turma_id=:turma_id AND k.id=:tarefa_id AND k.so_para IS NULL AND k.encerrada_em IS NULL AND (k.prazo IS NULL OR k.aceita_atraso=1 OR k.prazo>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
     }
   },
   historico: {
@@ -52539,7 +52547,7 @@ async function classAccess(db, actor, klass, action) {
   const set = { open: "aberta=1", close: "aberta=0", rotate: "codigo=?3" }[action];
   const args = action === "rotate" ? [klass, actor.id, code] : [klass, actor.id];
   const [done] = await db.batch([
-    db.prepare("UPDATE turmas SET " + set + " WHERE id=?1 AND professor_id=?2 RETURNING codigo,aberta").bind(...args),
+    db.prepare("UPDATE turmas SET " + set + " WHERE id=?1 AND professor_id=?2 AND arquivada_em IS NULL RETURNING codigo,aberta").bind(...args),
     audit(db, actor.id, "CLASS_" + action.toUpperCase(), null, { turma_id: klass }),
     ...action === "rotate" ? [db.prepare("DELETE FROM turma_bloqueios WHERE turma_id=?1 AND changes()=1").bind(klass)] : []
   ]);
@@ -52823,7 +52831,7 @@ function tidy(text4, operation, photo) {
 __name(tidy, "tidy");
 async function reserveNeurons(db, actor, day2, amount, cap) {
   await db.prepare("INSERT INTO ai_user_day(user_id,day,calls,tokens) VALUES(?1,?2,0,0) ON CONFLICT DO NOTHING").bind(actor.id, day2).run();
-  const mine2 = await db.prepare("UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4").bind(actor.id, day2, amount, PERSON_NEURONS[actor.staff ? "staff" : "student"]).run();
+  const mine2 = await db.prepare("UPDATE ai_user_day SET neurons=neurons+?3 WHERE user_id=?1 AND day=?2 AND neurons+?3<=?4").bind(actor.id, day2, amount, Math.min(cap / 2, PERSON_NEURONS[actor.staff ? "staff" : "student"])).run();
   if (mine2.meta.changes !== 1) fail2(429, "daily_limit_reached");
   await db.prepare("INSERT INTO ai_neurons_day(day,neurons) VALUES(?1,0) ON CONFLICT DO NOTHING").bind(day2).run();
   const r = await db.prepare("UPDATE ai_neurons_day SET neurons=neurons+?2 WHERE day=?1 AND neurons+?2<=?3").bind(day2, amount, cap).run();
@@ -52892,7 +52900,8 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
       ...operation === "school_correction" ? { response_format: { type: "json_schema", json_schema: { name: "feedback", schema: SCHOOL2, strict: true } } } : /\bJSON\b/.test(prompt) ? { response_format: { type: "json_object" } } : {}
     }, { signal })), again, slow, slow + 45e3);
   } catch (e) {
-    await c.db.batch(settle2(c.db, actor, day2, await held(), input * calls));
+    const reserved = await held();
+    await c.db.batch(settle2(c.db, actor, day2, reserved, e?.code === "model_timeout" ? reserved : input * calls, input * calls));
     throw /\b(3036|4006)\b|daily free allocation/.test(e?.message) ? new ApiError(429, "daily_limit_reached") : e;
   }
   const usage = out?.usage || {}, choice = out?.choices?.[0];
@@ -52910,6 +52919,8 @@ __name(generate2, "generate");
 // src/erase.mjs
 var works = "(SELECT id FROM entregas_turma WHERE aluno_id=?1)";
 var ERASE = [
+  // The teacher's notices carry the pupil's name. First, while the deliveries and the name are still there.
+  `avisos WHERE (rota IN(SELECT '#/correcao/'||id FROM entregas_turma WHERE aluno_id=?1) OR rota='#/correcoes' AND titulo=(SELECT name FROM "user" WHERE id=?1)||' pediu um retorno')`,
   "ai_school_attempts WHERE delivery_id IN " + works,
   "ai_school_review_versions WHERE delivery_id IN " + works,
   "versoes WHERE chave IN(SELECT 'correcao:'||id FROM entregas_turma WHERE aluno_id=?1)",
@@ -52921,329 +52932,6 @@ var ERASE = [
   "privacy_requests WHERE user_id=?1"
   // last: the admin's condition reads it
 ];
-
-// src/admin.mjs
-var OWN = { escritos: "user_id", versoes: "user_id", avisos: "user_id", perfis: "user_id", turma_membros: "user_id", turma_pedidos: "user_id", turma_bloqueios: "user_id", correcoes: "autor_id", entregas_turma: "aluno_id", historico: "user_id", erros_aprendizagem: "user_id", vocabulario: "user_id", rascunhos: "user_id", privacy_preferences: "user_id", privacy_events: "user_id", privacy_requests: "user_id", ai_reservations: "user_id" };
-async function exportData(c, actor) {
-  if (actor.staff && actor.aal < 2) fail2(403, "mfa_required");
-  const names = Object.keys(OWN);
-  const rows2 = await c.db.batch([
-    c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
-    ...names.map((t) => c.db.prepare("SELECT * FROM " + t + " WHERE " + OWN[t] + "=?1").bind(actor.id)),
-    // What happened to the account and when; who else took part is not theirs to receive.
-    c.db.prepare("SELECT action,created_at,actor_id=?1 por_mim FROM audit_logs WHERE target_user_id=?1 OR actor_id=?1 ORDER BY created_at").bind(actor.id),
-    c.db.prepare("SELECT s.delivery_id,s.state,s.created_at,s.closed_at FROM ai_school_attempts s JOIN entregas_turma e ON e.id=s.delivery_id WHERE e.aluno_id=?1").bind(actor.id),
-    c.db.prepare("SELECT k.id,k.turma_id,k.titulo,k.aufgabenstellung,k.created_at FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1").bind(actor.id),
-    c.db.prepare("SELECT delivery_id,version,feedback,created_at FROM ai_school_review_versions WHERE actor_id=?1 AND state='published'").bind(actor.id),
-    c.db.prepare("SELECT id,nome,created_at FROM turmas WHERE professor_id=?1").bind(actor.id)
-  ]);
-  return { gerado_em: iso(), conta: rows2[0].results[0], ...Object.fromEntries(names.map((t, i) => [t, rows2[i + 1].results.map(({ closed_by, ...r }) => r)])), turmas_criadas: rows2.at(-1).results, retornos_publicados: rows2.at(-2).results, atividades_criadas: rows2.at(-3).results, rascunhos_automaticos: rows2.at(-4).results, registro: rows2.at(-5).results.map((r) => ({ ...r, por_mim: !!r.por_mim })) };
-}
-__name(exportData, "exportData");
-async function sendInvite(c, id, email3) {
-  const until = iso(Date.now() + 72 * 36e5);
-  await c.db.batch([c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind("invite:" + id), c.db.prepare("UPDATE convites SET vence_em=?2 WHERE id=?1").bind(id, until)]);
-  const link = c.url.origin + "/convite#token=" + await putToken(c.db, "invite:" + id, "", 72 * 36e5);
-  return await deliver(c, email3, "invite", link) ? { state: "mailed" } : { state: "link", link };
-}
-__name(sendInvite, "sendInvite");
-var log = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) VALUES(?1,?2,?3,?4,?5,?6)").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "log");
-var logDone = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "logDone");
-var CONFIRM = /* @__PURE__ */ new Set(["invite-cancel", "invite-guardian", "link", "suspend", "factor-reset", "role", "email", "close-account", "class-transfer", "class-archive", "class-reopen", "close-request"]);
-var cleanEmail2 = /* @__PURE__ */ __name((v) => {
-  const e = typeof v === "string" ? v.trim().toLowerCase() : "";
-  return e.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e) ? e : fail2(400, "invalid_email");
-}, "cleanEmail");
-var said = /* @__PURE__ */ __name((v, max) => typeof v === "string" && v.trim() && v.length <= max ? v.trim() : fail2(400, "invalid_field"), "said");
-var theId = /* @__PURE__ */ __name((v) => UUID2.test(v || "") ? v : fail2(400, "invalid_field"), "theId");
-var STAFF = "p.role IN('teacher','admin') AND p.suspended_at IS NULL AND EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1)";
-var operations = {
-  async users(c, a, b) {
-    const text4 = typeof b.query === "string" ? b.query.trim().toLowerCase().slice(0, 100) : "", page = Number.isInteger(b.page) && b.page >= 0 && b.page < 1e3 ? b.page : 0;
-    const only = { alunos: " AND p.role='student'", equipe: " AND p.role<>'student'", suspensas: " AND p.suspended_at IS NOT NULL" }[b.filter] || "";
-    const where = "(instr(lower(u.name)||char(10)||u.email,?1)>0 OR ?1='')" + only;
-    const [list, count] = await c.db.batch([
-      c.db.prepare('SELECT u.id,u.name,u.email,p.role,p.ultima_entrada,p.suspended_at IS NOT NULL suspended,EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1) factor FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + where + " ORDER BY u.name COLLATE NOCASE,u.id LIMIT 25 OFFSET ?2").bind(text4, page * 25),
-      c.db.prepare('SELECT count(*) n FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + where).bind(text4)
-    ]);
-    return { contas: list.results, total: count.results[0].n };
-  },
-  async user(c, a, b) {
-    const id = theId(b.id);
-    const [u, classes, last] = await c.db.batch([
-      c.db.prepare('SELECT u.id,u.name,u.email,p.role,p.ultima_entrada,p.suspended_at,EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1) factor,EXISTS(SELECT 1 FROM account WHERE userId=u.id AND password IS NOT NULL) password FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1').bind(id),
-      c.db.prepare("SELECT t.id,t.nome,t.professor_id=?1 dona FROM turmas t WHERE t.arquivada_em IS NULL AND (t.professor_id=?1 OR EXISTS(SELECT 1 FROM turma_membros m WHERE m.turma_id=t.id AND m.user_id=?1)) ORDER BY t.nome").bind(id),
-      c.db.prepare("SELECT action,metadata,created_at FROM audit_logs WHERE target_user_id=?1 ORDER BY created_at DESC LIMIT 1").bind(id)
-    ]);
-    if (!u.results[0]) fail2(404, "not_found");
-    return { ...u.results[0], turmas: classes.results, ultima_mudanca: last.results[0] || null };
-  },
-  /* invitations: the account is born when the person accepts */
-  async invite(c, a, b) {
-    const email3 = cleanEmail2(b.email);
-    if (!["student", "teacher"].includes(b.role)) fail2(400, "invalid_field");
-    if (await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first()) fail2(409, "account_exists");
-    if (await c.db.prepare("SELECT 1 x FROM convites WHERE email=?1 AND aceito_em IS NULL AND cancelado_em IS NULL AND vence_em>?2").bind(email3, iso()).first()) fail2(409, "conflict");
-    const id = crypto.randomUUID();
-    await c.db.batch([
-      c.db.prepare("INSERT INTO convites(id,email,papel,criado_por,criado_em,vence_em) VALUES(?1,?2,?3,?4,?5,?5)").bind(id, email3, b.role, a.id, iso()),
-      log(c.db, a.id, "ACCOUNT_INVITE", null, { convite: id, role: b.role })
-    ]);
-    return { id, ...await sendInvite(c, id, email3) };
-  },
-  async invites(c) {
-    return (await c.db.prepare("SELECT id,email,papel,criado_em,vence_em,aceito_em,cancelado_em,autorizado_em FROM convites ORDER BY criado_em DESC LIMIT 200").all()).results;
-  },
-  async "invite-resend"(c, a, b) {
-    const i = await c.db.prepare("SELECT id,email FROM convites WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id)).first();
-    if (!i) fail2(404, "not_found");
-    await log(c.db, a.id, "INVITE_RESEND", null, { convite: i.id }).run();
-    return { id: i.id, ...await sendInvite(c, i.id, i.email) };
-  },
-  async "invite-cancel"(c, a, b) {
-    const [r] = await c.db.batch([
-      c.db.prepare("UPDATE convites SET cancelado_em=?2 WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), iso()),
-      logDone(c.db, a.id, "INVITE_CANCEL", null, { convite: b.id }),
-      c.db.prepare("DELETE FROM verification WHERE identifier=?1 AND changes()=1").bind("invite:" + b.id)
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  // Who checked and when. The signed paper stays at the school; what counts as proof is still open (legal review).
-  async "invite-guardian"(c, a, b) {
-    const day2 = typeof b.day === "string" && /^\d{4}-\d\d-\d\d$/.test(b.day) && !Number.isNaN(Date.parse(b.day)) && b.day <= iso(Date.now() + 864e5).slice(0, 10) ? b.day : fail2(400, "invalid_field");
-    const [r] = await c.db.batch([
-      c.db.prepare("UPDATE convites SET autorizado_por=?2,autorizado_em=?3 WHERE id=?1 AND papel='student' AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), said(b.who, 120), day2),
-      logDone(c.db, a.id, "INVITE_GUARDIAN", null, { convite: b.id })
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  /* one account */
-  // Without a mail service the administrator hands the link over in person. Never for another admin.
-  async link(c, a, b) {
-    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin' AND p.suspended_at IS NULL`).bind(theId(b.id)).first();
-    if (!u) return { state: "unavailable" };
-    await log(c.db, a.id, "PASSWORD_LINK", u.id, {}).run();
-    const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + u.id, "", 36e5);
-    return await deliver(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
-  },
-  async suspend(c, a, b) {
-    if (typeof b.on !== "boolean") fail2(400, "invalid_field");
-    const [r] = await c.db.batch([
-      c.db.prepare("UPDATE perfis SET suspended_at=?2 WHERE user_id=?1 AND role<>'admin'").bind(theId(b.id), b.on ? iso() : null),
-      logDone(c.db, a.id, b.on ? "ACCOUNT_SUSPEND" : "ACCOUNT_RESTORE", b.id, b.on ? { motivo: said(b.reason, 500) } : {}),
-      c.db.prepare("DELETE FROM session WHERE userId=?1 AND changes()=1").bind(b.id)
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  async "factor-reset"(c, a, b) {
-    if (b.checked !== true) fail2(400, "invalid_field");
-    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND u.id<>?2 AND p.role<>'student'`).bind(theId(b.id), a.id).first();
-    if (!u) return { state: "unavailable" };
-    await c.db.batch([
-      c.db.prepare("DELETE FROM auth_totp WHERE userId=?1").bind(u.id),
-      c.db.prepare("DELETE FROM session WHERE userId=?1").bind(u.id),
-      log(c.db, a.id, "FACTOR_RESET", u.id, {})
-    ]);
-    sendMail(c, u.email, "factor");
-    return { state: "saved" };
-  },
-  async role(c, a, b) {
-    return { state: await changeRole(c.db, a, theId(b.id), b.from, b.to) };
-  },
-  async email(c, a, b) {
-    if (b.checked !== true) fail2(400, "invalid_field");
-    const email3 = cleanEmail2(b.email), u = await c.db.prepare(`SELECT u.id FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin'`).bind(theId(b.id)).first();
-    if (!u || await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first()) return { state: "unavailable" };
-    if (!mailer(c.env)) fail2(503, "email_unavailable");
-    if (!await askEmail(c, u.id, email3)) fail2(503, "email_unavailable");
-    await log(c.db, a.id, "EMAIL_CHANGE_ASKED", u.id, {}).run();
-    return { state: "mailed" };
-  },
-  // Only a teacher without classes: the pupils' work belongs to the class and stays.
-  async "close-account"(c, a, b) {
-    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role='teacher'`).bind(theId(b.id)).first();
-    if (!u) return { state: "unavailable" };
-    if (await c.db.prepare("SELECT 1 x FROM turmas WHERE professor_id=?1").bind(u.id).first()) return { state: "blocked" };
-    await c.env.STORAGE?.put("erased/" + u.id, iso());
-    await c.db.batch([log(c.db, a.id, "ACCOUNT_CLOSE", null, { role: "teacher" }), ...ERASE.map((q2) => c.db.prepare("DELETE FROM " + q2).bind(u.id))]);
-    sendMail(c, u.email, "erased");
-    return { state: "erased" };
-  },
-  /* classes */
-  async teachers(c) {
-    return (await c.db.prepare('SELECT u.id,u.name FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + STAFF + " ORDER BY u.name LIMIT 500").all()).results;
-  },
-  async class(c, a, b) {
-    const t = await c.db.prepare(`SELECT t.id,t.nome,t.nivel,t.aberta,t.arquivada_em,t.professor_id,u.name professor,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.turma_id=t.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id WHERE t.id=?1`).bind(theId(b.id)).first();
-    return t ? { ...t, aberta: !!t.aberta, ia: !!t.expires_at && t.expires_at > iso() } : fail2(404, "not_found");
-  },
-  async "class-archive"(c, a, b) {
-    const at = iso(), mine2 = " AND EXISTS(SELECT 1 FROM turmas WHERE id=?1 AND arquivada_em=?2)";
-    const [r] = await c.db.batch([
-      c.db.prepare("UPDATE turmas SET arquivada_em=?2,aberta=0 WHERE id=?1 AND arquivada_em IS NULL").bind(theId(b.id), at),
-      logDone(c.db, a.id, "CLASS_ARCHIVE", null, { turma_id: b.id }),
-      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1" + mine2).bind(b.id, at),
-      c.db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1" + mine2).bind(b.id, at)
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  async "class-reopen"(c, a, b) {
-    const [r] = await c.db.batch([
-      c.db.prepare('UPDATE turmas SET arquivada_em=NULL,professor_id=?2 WHERE id=?1 AND arquivada_em IS NOT NULL AND EXISTS(SELECT 1 FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?2 AND ' + STAFF + ")").bind(theId(b.id), theId(b.to)),
-      logDone(c.db, a.id, "CLASS_REOPEN", b.to, { turma_id: b.id })
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  // Lets a teacher leave: pupils' work and unfinished feedback stay, under the new teacher. School AI must be approved again.
-  async "class-transfer"(c, a, b) {
-    const to = await c.db.prepare('SELECT u.id FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND ' + STAFF).bind(theId(b.to)).first();
-    if (!to) return { state: "unavailable" };
-    const [r] = await c.db.batch([
-      c.db.prepare("UPDATE turmas SET professor_id=?2 WHERE id=?1 AND professor_id<>?2").bind(theId(b.id), to.id),
-      logDone(c.db, a.id, "CLASS_TRANSFER", to.id, { turma_id: b.id }),
-      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1 AND changes()=1").bind(b.id)
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  },
-  async log(c, a, b) {
-    const only = { senhas: ["PASSWORD_LINK", "PASSWORD_RESET", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED", "EMAIL_CHANGED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
-    const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? " WHERE l.action IN (SELECT value FROM json_each(?1))" : " WHERE ?1 IS NULL") + " ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200").bind(only ? JSON.stringify(only) : null).all();
-    return results;
-  },
-  async requests(c) {
-    const { results } = await c.db.prepare(`SELECT r.request_id,r.kind,r.state,r.created_at,r.closed_at,u.name,u.email,p.role,(SELECT count(*) FROM entregas_turma e WHERE e.aluno_id=u.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM privacy_requests r JOIN "user" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id ORDER BY r.state<>'pending',r.created_at LIMIT 200`).all();
-    return results;
-  },
-  async "close-request"(c, a, b) {
-    if (!UUID2.test(b.id || "") || !["complete", "deny"].includes(b.action)) fail2(400, "invalid_field");
-    const r = await c.db.prepare(`SELECT r.user_id,r.kind,p.role,u.email FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id JOIN "user" u ON u.id=r.user_id WHERE r.request_id=?1 AND r.state='pending'`).bind(b.id).first();
-    if (!r) return { state: "unavailable" };
-    const erase = b.action === "complete" && r.kind === "delete", motivo = b.action === "deny" ? said(b.reason, 1e3) : null;
-    if (erase && r.role !== "student") return { state: "blocked" };
-    const at = iso();
-    const won = "EXISTS(SELECT 1 FROM privacy_requests WHERE request_id=?2 AND state='completed' AND closed_by=?3 AND closed_at=?4)";
-    if (erase) await c.env.STORAGE?.put("erased/" + r.user_id, at);
-    const done = await c.db.batch([
-      c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4,motivo=?5 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === "complete" ? "completed" : "denied", a.id, at, motivo),
-      c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), a.id, erase ? "ACCOUNT_ERASE" : "DATA_REQUEST_CLOSE", erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
-      ...erase ? ERASE.map((q2) => c.db.prepare("DELETE FROM " + q2 + " AND " + won).bind(r.user_id, b.id, a.id, at)) : []
-    ]);
-    if (erase && done[0].meta.changes === 1) sendMail(c, r.email, "erased");
-    else if (erase) await c.env.STORAGE?.delete("erased/" + r.user_id);
-    if (motivo && done[0].meta.changes === 1) await c.db.prepare("INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) VALUES(?1,?2,'conta','A escola respondeu seu pedido',?3,'#/conta/dados',?4)").bind(crypto.randomUUID(), r.user_id, motivo, at).run();
-    return { state: done[0].meta.changes === 1 ? erase ? "erased" : "closed" : "unavailable" };
-  },
-  async classes(c) {
-    const { results } = await c.db.prepare('SELECT t.id,t.nome,t.aberta,t.arquivada_em,u.name professor,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id ORDER BY t.created_at DESC LIMIT 200').all();
-    return results.map((r) => ({ ...r, active: !!r.expires_at && r.expires_at > iso() }));
-  },
-  // Counts only. Old rows are reported, never deleted here: the retention period is the owner's decision.
-  async report(c) {
-    const ago = /* @__PURE__ */ __name((days) => iso(Date.now() - days * 864e5), "ago"), day2 = ago(90).slice(0, 10);
-    const [usage, old] = await c.db.batch([
-      c.db.prepare("SELECT day,operation,count(*) calls,sum(outcome='success') ok,sum(outcome='failure') failed,sum(dispatch_at IS NOT NULL AND outcome IS NULL) unknown,round(sum(neurons),1) neurons FROM ai_reservations WHERE day>=?1 GROUP BY day,operation ORDER BY day DESC,operation").bind(ago(30).slice(0, 10)),
-      c.db.prepare("SELECT (SELECT count(*) FROM ai_reservations WHERE day<?1) usage_90_days,(SELECT count(*) FROM ai_school_attempts WHERE closed_at<?2) attempts_90_days,(SELECT count(*) FROM ai_school_review_versions WHERE created_at<?3) reviews_365_days,(SELECT count(*) FROM privacy_requests WHERE state='pending') pending_requests").bind(day2, ago(90), ago(365))
-    ]);
-    return { usage: usage.results, retention: old.results[0] };
-  },
-  async "class-ai"(c, a, b) {
-    if (!UUID2.test(b.id || "") || typeof b.enabled !== "boolean") fail2(400, "invalid_field");
-    const [r] = await c.db.batch([
-      b.enabled ? c.db.prepare("INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 ON CONFLICT(class_id) DO UPDATE SET reviewed_by=excluded.reviewed_by,expires_at=excluded.expires_at").bind(b.id, a.id, iso(Date.now() + 180 * 864e5)) : c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1").bind(b.id),
-      logDone(c.db, a.id, b.enabled ? "CLASS_AI_ON" : "CLASS_AI_OFF", null, { turma_id: b.id })
-    ]);
-    return { state: r.meta.changes ? "saved" : "unavailable" };
-  }
-};
-async function adminRoute(c, actor, name, body) {
-  if (actor.role !== "admin") fail2(403, "denied");
-  if (actor.aal < 2) fail2(403, "mfa_required");
-  if (c.request.method !== "POST" || !Object.hasOwn(operations, name)) fail2(404, "not_found");
-  if (CONFIRM.has(name)) await confirmCode(c, actor, body?.code);
-  return operations[name](c, actor, body || {});
-}
-__name(adminRoute, "adminRoute");
-
-// src/care.mjs
-var KEEP_DAYS = 30;
-var DAY3 = 864e5;
-var SKIP = ["session", "verification", "auth_rate", "mail_day"];
-async function backup(env2, now2 = Date.now()) {
-  const { results } = await env2.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all();
-  const names = results.map((r) => r.name).filter((n) => !SKIP.includes(n));
-  const rows2 = await env2.DB.batch(names.map((n) => env2.DB.prepare(`SELECT * FROM "${n}"`)));
-  const tables = Object.fromEntries(names.map((n, i) => [n, rows2[i].results]));
-  const key2 = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows2[i].results.length])), tables });
-  await env2.STORAGE.put(key2, body);
-  return { event: "backup", key: key2, bytes: body.length, rows: rows2.reduce((n, r) => n + r.results.length, 0) };
-}
-__name(backup, "backup");
-async function expire(env2, now2 = Date.now()) {
-  const day2 = /* @__PURE__ */ __name((n) => iso(now2 - n * DAY3).slice(0, 10), "day"), all2 = /* @__PURE__ */ __name(async (prefix) => {
-    const out = [];
-    let cursor;
-    do {
-      const l = await env2.STORAGE.list({ prefix, cursor });
-      out.push(...l.objects);
-      cursor = l.truncated ? l.cursor : null;
-    } while (cursor);
-    return out;
-  }, "all");
-  const gone = [...(await all2("backup/")).filter((o) => o.key.slice(7, 17) <= day2(KEEP_DAYS)), ...(await all2("erased/")).filter((o) => iso(+new Date(o.uploaded)).slice(0, 10) < day2(KEEP_DAYS + 2))].map((o) => o.key);
-  for (let i = 0; i < gone.length; i += 1e3) await env2.STORAGE.delete(gone.slice(i, i + 1e3));
-  return gone.length;
-}
-__name(expire, "expire");
-async function warnings(env2, now2 = Date.now()) {
-  const since2 = iso(now2 - DAY3), day2 = since2.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
-  const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
-    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since2),
-    one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
-    one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today3),
-    one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
-    // no outcome after an hour: cut off
-    one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
-    one("SELECT coalesce(max(neurons),0) n FROM ai_neurons_day WHERE day>=?1", day2),
-    one("SELECT 1 n")
-  ]);
-  const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
-  if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
-  if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
-  else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  const cap = dayCap(env2);
-  if (n(ai) >= 320 || n(brain) >= cap * 0.8) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neur\xF4nios`);
-  if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
-  if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
-  if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
-  if (mailer(env2) && !env2.TURNSTILE_SECRET) out.push("Cadastro aberto sem Turnstile");
-  const copies = (await env2.STORAGE.list({ prefix: "backup/" })).objects.map((o) => o.key);
-  if (copies.some((k) => k < `backup/${today3}`) && !copies.includes(`backup/${iso(now2 - DAY3).slice(0, 10)}.json`)) out.push("Falta a c\xF3pia de seguran\xE7a de ontem");
-  return out;
-}
-__name(warnings, "warnings");
-async function care(env2, cleanup2) {
-  const say = /* @__PURE__ */ __name(async (found) => {
-    if (!found.length) return;
-    console.error(JSON.stringify({ event: "alert", found }));
-    const service = env2.ALERT_EMAIL && mailer(env2);
-    if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") }).catch((e) => console.error(JSON.stringify({ event: "alert_mail_failed", reason: String(e?.message).slice(0, 80) })));
-  }, "say");
-  const late = [], part = /* @__PURE__ */ __name(async (name, f) => {
-    try {
-      return await f();
-    } catch (e) {
-      late.push(name + " falhou: " + String(e?.message).slice(0, 80));
-    }
-  }, "part");
-  if (cleanup2) await part("Limpeza di\xE1ria", () => cleanup2(env2.DB));
-  await part("Apagar c\xF3pias vencidas", () => expire(env2));
-  await say([...await part("Confer\xEAncia di\xE1ria", () => warnings(env2)) || [], ...late.splice(0)]);
-  const saved = await part("C\xF3pia de seguran\xE7a", () => backup(env2));
-  if (saved) console.log(JSON.stringify(saved));
-  await say(late);
-}
-__name(care, "care");
 
 // src/aula.mjs
 var bad2 = /* @__PURE__ */ __name(() => fail2(400, "invalid_field"), "bad");
@@ -53281,9 +52969,10 @@ var keepVersion = /* @__PURE__ */ __name((c, a, id, chave, texto) => c.db.batch(
 ]), "keepVersion");
 var DRAFT = { nome: "escritos", texto: "texto", de: "json_extract(x.dados,'$.de')" };
 var REMARKS = { nome: "correcoes", texto: "rascunho", de: "x.aparelho" };
+var READABLE = "(chave NOT LIKE 'correcao%' OR EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id WHERE e.id=substr(versoes.chave,10) AND t.professor_id=?1))";
 var all = {
   async versoes(c, a, b) {
-    return rows(c, "SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 ORDER BY em DESC LIMIT ?4", a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
+    return rows(c, "SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 AND " + READABLE + " ORDER BY em DESC LIMIT ?4", a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
   },
   async "versao-guardar"(c, a, b) {
     const chave = versionKey(b.chave);
@@ -53416,11 +53105,11 @@ var pupil = {
     const h = await q(c, "SELECT id,niveau,thema,texto_aluno,prova_min,min_palavras,textsorte FROM historico WHERE id=?1 AND user_id=?2", uuid3(b.texto), a.id).first();
     const t = await q(c, "SELECT t.id,t.nome,t.professor_id FROM turmas t JOIN turma_membros m ON m.turma_id=t.id AND m.user_id=?1 WHERE t.id=?2 AND t.arquivada_em IS NULL", a.id, uuid3(b.turma)).first();
     if (!h?.texto_aluno?.trim() || !t) fail2(404, "not_found");
-    const titulo = h.thema || h.textsorte, now2 = iso();
+    const titulo = h.thema || h.textsorte, now2 = iso(), id = crypto.randomUUID();
     const [made] = await c.db.batch([
       q(c, "INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,created_at,titulo,min_palavras,prova_min,so_para) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 ON CONFLICT DO NOTHING", h.id, t.id, h.niveau, h.textsorte, now2, titulo.slice(0, 120), h.min_palavras, h.prova_min, a.id),
-      q(c, "INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em) SELECT ?1,?2,?3,?4,?5,?6,'enviada',?7 WHERE changes()=1", crypto.randomUUID(), h.id, t.id, a.id, a.email, h.texto_aluno, now2),
-      tell(c, t.professor_id, "entrega", a.name + " pediu um retorno", titulo + " \xB7 " + t.nome, "#/correcoes")
+      q(c, "INSERT INTO entregas_turma(id,tarefa_id,turma_id,aluno_id,aluno_email,texto,status,enviado_em) SELECT ?1,?2,?3,?4,?5,?6,'enviada',?7 WHERE changes()=1", id, h.id, t.id, a.id, a.email, h.texto_aluno, now2),
+      tell(c, t.professor_id, "entrega", a.name + " pediu um retorno", titulo + " \xB7 " + t.nome, "#/correcao/" + id)
     ]);
     return { estado: made.meta.changes ? "pedido" : "ja_pedido" };
   },
@@ -53784,6 +53473,329 @@ async function appRoute(c, actor, name, body) {
   return op(c, actor, body && typeof body === "object" && !Array.isArray(body) ? body : {});
 }
 __name(appRoute, "appRoute");
+
+// src/admin.mjs
+var OWN = { escritos: "user_id", versoes: "user_id", avisos: "user_id", perfis: "user_id", turma_membros: "user_id", turma_pedidos: "user_id", turma_bloqueios: "user_id", correcoes: "autor_id", entregas_turma: "aluno_id", historico: "user_id", erros_aprendizagem: "user_id", vocabulario: "user_id", rascunhos: "user_id", privacy_preferences: "user_id", privacy_events: "user_id", privacy_requests: "user_id", ai_reservations: "user_id" };
+async function exportData(c, actor) {
+  if (actor.staff && actor.aal < 2) fail2(403, "mfa_required");
+  const names = Object.keys(OWN);
+  const rows2 = await c.db.batch([
+    c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
+    ...names.map((t) => c.db.prepare("SELECT * FROM " + t + " WHERE " + OWN[t] + "=?1" + (t === "versoes" ? " AND " + READABLE : "")).bind(actor.id)),
+    // What happened to the account and when; who else took part is not theirs to receive.
+    c.db.prepare("SELECT action,created_at,actor_id=?1 por_mim FROM audit_logs WHERE target_user_id=?1 OR actor_id=?1 ORDER BY created_at").bind(actor.id),
+    c.db.prepare("SELECT s.delivery_id,s.state,s.created_at,s.closed_at FROM ai_school_attempts s JOIN entregas_turma e ON e.id=s.delivery_id WHERE e.aluno_id=?1").bind(actor.id),
+    c.db.prepare("SELECT k.id,k.turma_id,k.titulo,k.aufgabenstellung,k.created_at FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1").bind(actor.id),
+    c.db.prepare("SELECT delivery_id,version,feedback,created_at FROM ai_school_review_versions WHERE actor_id=?1 AND state='published'").bind(actor.id),
+    c.db.prepare("SELECT id,nome,created_at FROM turmas WHERE professor_id=?1").bind(actor.id)
+  ]);
+  return { gerado_em: iso(), conta: rows2[0].results[0], ...Object.fromEntries(names.map((t, i) => [t, rows2[i + 1].results.map(({ closed_by, ...r }) => r)])), turmas_criadas: rows2.at(-1).results, retornos_publicados: rows2.at(-2).results, atividades_criadas: rows2.at(-3).results, rascunhos_automaticos: rows2.at(-4).results, registro: rows2.at(-5).results.map((r) => ({ ...r, por_mim: !!r.por_mim })) };
+}
+__name(exportData, "exportData");
+async function sendInvite(c, id, email3) {
+  const until = iso(Date.now() + 72 * 36e5);
+  await c.db.batch([c.db.prepare("DELETE FROM verification WHERE identifier=?1").bind("invite:" + id), c.db.prepare("UPDATE convites SET vence_em=?2 WHERE id=?1").bind(id, until)]);
+  const link = c.url.origin + "/convite#token=" + await putToken(c.db, "invite:" + id, "", 72 * 36e5);
+  return await deliver(c, email3, "invite", link) ? { state: "mailed" } : { state: "link", link };
+}
+__name(sendInvite, "sendInvite");
+var log = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) VALUES(?1,?2,?3,?4,?5,?6)").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "log");
+var logDone = /* @__PURE__ */ __name((db, actor, action, target, metadata) => db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso()), "logDone");
+var CONFIRM = /* @__PURE__ */ new Set(["invite-cancel", "invite-guardian", "link", "suspend", "factor-reset", "role", "email", "close-account", "class-transfer", "class-archive", "class-reopen", "close-request"]);
+var cleanEmail2 = /* @__PURE__ */ __name((v) => {
+  const e = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return e.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e) ? e : fail2(400, "invalid_email");
+}, "cleanEmail");
+var said = /* @__PURE__ */ __name((v, max) => typeof v === "string" && v.trim() && v.length <= max ? v.trim() : fail2(400, "invalid_field"), "said");
+var theId = /* @__PURE__ */ __name((v) => UUID2.test(v || "") ? v : fail2(400, "invalid_field"), "theId");
+var STAFF = "p.role IN('teacher','admin') AND p.suspended_at IS NULL AND EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1)";
+var operations = {
+  async users(c, a, b) {
+    const text4 = typeof b.query === "string" ? b.query.trim().toLowerCase().slice(0, 100) : "", page = Number.isInteger(b.page) && b.page >= 0 && b.page < 1e3 ? b.page : 0;
+    const only = { alunos: " AND p.role='student'", equipe: " AND p.role<>'student'", suspensas: " AND p.suspended_at IS NOT NULL" }[b.filter] || "";
+    const where = "(instr(lower(u.name)||char(10)||u.email,?1)>0 OR ?1='')" + only;
+    const [list, count] = await c.db.batch([
+      c.db.prepare('SELECT u.id,u.name,u.email,p.role,p.ultima_entrada,p.suspended_at IS NOT NULL suspended,EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1) factor FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + where + " ORDER BY u.name COLLATE NOCASE,u.id LIMIT 25 OFFSET ?2").bind(text4, page * 25),
+      c.db.prepare('SELECT count(*) n FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + where).bind(text4)
+    ]);
+    return { contas: list.results, total: count.results[0].n };
+  },
+  async user(c, a, b) {
+    const id = theId(b.id);
+    const [u, classes, last] = await c.db.batch([
+      c.db.prepare('SELECT u.id,u.name,u.email,p.role,p.ultima_entrada,p.suspended_at,EXISTS(SELECT 1 FROM auth_totp f WHERE f.userId=u.id AND f.confirmed=1) factor,EXISTS(SELECT 1 FROM account WHERE userId=u.id AND password IS NOT NULL) password FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1').bind(id),
+      c.db.prepare("SELECT t.id,t.nome,t.professor_id=?1 dona FROM turmas t WHERE t.arquivada_em IS NULL AND (t.professor_id=?1 OR EXISTS(SELECT 1 FROM turma_membros m WHERE m.turma_id=t.id AND m.user_id=?1)) ORDER BY t.nome").bind(id),
+      c.db.prepare("SELECT action,metadata,created_at FROM audit_logs WHERE target_user_id=?1 ORDER BY created_at DESC LIMIT 1").bind(id)
+    ]);
+    if (!u.results[0]) fail2(404, "not_found");
+    return { ...u.results[0], turmas: classes.results, ultima_mudanca: last.results[0] || null };
+  },
+  /* invitations: the account is born when the person accepts */
+  async invite(c, a, b) {
+    const email3 = cleanEmail2(b.email);
+    if (!["student", "teacher"].includes(b.role)) fail2(400, "invalid_field");
+    if (await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first()) fail2(409, "account_exists");
+    if (await c.db.prepare("SELECT 1 x FROM convites WHERE email=?1 AND aceito_em IS NULL AND cancelado_em IS NULL AND vence_em>?2").bind(email3, iso()).first()) fail2(409, "conflict");
+    const id = crypto.randomUUID();
+    await c.db.batch([
+      c.db.prepare("INSERT INTO convites(id,email,papel,criado_por,criado_em,vence_em) VALUES(?1,?2,?3,?4,?5,?5)").bind(id, email3, b.role, a.id, iso()),
+      log(c.db, a.id, "ACCOUNT_INVITE", null, { convite: id, role: b.role })
+    ]);
+    return { id, ...await sendInvite(c, id, email3) };
+  },
+  async invites(c) {
+    return (await c.db.prepare("SELECT id,email,papel,criado_em,vence_em,aceito_em,cancelado_em,autorizado_em FROM convites ORDER BY criado_em DESC LIMIT 200").all()).results;
+  },
+  async "invite-resend"(c, a, b) {
+    const i = await c.db.prepare("SELECT id,email FROM convites WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id)).first();
+    if (!i) fail2(404, "not_found");
+    await log(c.db, a.id, "INVITE_RESEND", null, { convite: i.id }).run();
+    return { id: i.id, ...await sendInvite(c, i.id, i.email) };
+  },
+  async "invite-cancel"(c, a, b) {
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE convites SET cancelado_em=?2 WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), iso()),
+      logDone(c.db, a.id, "INVITE_CANCEL", null, { convite: b.id }),
+      c.db.prepare("DELETE FROM verification WHERE identifier=?1 AND changes()=1").bind("invite:" + b.id)
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  // Who checked and when. The signed paper stays at the school; what counts as proof is still open (legal review).
+  async "invite-guardian"(c, a, b) {
+    const day2 = typeof b.day === "string" && /^\d{4}-\d\d-\d\d$/.test(b.day) && !Number.isNaN(Date.parse(b.day)) && b.day <= iso(Date.now() + 864e5).slice(0, 10) ? b.day : fail2(400, "invalid_field");
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE convites SET autorizado_por=?2,autorizado_em=?3 WHERE id=?1 AND papel='student' AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id), said(b.who, 120), day2),
+      logDone(c.db, a.id, "INVITE_GUARDIAN", null, { convite: b.id })
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  /* one account */
+  // Without a mail service the administrator hands the link over in person. Never for another admin.
+  async link(c, a, b) {
+    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin' AND p.suspended_at IS NULL`).bind(theId(b.id)).first();
+    if (!u) return { state: "unavailable" };
+    await log(c.db, a.id, "PASSWORD_LINK", u.id, {}).run();
+    const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + u.id, "", 36e5);
+    return await deliver(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
+  },
+  async suspend(c, a, b) {
+    if (typeof b.on !== "boolean") fail2(400, "invalid_field");
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE perfis SET suspended_at=?2 WHERE user_id=?1 AND role<>'admin'").bind(theId(b.id), b.on ? iso() : null),
+      logDone(c.db, a.id, b.on ? "ACCOUNT_SUSPEND" : "ACCOUNT_RESTORE", b.id, b.on ? { motivo: said(b.reason, 500) } : {}),
+      c.db.prepare("DELETE FROM session WHERE userId=?1 AND changes()=1").bind(b.id)
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  async "factor-reset"(c, a, b) {
+    if (b.checked !== true) fail2(400, "invalid_field");
+    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND u.id<>?2 AND p.role<>'student'`).bind(theId(b.id), a.id).first();
+    if (!u) return { state: "unavailable" };
+    await c.db.batch([
+      c.db.prepare("DELETE FROM auth_totp WHERE userId=?1").bind(u.id),
+      c.db.prepare("DELETE FROM session WHERE userId=?1").bind(u.id),
+      log(c.db, a.id, "FACTOR_RESET", u.id, {})
+    ]);
+    sendMail(c, u.email, "factor");
+    return { state: "saved" };
+  },
+  async role(c, a, b) {
+    return { state: await changeRole(c.db, a, theId(b.id), b.from, b.to) };
+  },
+  async email(c, a, b) {
+    if (b.checked !== true) fail2(400, "invalid_field");
+    const email3 = cleanEmail2(b.email), u = await c.db.prepare(`SELECT u.id FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin'`).bind(theId(b.id)).first();
+    if (!u || await c.db.prepare('SELECT 1 x FROM "user" WHERE email=?1').bind(email3).first()) return { state: "unavailable" };
+    if (!mailer(c.env)) fail2(503, "email_unavailable");
+    if (!await askEmail(c, u.id, email3)) fail2(503, "email_unavailable");
+    await log(c.db, a.id, "EMAIL_CHANGE_ASKED", u.id, {}).run();
+    return { state: "mailed" };
+  },
+  // Only a teacher without classes: the pupils' work belongs to the class and stays.
+  async "close-account"(c, a, b) {
+    const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role='teacher'`).bind(theId(b.id)).first();
+    if (!u) return { state: "unavailable" };
+    if (await c.db.prepare("SELECT 1 x FROM turmas WHERE professor_id=?1").bind(u.id).first()) return { state: "blocked" };
+    await c.env.STORAGE?.put("erased/" + u.id, iso());
+    await c.db.batch([log(c.db, a.id, "ACCOUNT_CLOSE", null, { role: "teacher" }), ...ERASE.map((q2) => c.db.prepare("DELETE FROM " + q2).bind(u.id))]);
+    sendMail(c, u.email, "erased");
+    return { state: "erased" };
+  },
+  /* classes */
+  async teachers(c) {
+    return (await c.db.prepare('SELECT u.id,u.name FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE ' + STAFF + " ORDER BY u.name LIMIT 500").all()).results;
+  },
+  async class(c, a, b) {
+    const t = await c.db.prepare(`SELECT t.id,t.nome,t.nivel,t.aberta,t.arquivada_em,t.professor_id,u.name professor,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,(SELECT count(*) FROM entregas_turma e WHERE e.turma_id=t.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id WHERE t.id=?1`).bind(theId(b.id)).first();
+    return t ? { ...t, aberta: !!t.aberta, ia: !!t.expires_at && t.expires_at > iso() } : fail2(404, "not_found");
+  },
+  async "class-archive"(c, a, b) {
+    const at = iso(), mine2 = " AND EXISTS(SELECT 1 FROM turmas WHERE id=?1 AND arquivada_em=?2)";
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE turmas SET arquivada_em=?2,aberta=0 WHERE id=?1 AND arquivada_em IS NULL").bind(theId(b.id), at),
+      logDone(c.db, a.id, "CLASS_ARCHIVE", null, { turma_id: b.id }),
+      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1" + mine2).bind(b.id, at),
+      c.db.prepare("DELETE FROM turma_pedidos WHERE turma_id=?1" + mine2).bind(b.id, at)
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  async "class-reopen"(c, a, b) {
+    const [r] = await c.db.batch([
+      c.db.prepare('UPDATE turmas SET arquivada_em=NULL,professor_id=?2 WHERE id=?1 AND arquivada_em IS NOT NULL AND EXISTS(SELECT 1 FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?2 AND ' + STAFF + ")").bind(theId(b.id), theId(b.to)),
+      logDone(c.db, a.id, "CLASS_REOPEN", b.to, { turma_id: b.id })
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  // Lets a teacher leave: pupils' work and unfinished feedback stay, under the new teacher. School AI must be approved again.
+  async "class-transfer"(c, a, b) {
+    const to = await c.db.prepare('SELECT u.id FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND ' + STAFF).bind(theId(b.to)).first();
+    if (!to) return { state: "unavailable" };
+    const [r] = await c.db.batch([
+      c.db.prepare("UPDATE turmas SET professor_id=?2 WHERE id=?1 AND professor_id<>?2").bind(theId(b.id), to.id),
+      logDone(c.db, a.id, "CLASS_TRANSFER", to.id, { turma_id: b.id }),
+      c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1 AND changes()=1").bind(b.id)
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  },
+  async log(c, a, b) {
+    const only = { senhas: ["PASSWORD_LINK", "PASSWORD_RESET", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_SETUP", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED", "EMAIL_CHANGED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
+    const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? " WHERE l.action IN (SELECT value FROM json_each(?1))" : " WHERE ?1 IS NULL") + " ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200").bind(only ? JSON.stringify(only) : null).all();
+    return results;
+  },
+  async requests(c) {
+    const { results } = await c.db.prepare(`SELECT r.request_id,r.kind,r.state,r.created_at,r.closed_at,u.name,u.email,p.role,(SELECT count(*) FROM entregas_turma e WHERE e.aluno_id=u.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM privacy_requests r JOIN "user" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id ORDER BY r.state<>'pending',r.created_at LIMIT 200`).all();
+    return results;
+  },
+  async "close-request"(c, a, b) {
+    if (!UUID2.test(b.id || "") || !["complete", "deny"].includes(b.action)) fail2(400, "invalid_field");
+    const r = await c.db.prepare(`SELECT r.user_id,r.kind,p.role,u.email FROM privacy_requests r JOIN perfis p ON p.user_id=r.user_id JOIN "user" u ON u.id=r.user_id WHERE r.request_id=?1 AND r.state='pending'`).bind(b.id).first();
+    if (!r) return { state: "unavailable" };
+    const erase = b.action === "complete" && r.kind === "delete", motivo = b.action === "deny" ? said(b.reason, 1e3) : null;
+    if (erase && r.role !== "student") return { state: "blocked" };
+    const at = iso();
+    const won = "EXISTS(SELECT 1 FROM privacy_requests WHERE request_id=?2 AND state='completed' AND closed_by=?3 AND closed_at=?4)";
+    if (erase) await c.env.STORAGE?.put("erased/" + r.user_id, at);
+    const done = await c.db.batch([
+      c.db.prepare("UPDATE privacy_requests SET state=?2,closed_by=?3,closed_at=?4,motivo=?5 WHERE request_id=?1 AND state='pending'").bind(b.id, b.action === "complete" ? "completed" : "denied", a.id, at, motivo),
+      c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1").bind(crypto.randomUUID(), a.id, erase ? "ACCOUNT_ERASE" : "DATA_REQUEST_CLOSE", erase ? null : r.user_id, JSON.stringify({ request: b.id, kind: r.kind, action: b.action }), at),
+      ...erase ? ERASE.map((q2) => c.db.prepare("DELETE FROM " + q2 + " AND " + won).bind(r.user_id, b.id, a.id, at)) : []
+    ]);
+    if (erase && done[0].meta.changes === 1) sendMail(c, r.email, "erased");
+    else if (erase) await c.env.STORAGE?.delete("erased/" + r.user_id);
+    if (motivo && done[0].meta.changes === 1) await c.db.prepare("INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) VALUES(?1,?2,'conta','A escola respondeu seu pedido',?3,'#/conta/dados',?4)").bind(crypto.randomUUID(), r.user_id, motivo, at).run();
+    return { state: done[0].meta.changes === 1 ? erase ? "erased" : "closed" : "unavailable" };
+  },
+  async classes(c) {
+    const { results } = await c.db.prepare('SELECT t.id,t.nome,t.aberta,t.arquivada_em,u.name professor,(SELECT count(*) FROM turma_membros m WHERE m.turma_id=t.id) alunos,l.expires_at FROM turmas t JOIN "user" u ON u.id=t.professor_id LEFT JOIN ai_class_allowlist l ON l.class_id=t.id ORDER BY t.created_at DESC LIMIT 200').all();
+    return results.map((r) => ({ ...r, active: !!r.expires_at && r.expires_at > iso() }));
+  },
+  // Counts only. Old rows are reported, never deleted here: the retention period is the owner's decision.
+  async report(c) {
+    const ago = /* @__PURE__ */ __name((days) => iso(Date.now() - days * 864e5), "ago"), day2 = ago(90).slice(0, 10);
+    const [usage, old] = await c.db.batch([
+      c.db.prepare("SELECT day,operation,count(*) calls,sum(outcome='success') ok,sum(outcome='failure') failed,sum(dispatch_at IS NOT NULL AND outcome IS NULL) unknown,round(sum(neurons),1) neurons FROM ai_reservations WHERE day>=?1 GROUP BY day,operation ORDER BY day DESC,operation").bind(ago(30).slice(0, 10)),
+      c.db.prepare("SELECT (SELECT count(*) FROM ai_reservations WHERE day<?1) usage_90_days,(SELECT count(*) FROM ai_school_attempts WHERE closed_at<?2) attempts_90_days,(SELECT count(*) FROM ai_school_review_versions WHERE created_at<?3) reviews_365_days,(SELECT count(*) FROM privacy_requests WHERE state='pending') pending_requests").bind(day2, ago(90), ago(365))
+    ]);
+    return { usage: usage.results, retention: old.results[0] };
+  },
+  async "class-ai"(c, a, b) {
+    if (!UUID2.test(b.id || "") || typeof b.enabled !== "boolean") fail2(400, "invalid_field");
+    const [r] = await c.db.batch([
+      b.enabled ? c.db.prepare("INSERT INTO ai_class_allowlist(class_id,reviewed_by,expires_at) SELECT id,?2,?3 FROM turmas WHERE id=?1 AND arquivada_em IS NULL ON CONFLICT(class_id) DO UPDATE SET reviewed_by=excluded.reviewed_by,expires_at=excluded.expires_at").bind(b.id, a.id, iso(Date.now() + 180 * 864e5)) : c.db.prepare("DELETE FROM ai_class_allowlist WHERE class_id=?1").bind(b.id),
+      logDone(c.db, a.id, b.enabled ? "CLASS_AI_ON" : "CLASS_AI_OFF", null, { turma_id: b.id })
+    ]);
+    return { state: r.meta.changes ? "saved" : "unavailable" };
+  }
+};
+async function adminRoute(c, actor, name, body) {
+  if (actor.role !== "admin") fail2(403, "denied");
+  if (actor.aal < 2) fail2(403, "mfa_required");
+  if (c.request.method !== "POST" || !Object.hasOwn(operations, name)) fail2(404, "not_found");
+  if (CONFIRM.has(name)) await confirmCode(c, actor, body?.code);
+  return operations[name](c, actor, body || {});
+}
+__name(adminRoute, "adminRoute");
+
+// src/care.mjs
+var KEEP_DAYS = 30;
+var DAY3 = 864e5;
+var SKIP = ["session", "verification", "auth_rate", "mail_day"];
+async function backup(env2, now2 = Date.now()) {
+  const { results } = await env2.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all();
+  const names = results.map((r) => r.name).filter((n) => !SKIP.includes(n));
+  const rows2 = await env2.DB.batch(names.map((n) => env2.DB.prepare(`SELECT * FROM "${n}"`)));
+  const tables = Object.fromEntries(names.map((n, i) => [n, rows2[i].results]));
+  const key2 = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows2[i].results.length])), tables });
+  await env2.STORAGE.put(key2, body);
+  return { event: "backup", key: key2, bytes: body.length, rows: rows2.reduce((n, r) => n + r.results.length, 0) };
+}
+__name(backup, "backup");
+async function expire(env2, now2 = Date.now()) {
+  const day2 = /* @__PURE__ */ __name((n) => iso(now2 - n * DAY3).slice(0, 10), "day"), all2 = /* @__PURE__ */ __name(async (prefix) => {
+    const out = [];
+    let cursor;
+    do {
+      const l = await env2.STORAGE.list({ prefix, cursor });
+      out.push(...l.objects);
+      cursor = l.truncated ? l.cursor : null;
+    } while (cursor);
+    return out;
+  }, "all");
+  const gone = [...(await all2("backup/")).filter((o) => o.key.slice(7, 17) <= day2(KEEP_DAYS)), ...(await all2("erased/")).filter((o) => iso(+new Date(o.uploaded)).slice(0, 10) < day2(KEEP_DAYS + 2))].map((o) => o.key);
+  for (let i = 0; i < gone.length; i += 1e3) await env2.STORAGE.delete(gone.slice(i, i + 1e3));
+  return gone.length;
+}
+__name(expire, "expire");
+async function warnings(env2, now2 = Date.now()) {
+  const since2 = iso(now2 - DAY3), day2 = since2.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
+  const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
+    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since2),
+    one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
+    one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today3),
+    one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
+    // no outcome after an hour: cut off
+    one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
+    one("SELECT coalesce(max(neurons),0) n FROM ai_neurons_day WHERE day>=?1", day2),
+    one("SELECT 1 n")
+  ]);
+  const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
+  if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
+  if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
+  else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
+  else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
+  const cap = dayCap(env2);
+  if (n(ai) >= 320 || cap && n(brain) >= cap * 0.8) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neur\xF4nios`);
+  if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
+  if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
+  if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
+  if (mailer(env2) && !env2.TURNSTILE_SECRET) out.push("Cadastro aberto sem Turnstile");
+  const copies = (await env2.STORAGE.list({ prefix: "backup/" })).objects.map((o) => o.key);
+  if (copies.some((k) => k < `backup/${today3}`) && !copies.includes(`backup/${iso(now2 - DAY3).slice(0, 10)}.json`)) out.push("Falta a c\xF3pia de seguran\xE7a de ontem");
+  return out;
+}
+__name(warnings, "warnings");
+async function care(env2, cleanup2) {
+  const say = /* @__PURE__ */ __name(async (found) => {
+    if (!found.length) return;
+    console.error(JSON.stringify({ event: "alert", found }));
+    const service = env2.ALERT_EMAIL && mailer(env2);
+    if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") }).catch((e) => console.error(JSON.stringify({ event: "alert_mail_failed", reason: String(e?.message).slice(0, 80) })));
+  }, "say");
+  const late = [], part = /* @__PURE__ */ __name(async (name, f) => {
+    try {
+      return await f();
+    } catch (e) {
+      late.push(name + " falhou: " + String(e?.message).slice(0, 80));
+    }
+  }, "part");
+  if (cleanup2) await part("Limpeza di\xE1ria", () => cleanup2(env2.DB));
+  await part("Apagar c\xF3pias vencidas", () => expire(env2));
+  await say([...await part("Confer\xEAncia di\xE1ria", () => warnings(env2)) || [], ...late.splice(0)]);
+  const saved = await part("C\xF3pia de seguran\xE7a", () => backup(env2));
+  if (saved) console.log(JSON.stringify(saved));
+  await say(late);
+}
+__name(care, "care");
 
 // src/worker.mjs
 var MAX_BODY = 256 * 1024;
@@ -54327,6 +54339,15 @@ async function runContract(app, env2, origin, part) {
       await sql2("UPDATE ai_neurons_day SET neurons=2990 WHERE day=?1", dayKey).run();
       changes.AI_DAILY_NEURONS = "3000";
       ok2("a lower daily budget of the site holds", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      await sql2("UPDATE ai_neurons_day SET neurons=0 WHERE day=?1", dayKey).run();
+      changes.AI_DAILY_NEURONS = "0";
+      ok2("a budget of zero switches the model off", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      changes.AI_DAILY_NEURONS = "viel";
+      ok2("a budget that is no number is no budget", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      changes.AI_DAILY_NEURONS = "1000";
+      await sql2("UPDATE ai_user_day SET neurons=495 WHERE user_id=?1", B.id).run();
+      ok2("nobody takes more than half of a small budget", (await call(B, "POST", "practice", { texto: "x" })).status === 429 && seen2.length === sofar + 9);
+      await sql2("UPDATE ai_user_day SET neurons=0 WHERE user_id=?1", B.id).run();
       delete changes.AI_DAILY_NEURONS;
       await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, keep).run();
       await sql2("UPDATE ai_user_day SET neurons=890 WHERE user_id=?1", B.id).run();
@@ -54343,6 +54364,13 @@ async function runContract(app, env2, origin, part) {
         const out = await generate2({ env: { AI_PROVIDER: "workers-ai", AI_SECOND_REQUEST: "yes", AI }, db }, { id: B.id }, { prompt: "x", maxTokens: 500, operation: "practice", requestId: uid() }).catch((e) => e.code);
         ok2("a request over midnight is answered", out === '{"tipp":"x"}', out);
         ok2("a lost request is not on the bill of the person", turn2 === 2 && Math.abs(await ownDay() - 20) < 0.01 && Math.abs(await used() - all3 - 40) < 0.01, [await ownDay(), await used() - all3]);
+        await sql2("UPDATE ai_neurons_day SET neurons=0 WHERE day=?1", dayKey).run();
+        await sql2("UPDATE ai_user_day SET neurons=0 WHERE user_id=?1", B.id).run();
+        const late = { run: /* @__PURE__ */ __name(async () => {
+          throw new ApiError(504, "model_timeout");
+        }, "run") };
+        await generate2({ env: { AI_PROVIDER: "workers-ai", AI: late }, db }, { id: B.id }, { prompt: "x", maxTokens: 500, operation: "practice", requestId: uid() }).catch((e) => e.code);
+        ok2("an answer that never came counts in full for the site, not for the person", await used() > 500 * 0.027 && await ownDay() < 5, [await used(), await ownDay()]);
         await sql2("UPDATE ai_neurons_day SET neurons=?2 WHERE day=?1", dayKey, all3).run();
       }
       const task4 = { ...task2, id: uid() };
