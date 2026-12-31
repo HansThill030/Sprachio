@@ -323,6 +323,7 @@ Kit do dono integrado inteiro: logo claro e escuro, `favicon.svg`, `favicon.ico`
 | Suíte independente completa | os mesmos | 62/62 cada |
 | Regras do servidor; rotas; mutação; jornada com axe | GitHub | 224/224; 128/128; 112/112; 81/81 |
 | Pixel 7, iPhone, iPad, Safari real e simuladores | GitHub | passou |
+| Site publicado: arquivos iguais ao commit, Turnstile, política de segurança; suíte só leitura | GitHub | 9/9; 2/2 |
 
 **Achado ao conferir a versão 52 no ar:** um navegador que abriu o site no minuto da troca guardou `main.js` velho com o resto novo, e ficou assim. O defeito vinha das versões anteriores. Agora cada arquivo é conferido por SHA-256 antes de guardar; o teste falha no código antigo.
 
