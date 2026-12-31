@@ -269,7 +269,7 @@ As cinco pendências que restavam da auditoria da versão 44, conferidas na 47. 
 | Jornada; Pixel 7; Firefox | GitHub | passou |
 | Suíte independente, com 31 corridas | GitHub, Chromium, Firefox, WebKit | 32/32 cada |
 | WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | passou |
-| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | 9/9; 2/2; nenhum erro no Worker |
 
 O Safari achou uma falha na primeira tentativa: sem internet, a outra aba ficava com a conta na tela. Corrigida antes de publicar.
 
