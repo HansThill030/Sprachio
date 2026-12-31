@@ -123,12 +123,19 @@ function corrige(d, c, publicado, outra) {
   geral.entrada.addEventListener('input', () => { c.geral = geral.entrada.value; mexeu(); });
   const criterios = Object.entries(CRITERIO).map(([q, t]) => { const obs = campo({ rotulo: 'Comentário sobre ' + t.toLowerCase(), nome: 'n-' + q, valor: c.notas[q] || '', linhas: 2, maxlength: 1000 }); obs.entrada.addEventListener('input', () => { c.notas[q] = obs.entrada.value; mexeu(); }); return h('div', { class: 've-criterio' }, nota(t, c.pontos[q], v => { c.pontos[q] = v; mexeu(); }), h('details', { open: !!c.notas[q] }, h('summary', null, c.notas[q] ? 'Comentário' : 'Comentar'), obs)); });
   pub.dica = h('p', { class: 've-apoio', id: 'falta-ponto' });
-  pub.b = h('button', { class: 've-botao cheio', type: 'button', 'aria-describedby': 'falta-ponto', onclick() { return ocupa(pub.b, () => { if (faltam()) { diz('Dê os quatro pontos para publicar.'); return [...document.querySelectorAll('.ve-nota')].find(f => !f.querySelector(':checked'))?.querySelector('input').focus(); } g.agora(); mostra(conferir()); }); } }, 'Conferir e publicar');
+  pub.b = h('button', { class: 've-botao cheio', type: 'button', 'aria-describedby': 'falta-ponto', onclick() { return ocupa(pub.b, () => { if (escolher()) return; if (faltam()) { diz('Dê os quatro pontos para publicar.'); return [...document.querySelectorAll('.ve-nota')].find(f => !f.querySelector(':checked'))?.querySelector('input').focus(); } g.agora(); mostra(conferir()); }); } }, 'Conferir e publicar');
   const pedido = novoId();
+  // Two versions side by side: nothing is published before the teacher has chosen.
+  const escolher = () => { if (lugar.hidden) return false; lugar.scrollIntoView({ block: 'nearest' }); lugar.querySelector('button')?.focus(); diz('Escolha primeiro com qual versão continua.'); return true; };
   const conferir = () => {
     const r = retorno({ v: 2, ...c }, d.texto), falha = h('div');
     const publica = async () => {
-      try { await recibo('publicar', { id: d.id, pedido, versao: d.versao ?? -1, correcao: c }, 'publicado'); } catch (e) {
+      try {
+        if (!await g.agora()) { if (!lugar.hidden) { mostra(tela()); escolher(); return; } throw new Falha(0, 'sem_rede'); }
+        const salvo = local.ler(k);
+        await recibo('publicar', { id: d.id, pedido, versao: d.versao ?? -1, base: (salvo ? salvo.base : d.guardado_em) ?? null, correcao: c }, 'publicado');
+      } catch (e) {
+        if (e.codigo === 'draft_conflict' && await briga() !== false) { g.pausa(); mostra(tela()); escolher(); return; }
         if (e.codigo === 'conflict') { troca(falha, aviso('erro', ...explica(e), { fala: true })); return; }
         troca(falha, aviso('erro', 'O retorno não foi publicado', [d.aluno + ' ainda não vê nada de novo. Sua correção está guardada.', e.rede ? 'Publicar espera a internet voltar.' : 'Tente de novo.'], { fala: true })); return falha.scrollIntoView({ block: 'nearest' });
       }

@@ -53286,7 +53286,9 @@ var all = {
     return rows(c, "SELECT id,texto,em FROM versoes WHERE user_id=?1 AND chave=?2 AND em>?3 ORDER BY em DESC LIMIT ?4", a.id, versionKey(b.chave), iso(Date.now() - VERSION_DAYS * 864e5), VERSION_KEEP);
   },
   async "versao-guardar"(c, a, b) {
-    await keepVersion(c, a, uuid3(b.id), versionKey(b.chave), text3(b.texto, 1e5));
+    const chave = versionKey(b.chave);
+    if (chave.startsWith("correcao") && !(a.staff && await work(c, a, chave.slice(9)))) fail2(404, "not_found");
+    await keepVersion(c, a, uuid3(b.id), chave, text3(b.texto, 1e5));
     return { ok: true };
   },
   async avisos(c, a) {
@@ -53618,13 +53620,14 @@ var teacher = {
     if (!["enviada", "corrigida_ia", "corrigida_professora"].includes(d.status)) fail2(409, "not_open");
     const had = d.versao ?? -1, now2 = iso(), f = JSON.stringify(feedback(b.correcao, d.texto, true)), rota = "#/retorno/" + d.tarefa;
     if (b.versao !== had) fail2(409, "conflict");
+    const base = since(b.base), unseen = "EXISTS(SELECT 1 FROM correcoes r WHERE r.entrega_id=?1 AND r.atualizado_em IS NOT ?9 AND r.rascunho<>?5)", strict = Number(b.base !== void 0);
     const [made] = await c.db.batch([
-      q(c, "INSERT INTO ai_school_review_versions(delivery_id,version,request_id,actor_id,state,origin,feedback,created_at) SELECT ?1,?2,?3,?4,'published','manual',?5,?6 WHERE (SELECT coalesce(max(version),-1) FROM ai_school_review_versions WHERE delivery_id=?1)=?7 AND EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id WHERE e.id=?1 AND e.status=?8 AND t.professor_id=?4) ON CONFLICT DO NOTHING", d.id, had + 1, pedido, a.id, f, now2, had, d.status),
+      q(c, "INSERT INTO ai_school_review_versions(delivery_id,version,request_id,actor_id,state,origin,feedback,created_at) SELECT ?1,?2,?3,?4,'published','manual',?5,?6 WHERE (SELECT coalesce(max(version),-1) FROM ai_school_review_versions WHERE delivery_id=?1)=?7 AND EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id WHERE e.id=?1 AND e.status=?8 AND t.professor_id=?4) AND (?10=0 OR NOT " + unseen + ") ON CONFLICT DO NOTHING", d.id, had + 1, pedido, a.id, f, now2, had, d.status, base, strict),
       q(c, "UPDATE entregas_turma SET feedback=?2,status='corrigida_professora',corrigido_em=?3,lido_em=NULL WHERE id=?1 AND changes()=1", d.id, f, now2),
       tell(c, d.aluno_id, d.publicadas ? "versao" : "retorno", d.publicadas ? "Seu retorno foi corrigido" : d.prova_min ? "Seu simulado tem um retorno" : "Voc\xEA tem um retorno novo", d.titulo, rota),
       q(c, "DELETE FROM correcoes WHERE entrega_id=?1 AND changes()=1", d.id)
     ]);
-    if (made.meta.changes !== 1) fail2(409, "conflict");
+    if (made.meta.changes !== 1) fail2(409, strict && (await work(c, a, b.id))?.versao === d.versao ? "draft_conflict" : "conflict");
     sendMail(c, d.aluno_email, "feedback", c.url.origin + "/" + rota);
     return { estado: "publicado", em: now2 };
   },
