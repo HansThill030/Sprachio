@@ -63,7 +63,7 @@ O aplicativo pede só nome e e-mail.
 2. **Domains**, adicionar `mail.hanst030.com`. O Resend mostra três registros: MX e SPF em `send.mail`, DKIM em `resend._domainkey.mail`. **Não publicar sem decisão do dono.** O domínio já tem DMARC em `quarantine`: não criar outro.
 3. Esperar "Verified". Deixar desligado o rastreio de cliques e aberturas: ele reescreve os links com o código secreto.
 4. **API Keys**: uma chave só de envio, só deste domínio.
-5. Na Cloudflare, como acima: segredo `RESEND_API_KEY`; variáveis `MAIL_FROM`, por exemplo `nao-responda@mail.hanst030.com`, e `ALERT_EMAIL`, para onde vão os avisos ao dono.
+5. Na Cloudflare, como acima: segredos `RESEND_API_KEY` e `ALERT_EMAIL`, para onde vão os avisos ao dono. `MAIL_FROM` já está no `wrangler.jsonc`: `nao-responda@mail.hanst030.com`.
 6. Testar: cadastro, confirmação, recuperação, convite, aceite na turma, retorno publicado.
 
 Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do Supabase: `node scripts/mail-templates.mjs <pasta>`. Avisos de turma param em 60 por dia e cadastros em 70; o resto fica para senhas, convites e avisos ao dono. Escola com mais de 70 cadastros por e-mail num dia precisa de plano pago ou de convites em dias diferentes.
@@ -77,7 +77,8 @@ Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do 
 ## Contas
 
 - Convites, papéis, pedidos de dados e IA por turma: página `/admin-access`.
-- Primeiro administrador, ou sem acesso à página: `scripts/invite.mjs`.
+- Administrador, o primeiro e o segundo: `scripts/invite.mjs`, sempre fora do site. Fica no Registro. Um administrador só pode zerar o segundo passo do outro.
+- Tirar um administrador: `UPDATE perfis SET role='teacher'` e `DELETE FROM session` para aquela conta, no D1, com ordem do dono.
 - Primeiro acesso de professor ou administrador: com o e-mail ligado, um código vai para a caixa da pessoa antes de aparecer a chave do autenticador. Senha roubada não basta.
 - Aplicativo autenticador perdido: confirmar a identidade, apagar a linha em `auth_totp` e as sessões da pessoa.
 - Trocar `AUTH_SECRET` encerra todas as sessões e invalida todos os TOTP: apagar `auth_totp` junto.
@@ -94,7 +95,9 @@ Ver COSTS.md.
 
 ## Publicar pelo GitHub
 
-Marca `homologacao-N` ou `producao-N` num commit com testes verdes: `git tag homologacao-38 && git push origin homologacao-38`. O fluxo `publicar.yml` confere os testes, mostra o ponto de volta, aplica migrações, publica e, na homologação, confere o endereço e o Turnstile. Precisa do segredo `CLOUDFLARE_API_TOKEN` (Workers, D1 e R2, só esta conta) no ambiente do GitHub com o mesmo nome. Sem ele, para antes de publicar. Os dois ambientes têm segredos, bancos, cópias e Workers próprios; só a cota diária de IA é da conta inteira.
+**Sozinho, só na homologação:** com a variável do repositório `PUBLICAR_HOMOLOGACAO` em `sim`, cada envio com todos os testes verdes, Safari junto, publica. Se a conferência depois falhar, a versão anterior volta. Sem a variável, nada acontece. A produção nunca publica sozinha. Commit com `[skip ci]` não testa nem publica.
+
+**À mão:** Marca `homologacao-N` ou `producao-N` num commit com testes verdes: `git tag homologacao-38 && git push origin homologacao-38`. O fluxo `publicar.yml` confere os testes, mostra o ponto de volta, aplica migrações, publica e, na homologação, confere o endereço e o Turnstile. Precisa do segredo `CLOUDFLARE_API_TOKEN` (Workers Scripts, D1, R2 e KV: editar, só esta conta) no ambiente do GitHub com o mesmo nome. Sem ele, para antes de publicar. Os dois ambientes têm segredos, bancos, cópias e Workers próprios; só a cota diária de IA é da conta inteira.
 
 ## Migração do Supabase (somente com ordem do dono)
 

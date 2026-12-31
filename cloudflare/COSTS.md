@@ -62,7 +62,9 @@ Ao passar para o pago, subir junto o teto próprio: `DAILY_NEURONS` em `src/ai.m
 |---|---|---|
 | Site inteiro, por dia | **3.000 neurons** (`AI_DAILY_NEURONS`), 400 pedidos | 9.000 neurons, 400 pedidos |
 | Aluno, por dia | 900 neurons, 40 pedidos | igual |
-| Professor, por dia | 3.000 neurons, 40 pedidos | igual |
+| Professor, por dia | 1.500 neurons, 40 pedidos | 3.000 neurons, 40 pedidos |
+
+Ninguém leva mais que metade do teto do site. `AI_DAILY_NEURONS` em `0` desliga a IA. Pedido sem resposta no tempo conta inteiro para o site, não para a pessoa.
 
 `AI_DAILY_NEURONS` só baixa o teto. O dia do site vira às 00:00 UTC. A cota da Cloudflare virou mais tarde em 30/12: às 08:22 UTC ainda recusava, às 20:10 UTC já aceitava.
 

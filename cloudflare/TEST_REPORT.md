@@ -274,3 +274,38 @@ As cinco pendências que restavam da auditoria da versão 44, conferidas na 47. 
 O Safari achou uma falha na primeira tentativa: sem internet, a outra aba ficava com a conta na tela. Corrigida antes de publicar.
 
 **Limites:** sem internet, a sessão no servidor continua válida até a conexão voltar. Quem fecha uma janela privada antes disso não termina a saída; a sessão acaba no prazo dela. O caminho com login no site publicado continua sem teste automático, porque o Turnstile o fecha a robôs.
+
+## 31/12/2026, commit `7c35a4e`, versão 49
+
+Privacidade, saída sem internet, permissões, simulados e limites da IA, conferidos na 48. O relatório da auditoria da 48 não chegou aqui: a lista abaixo é desta conferência. Cada falha foi provada na 48 com um teste antes do conserto. Telas, cores, modelo de IA e banco: iguais.
+
+| Área | Na versão 48 | Agora |
+|---|---|---|
+| Privacidade | Depois de excluir a conta, o nome do aluno ficava nos avisos do professor, até 120 dias | sai junto. Um teste procura a pessoa em todas as tabelas |
+| Privacidade | Quem passava a turma adiante ainda lia versões de correção com trechos dos alunos, pela API e no arquivo de dados | não lê mais |
+| Privacidade | Sessão vencida deixava no aparelho cópias de textos que o site já tem | saem. Fica só o que ainda não subiu |
+| Privacidade | Telefones escritos como na Alemanha (`0176 12345678`) passavam para a IA | saem do texto |
+| Conta | Um pedido de troca de e-mail feito por outra pessoa continuava valendo depois de trocar a senha. Dormente: precisa do e-mail ligado | senha nova cancela o pedido |
+| Sair sem internet | Com wifi sem internet, a saída não terminava sozinha | tenta a cada 15 segundos |
+| Sair sem internet | Com a memória do aparelho cheia, a saída pendente era esquecida | a memória é limpa antes de anotar |
+| Sair sem internet | Duas abas terminando a saída juntas: uma podia reabrir a conta por um instante | as duas fecham |
+| Sair | O botão Voltar do navegador podia mostrar a página da conta | a página fecha e recarrega |
+| Permissões | O professor reabria uma turma arquivada; pela API ela aceitava texto, tarefa e IA da escola | nada disso, só o administrador reabre |
+| Simulados | Recarregar a página devolvia até 30 segundos, quantas vezes a pessoa quisesse | o tempo é guardado ao sair |
+| Simulados | Simulado devolvido pelo professor aparecia como entregue; o aluno não tinha como refazer | mostra o recado e abre de novo, com o texto e o relógio inteiro |
+| Limites da IA | `AI_DAILY_NEURONS` em `0`, ou com erro de digitação, liberava o máximo | zero desliga |
+| Limites da IA | Um professor podia gastar o dia inteiro da homologação | no máximo metade |
+| Limites da IA | Pedido sem resposta no tempo quase não contava | conta inteiro para o site, não para a pessoa |
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Regras do servidor; rotas das telas; rascunhos | GitHub | 224/224; 128/128; passou |
+| Regras quebradas de propósito | GitHub | 112/112 percebidas |
+| Jornada; Pixel 7; Firefox | GitHub | passou |
+| Suíte independente, com 39 corridas | GitHub, Chromium, Firefox, WebKit | 40/40 cada |
+| WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | passou |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+
+**Preparado, à espera do dono:** e-mail pelo Resend, segundo administrador, publicação automática da homologação. O segundo administrador foi ensaiado do começo ao fim com pessoa inventada. O envio real pelo Resend e a publicação automática não: dependem das chaves.
+
+**Limites:** texto que não subiu de quem teve a sessão vencida fica no aparelho até a mesma pessoa entrar, para não se perder. O relógio do simulado é do aparelho: é treino, não prova oficial.
