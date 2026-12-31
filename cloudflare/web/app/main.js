@@ -107,9 +107,8 @@ function soPendentes(fica) {
     }
   } catch { /* private window */ }
 }
-async function terminaSaida(s) {
-  const quem = localStorage.getItem('sprachio:saida');
-  if (quem && s.user?.id === quem) {
+async function terminaSaida(s, quem) { // `quem` as it was before the site was asked: another tab may have finished in between
+  if (s.user?.id === quem) {
     await api('auth/logout', {}).catch(() => {}); // two tabs may ask at once; what counts is what the site says after
     s.user = (await api('auth/session')).user;
     if (s.user?.id === quem) throw new Falha(502, 'logout_unconfirmed');
@@ -149,9 +148,9 @@ async function comeca() {
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));
   if (/^\/(datenschutz|nutzungsbedingungen)/.test(location.pathname)) return location.replace('/login#/privacidade');
   let s, antes = null;
-  let saindo = false;
-  try { antes = localStorage.getItem('sprachio:eu'); saindo = !!localStorage.getItem('sprachio:saida'); } catch { /* private window */ }
-  try { s = await api('auth/session'); if (saindo) await terminaSaida(s); soPendentes(s.user?.id); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
+  let saindo = null;
+  try { antes = localStorage.getItem('sprachio:eu'); saindo = localStorage.getItem('sprachio:saida'); } catch { /* private window */ }
+  try { s = await api('auth/session'); if (saindo) await terminaSaida(s, saindo); soPendentes(s.user?.id); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
   catch (e) {
     if (saindo) { saiu = true; return mostra(fechada(), '/', true); }
     if (!e.rede && e.status === 503) return mostra({ titulo: 'Voltamos já', corpo: [aviso('atencao', 'O site está em manutenção', 'Volte em alguns minutos. O que você já entregou está seguro.'), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] }, '/', true);

@@ -313,7 +313,7 @@ test('when the time is over nothing more is written by itself', async ({ page })
 
 test('the clock of an exam waits while the text is being handed in', async ({ page }) => {
   const id = await provaDaTurma('Simulado E'); await page.clock.install();
-  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(44 * 60000 + 45000); await page.waitForSelector('text=Guardado às');
+  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(6000); await page.waitForSelector('text=Guardado às'); await page.clock.runFor(44 * 60000 + 39000);
   await botao(page, 'Conferir e entregar').click();
   qa.falha({ caminho: '/entregar', espera: 4000 }); await botao(page, 'Entregar ao professor').click();
   await page.waitForTimeout(500); await page.clock.runFor(20000); // the time is over in the middle of it
@@ -409,6 +409,12 @@ test('signing out finishes also when the network never went away, only the inter
   await entra(page); await abre(page, '/conta', 'Conta'); qa.falha({ caminho: '/auth/logout', cai: true, vezes: 9 }); await botao(page, 'Sair da conta').click();
   await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); qa.semFalhas();
   await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 25000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
+});
+test('two tabs that finish the same signing out do not open the account again', async ({ page, context }) => {
+  await entra(page); await abre(page, '/conta', 'Conta'); const outra = await context.newPage(); await outra.goto(qa.origin + '/robots.txt');
+  await page.evaluate(id => { localStorage.setItem('sprachio:saida', id); localStorage.removeItem('sprachio:eu'); }, aluna); qa.falha({ caminho: '/auth/session', espera: 1500 }); const volta = page.reload(); await page.waitForTimeout(700);
+  await outra.evaluate(() => localStorage.removeItem('sprachio:saida')); await volta; // the other tab was faster
+  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible(); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
 });
 test('signing out without internet is remembered also when the device is full', async ({ page }) => {
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Voll.'); await page.waitForSelector('text=Guardado às'); await page.goto(qa.origin + '/#/conta'); await expect(page.locator('h1')).toHaveText('Conta');
