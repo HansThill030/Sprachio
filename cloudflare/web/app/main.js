@@ -99,7 +99,11 @@ function fechada() {
 }
 async function terminaSaida(s) {
   const quem = localStorage.getItem('sprachio:saida');
-  if (quem && s.user?.id === quem) { if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed'); s.user = null; }
+  if (quem && s.user?.id === quem) {
+    await api('auth/logout', {}).catch(() => {}); // two tabs may ask at once; what counts is what the site says after
+    s.user = (await api('auth/session')).user;
+    if (s.user?.id === quem) throw new Falha(502, 'logout_unconfirmed');
+  }
   localStorage.removeItem('sprachio:saida');
 }
 
@@ -122,7 +126,12 @@ async function comeca() {
     if (e.key !== 'sprachio:eu' || !eu.id) return;
     let agora = null;
     try { agora = JSON.parse(e.newValue)?.user?.id; } catch { /* signed out */ }
-    if (agora !== eu.id) location.replace(agora ? '/' : '/login#/sessao');
+    if (agora === eu.id) return;
+    // Off the screen first: without internet Safari stays on the old page when the next one does not come.
+    const quem = eu.id;
+    saiu = true;
+    if (!agora && localStorage.getItem('sprachio:saida')) { for (const f of saida.limpar.splice(0)) f(); esvazia(quem); eu.id = null; return mostra(fechada()); }
+    troca(palco); location.replace(agora ? '/' : '/login#/sessao');
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));

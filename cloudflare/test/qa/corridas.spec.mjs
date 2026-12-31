@@ -366,12 +366,13 @@ test('remarks saved late do not come back after publishing', async ({ page }) =>
 test('signing out without internet closes the account on this device', async ({ page, context }) => {
   await entra(page); await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 }).catch(() => {});
   await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Geheimer Text.'); await page.waitForSelector('text=Guardado às'); await page.goto(qa.origin + '/#/conta'); await expect(page.locator('h1')).toHaveText('Conta');
-  const outra = await context.newPage(); await outra.goto(qa.origin + '/#/conta'); await expect(outra.locator('h1')).toHaveText('Conta');
+  const outra = await context.newPage(), prova = await provaDaTurma('Simulado G'); await comecaProva(outra, prova); await outra.fill('textarea', 'Geheime Prüfung.'); await outra.waitForSelector('text=Guardado às');
   await context.setOffline(true); await botao(page, 'Sair da conta').click();
   await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).filter(k => !/aparencia|saida/.test(k)))).toEqual([]);
   await page.evaluate(() => { location.hash = '#/escrever/livre'; }); await page.waitForTimeout(600); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); await expect(page.locator('textarea')).toHaveCount(0);
-  await expect(outra.locator('h1:has-text("Conta")')).toHaveCount(0);
+  await expect(outra.getByText('Seus textos saíram deste aparelho')).toBeVisible(); await expect(outra.locator('textarea')).toHaveCount(0); await outra.waitForTimeout(500);
+  expect(await outra.evaluate(() => Object.keys(localStorage).filter(k => !/aparencia|saida/.test(k)))).toEqual([]);
   expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(1);
   await context.setOffline(false); await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 15000 });
   expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0); expect(await page.evaluate(() => localStorage.getItem('sprachio:saida'))).toBeNull();
