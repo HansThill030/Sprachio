@@ -44,7 +44,7 @@ Toda chamada das telas leva `X-Conta`, a conta com que a página abriu. Sessão 
 
 `entregar` confirma a entrega com `id`, `em` e `mesmo_texto`. Uma repetição identifica a entrega existente e preserva uma variante diferente em Versões guardadas. `pratica-guardar` confirma o `id` salvo em Progresso e uma repetição preserva o rascunho atual.
 
-O texto que perde vai para `versoes`, só de quem escreveu, 30 dias, 20 por texto e 200 por pessoa: as mais velhas saem primeiro. `versoes` lista; `versao-guardar` põe de lado o texto que sai da tela.
+O texto que perde vai para `versoes`, só de quem escreveu, 30 dias, 20 por texto e 200 por pessoa: as mais velhas saem primeiro. `versoes` lista; `versao-guardar` põe de lado o texto que sai da tela; a chave `correcao:<entrega>` é só do professor daquela turma, senão `404`.
 
 Cada código do autenticador abre **uma** ação: repetido, `401 invalid_code`.
 
@@ -52,7 +52,7 @@ Cada código do autenticador abre **uma** ação: repetido, `401 invalid_code`.
 
 Fim da cota grátis da conta de IA: `429 daily_limit_reached`, não "tente daqui a pouco".
 
-`entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo. Se o texto repetido for outro, `entregar` responde `outra` e guarda o segundo em `versoes`. Só uma resposta com `estado` conta como entregue ou publicado.
+`entregar` e `publicar` podem ser repetidos: a segunda vez responde `repetida` e não grava de novo. Se o texto repetido for outro, `entregar` responde `outra` e guarda o segundo em `versoes`. Só uma resposta com `estado` conta como entregue ou publicado. `publicar` recebe `base`, a hora da última correção guardada que a tela conhece: se outro aparelho ou aba guardou outra depois, responde `409 draft_conflict` e não publica.
 
 **Entrada:** `auth/invite-check`, `invite-accept`, `password-change`, `sessions-close`, `email-change`, `email-confirm`, `totp-change`. Cadastro aberto e entrada nova pelo Google ficam fechados, a não ser com `OPEN_SIGNUP=yes`.
 

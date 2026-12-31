@@ -219,30 +219,34 @@ async function fazProva(chave) {
   const conta = () => { const agora = Date.now(); if (resta != null) resta -= (agora - ultimo) / 1000; ultimo = agora; };
   const mostraRelogio = () => { if (resta == null) return troca(relogio, icone('prazo'), 'Sem relógio'); relogio.classList.toggle('pouco', resta <= 300); troca(relogio, icone(escondido ? 'esconder' : 'prazo'), escondido && resta > 300 ? 'Relógio escondido' : 'Faltam ' + min(resta) + ' min'); };
   const avisados = new Set([10, 5].filter(m => resta != null && resta <= m * 60));
-  const tique = setInterval(() => {
+  let tique, guardaTempo;
+  const bate = () => {
     conta(); mostraRelogio();
     if (resta == null) return;
     for (const m of [10, 5]) if (resta <= m * 60 && resta > 0 && !avisados.has(m)) { avisados.add(m); troca(alerta, aviso('atencao', 'Faltam ' + m + ' minutos', 'Termine a frase e releia. O texto está guardado.', { fala: true, i: 'prazo' })); }
     if (resta <= 0 && !acabou) { acabou = true; livre = true; ed.entrada.readOnly = true; esgotou(); }
-  }, 1000), guardaTempo = setInterval(() => { if (resta != null) ed.dados({ resta: Math.max(0, Math.round(resta)) }); }, 30000);
-  const paraRelogio = () => { clearInterval(tique); clearInterval(guardaTempo); };
+  }, paraRelogio = () => { clearInterval(tique); clearInterval(guardaTempo); };
+  const andaRelogio = () => { paraRelogio(); tique = setInterval(bate, 1000); guardaTempo = setInterval(() => { if (resta != null) ed.dados({ resta: Math.max(0, Math.round(resta)) }); }, 30000); };
+  andaRelogio();
   saida.limpar.push(paraRelogio);
   const paraTempo = () => { conta(); ed.dados({ resta: resta == null ? null : Math.max(0, Math.round(resta)) }); };
   saida.limpar.unshift(() => { if (!acabou && !livre) paraTempo(); });
-  const sair = async onde_ => { if (await confirma({ titulo: 'Sair da prova?', texto: resta == null ? 'A prova fica guardada. Você continua depois.' : 'O relógio para e a prova fica guardada. Você continua depois, com o tempo que sobrou.', sim: 'Sair e guardar', nao: 'Continuar a prova' })) { paraTempo(); livre = true; await ed.agora(); if (onde_) vai(onde_); return true; } return false; };
+  const sair = async onde_ => { if (await confirma({ titulo: 'Sair da prova?', texto: resta == null ? 'A prova fica guardada. Você continua depois.' : 'O relógio para e a prova fica guardada. Você continua depois, com o tempo que sobrou.', sim: 'Sair e guardar', nao: 'Continuar a prova' })) { paraTempo(); paraRelogio(); livre = true; await ed.agora(); if (onde_) vai(onde_); return true; } return false; };
   saida.antes = async () => livre || await sair();
   const entrega = async () => {
     const txt = ed.texto();
     conta();
     if (!txt.trim()) { diz('Não há texto para entregar.'); return; }
+    paraRelogio(); // nothing ticks or saves while the text is on its way; a refusal starts it again
+    const segue = () => { if (!acabou && !livre) andaRelogio(); };
     if (t) {
       let r_;
-      try { r_ = await mandaEntrega(id, chave, txt); } catch (e) { if (e.codigo === 'draft_conflict') { escreve(); await ed.disputa(); ed.escolhaPendente(); return; } if (!e.rede) throw e; livre = true; paraRelogio(); ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
-      livre = true; paraRelogio(); ed.para(); await sobra(chave, txt, 'tarefa:' + id);
+      try { r_ = await mandaEntrega(id, chave, txt); } catch (e) { if (e.codigo === 'draft_conflict') { escreve(); await ed.disputa(); segue(); ed.escolhaPendente(); return; } if (!e.rede) { segue(); throw e; } livre = true; ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
+      livre = true; ed.para(); await sobra(chave, txt, 'tarefa:' + id);
       return mostra({ ...chegou(t, r_.outra), titulo: 'Simulado entregue' });
     }
-    await guardaResultado(txt);
-    livre = true; paraRelogio(); ed.para(); esquece(chave, txt);
+    try { await guardaResultado(txt); } catch (e) { segue(); throw e; }
+    livre = true; ed.para(); esquece(chave, txt);
     vai('/simulado-feito/' + hid);
   };
   const hid = novoId(), guardaResultado = txt => guardaPratica({ id: hid, chave, nivel: x.nivel, tipo: x.texto, titulo: x.titulo, texto: txt, min_palavras: x.min, prova_min: x.minutos });

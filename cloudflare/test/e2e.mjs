@@ -166,11 +166,11 @@ await steps('writing', async () => {
   const place = L.url().includes('atividades') && '/escrever/' + encodeURIComponent((await sql('SELECT chave FROM escritos').first()).chave);
   await two.at(place); await two.title('Escrever'); await L.at(place); await L.title('Escrever');
   await two.type('Seu texto', 'Am Computer geschrieben.'); await two.locator('#titulo').click(); await two.sees(/Guardado às/);
-  await L.type('Seu texto', HOSTILE + ' Lena'); await L.locator('#titulo').click(); await L.sees('Este texto também mudou em outro aparelho');
+  await L.type('Seu texto', HOSTILE + ' Lena'); await L.locator('#titulo').click(); await L.sees('Este texto também mudou em outro aparelho ou aba');
   check('two devices: the other text is not written over', (await sql('SELECT texto FROM escritos').first()).texto === 'Am Computer geschrieben.' && await L.getByLabel('Seu texto').inputValue() === HOSTILE + ' Lena');
-  await L.reload(); await L.sees('Este texto também mudou em outro aparelho'); await L.getByRole('group', { name: 'Outro aparelho' }).getByText('Am Computer geschrieben.').waitFor();
+  await L.reload(); await L.sees('Este texto também mudou em outro aparelho ou aba'); await L.getByRole('group', { name: 'Outro aparelho ou aba' }).getByText('Am Computer geschrieben.').waitFor();
   check('both texts stand side by side, with the difference marked and counted', await L.locator('.ve-versao mark').count() > 1 && /palavras só aqui/.test(await text(L)));
-  await inspect(L, 'two versions of a text'); await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho');
+  await inspect(L, 'two versions of a text'); await L.tap('Conferir e entregar'); await L.sees('Este texto também mudou em outro aparelho ou aba');
   check('a conflict keeps the editor open with focus on the choice', L.url().endsWith('#' + place) && await L.evaluate(() => document.activeElement.textContent === 'Ficar com este'));
   await L.tap('Ficar com este'); await L.sees(/Guardado às/);
   check('and the person chooses, before delivering', (await sql('SELECT texto FROM escritos').first()).texto === HOSTILE + ' Lena'); await two.reload(); await two.title('Escrever');
@@ -208,7 +208,7 @@ await steps('feedback', async () => {
   for (let i = 0; i < 50 && !/Ohne Netz/.test((await sql('SELECT rascunho FROM correcoes').first()).rascunho); i++) await T.waitForTimeout(100);
   check('remarks written without internet are not lost when the page closes', /Ohne Netz/.test((await sql('SELECT rascunho FROM correcoes').first()).rascunho));
   await T.at('/correcoes'); await T.tap(/Lena Beispiel/); await T.title(/Correção: Lena/); await sql("UPDATE correcoes SET aparelho='other-device',atualizado_em='2099-01-01T00:00:00.000Z',rascunho=json_set(rascunho,'$.geral','Vom anderen Gerät.')").run();
-  await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees('Este texto também mudou em outro aparelho'); await T.getByRole('group', { name: 'Outro aparelho' }).getByText(/Vom anderen Gerät/).waitFor(); await inspect(T, 'remarks from two devices'); await T.tap('Juntar os dois');
+  await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees('Este texto também mudou em outro aparelho ou aba'); await T.getByRole('group', { name: 'Outro aparelho ou aba' }).getByText(/Vom anderen Gerät/).waitFor(); await inspect(T, 'remarks from two devices'); await T.tap('Juntar os dois');
   await T.waitForFunction(() => /clara\. Vom anderen Gerät/.test(document.querySelector('[name=geral]').value)); check('remarks of two devices are joined, points and sheet stay', await T.locator('.ve-margem li').count() === 1 && await T.getByRole('radio', { checked: true }).count() === 4);
   await T.type('Comentário geral', 'Sua opinião está clara.'); await T.locator('#titulo').click(); await T.sees(/Guardado às/);
   await T.reload(); await T.title(/Correção: Lena/);

@@ -245,8 +245,8 @@ export function versoes({ chave, agora, usa, mostra = t => t, une = junta, lang 
 // Both devices have something new. All three answers keep the text that was not chosen.
 export function duas({ chave, agora, outra, segue, usa, mostra = t => t, une = junta, lang }) {
   const troca_ = async (texto, junto) => { if (texto === null) return diz(LONGO); if (await separa(chave, agora())) { usa(texto, junto); segue(); } };
-  return h('div', { class: 've-pilha' }, aviso('atencao', 'Este texto também mudou em outro aparelho', 'Compare e escolha. O que ficar de fora continua em Versões guardadas por 30 dias.', { fala: true }),
-    compara(mostra(agora()), mostra(outra), 'Este aparelho', 'Outro aparelho', lang),
+  return h('div', { class: 've-pilha' }, aviso('atencao', 'Este texto também mudou em outro aparelho ou aba', 'Compare e escolha. O que ficar de fora continua em Versões guardadas por 30 dias.', { fala: true }),
+    compara(mostra(agora()), mostra(outra), 'Esta página', 'Outro aparelho ou aba', lang),
     acoes(botao('Ficar com este', segue), botao('Usar o outro', () => troca_(outra)), botao('Juntar os dois', () => troca_(une(agora(), outra), true))));
 }
 

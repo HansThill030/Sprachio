@@ -118,7 +118,7 @@ rota('/entregar/:id', async ({ id }) => {
     catch (e) {
       if (e.rede) return mostra(incerto());
       if (e.codigo === 'task_closed') { vai('/tarefa/' + id); return; }
-      if (e.codigo === 'draft_conflict') { vai('/escrever/' + encodeURIComponent(chave)); diz('Este texto mudou em outro aparelho. Escolha com qual continua.'); return; }
+      if (e.codigo === 'draft_conflict') { vai('/escrever/' + encodeURIComponent(chave)); diz('Este texto mudou em outro aparelho ou aba. Escolha com qual continua.'); return; }
       throw e;
     }
     await sobra(chave, r.texto); local.tirar('tarefa:' + id);
@@ -133,7 +133,7 @@ rota('/entregar/:id', async ({ id }) => {
     aviso('info', 'Depois de entregar, o texto não muda', 'Se precisar corrigir algo, fale com ' + t.professor + '.'),
     acoes(botao('Entregar', envia, { cheio: true }), botao('Voltar ao texto', '#/escrever/' + encodeURIComponent(chave)))]) };
 });
-export const chegou = (t, outra) => ({ titulo: 'Entregue', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('sucesso', 'Seu texto chegou', t.professor + ' já pode ler.', { fala: true }), outra ? [aviso('atencao', 'Chegou a versão de outro aparelho', 'Este texto já tinha sido entregue de lá. O daqui ficou em Versões guardadas, junto do texto entregue, por 30 dias.'), acoes(botao('Ver as duas versões', '#/tarefa/' + t.id))] : null,
+export const chegou = (t, outra) => ({ titulo: 'Entregue', menu: '/atividades', corpo: h('div', { class: 've-texto ve-pilha' }, aviso('sucesso', 'Seu texto chegou', t.professor + ' já pode ler.', { fala: true }), outra ? [aviso('atencao', 'Chegou a versão de outro aparelho ou aba', 'Este texto já tinha sido entregue de lá. O daqui ficou em Versões guardadas, junto do texto entregue, por 30 dias.'), acoes(botao('Ver as duas versões', '#/tarefa/' + t.id))] : null,
   bloco('O que acontece agora', h('ol', { class: 've-passos' }, h('li', null, t.professor + ' lê e comenta.'), h('li', null, 'Você recebe uma notificação.'), h('li', null, 'O retorno aparece em Atividades.'))), acoes(botao('Ir para o Início', '#/', { cheio: true }), botao('Ver atividades', '#/atividades'))) });
 
 /* ---------- Feedback ---------- */

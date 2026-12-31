@@ -185,9 +185,22 @@ ok('publishing asks for the four points', (await on(weber, 'publicar', { id: d, 
 ok('a remark must sit on the text it quotes', (await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, frases: [{ ...good.frases[0], inicio: 0 }] } })).status === 400);
 ok('remarks cannot overlap', (await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, frases: [good.frases[0], { ...good.frases[0], inicio: at + 1, trecho: text.slice(at + 1, at + 5) }] } })).status === 400);
 ok('points outside 0 to 4 are refused', (await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, pontos: { ...good.pontos, gramatica: 5 } } })).status === 400);
-const pedido = uid(), pub = () => on(weber, 'publicar', { id: d, pedido, versao: -1, correcao: { ...good, extra: 'x' } });
+{
+  const n = async () => (await sql("SELECT count(*) n FROM versoes WHERE chave LIKE 'correcao%'").first()).n, antes = await n(), guarda = (who, id) => on(who, 'versao-guardar', { id: uid(), chave: 'correcao:' + id, texto: '{"geral":"x"}' });
+  ok('a pupil cannot store versions of remarks', (await guarda(lena, d)).status === 404 && (await on(lena, 'versao-guardar', { id: uid(), chave: 'correcao', texto: 'x' })).status === 404);
+  ok('nor a teacher for a class of somebody else', (await guarda(rui, d)).status === 404 && (await guarda(rui, uid())).status === 404 && await n() === antes);
+  ok('the teacher of the class can', (await guarda(weber, d)).status === 200 && await n() === antes + 1);
+}
+{ // remarks saved on another device after this page was opened
+  await on(weber, 'correcao-guardar', { id: d, correcao: { ...good, geral: 'Vom Laptop.' } });
+  const visto = (await on(weber, 'entrega', { id: d })).data.guardado_em, tenta = base => on(weber, 'publicar', { id: d, pedido: uid(), versao: -1, base, correcao: good });
+  const cegos = [await tenta(null), await tenta('2000-01-01T00:00:00.000Z')];
+  ok('remarks of another device are not published over unseen', cegos.every(x => x.status === 409 && x.data.error === 'draft_conflict') && (await on(weber, 'entrega', { id: d })).data.rascunho.geral === 'Vom Laptop.' && (await sql('SELECT count(*) n FROM ai_school_review_versions').first()).n === 0 && !!visto, cegos);
+  await on(weber, 'correcao-guardar', { id: d, correcao: good });
+}
+const pedido = uid(), pub = () => on(weber, 'publicar', { id: d, pedido, versao: -1, base: '2000-01-01T00:00:00.000Z', correcao: { ...good, extra: 'x' } }); // the same remarks, saved from elsewhere, are no conflict
 ok('publishing twice stores one version', (await pub()).data.estado === 'publicado' && (await pub()).data.estado === 'publicado' && (await sql('SELECT count(*) n FROM ai_school_review_versions').first()).n === 1);
-ok('another tab cannot publish over it', (await on(weber, 'publicar', { id: d, pedido: uid(), versao: -1, correcao: good })).data.error === 'conflict');
+ok('another tab cannot publish over it', (await on(weber, 'publicar', { id: d, pedido: uid(), versao: -1, base: null, correcao: good })).data.error === 'conflict');
 await Promise.all(jobs);
 ok('the pupil reads it, without unexpected fields', (r = (await on(lena, 'tarefa', { id: T.id, lido: true })).data).feedback.pontos.gramatica === 2 && !('extra' in r.feedback) && r.versoes === 1 && (await on(lena, 'painel')).data.tarefas[0].lido_em);
 ok('the mail carries no text', mails.some(m => m.to === lena.email && /retorno/i.test(m.subject)) && !mails.some(m => /Verb ans Ende|weil wir/.test(m.text)));

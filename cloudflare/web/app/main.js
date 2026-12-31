@@ -27,6 +27,7 @@ function moldura(p, menuDe) {
 }
 let vez = 0, atual = null, volta = false;
 export async function abre(caminho = aqui()) {
+  if (saiu) return mostra(fechada());
   const n = ++vez;
   if (atual !== null && atual !== caminho && saida.antes) {
     const pode = await saida.antes(caminho);
@@ -76,14 +77,30 @@ export async function sair() {
   try {
     if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed');
   } catch (e) {
+    if (e.rede) { esvazia(eu.id); saiu = true; eu.id = null; return mostra(fechada()); }
     if (e.status !== 401) {
-      troca(palco, moldura({ titulo: e.rede ? 'Sem internet' : 'Você ainda não saiu', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
+      troca(palco, moldura({ titulo: 'Você ainda não saiu', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
       return;
     }
   }
+  esvazia();
+  location.replace('/login');
+}
+// Without internet the session itself stays until the site can be asked: the device remembers whose it was, and ends it first of all.
+let saiu = false;
+function esvazia(falta) {
+  try { if (falta) localStorage.setItem('sprachio:saida', falta); else localStorage.removeItem('sprachio:saida'); } catch { /* private window */ }
   for (const k of local.chaves()) local.tirar(k);
   try { localStorage.removeItem('sprachio:eu'); sessionStorage.clear(); } catch { /* private window */ }
-  location.replace('/login');
+}
+function fechada() {
+  addEventListener('online', () => location.reload());
+  return { titulo: 'Sem internet', corpo: [aviso('atencao', 'Seus textos saíram deste aparelho', 'A conta termina de fechar quando a internet voltar. Deixe esta página aberta até lá.', { fala: true, i: 'offline' }), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] };
+}
+async function terminaSaida(s) {
+  const quem = localStorage.getItem('sprachio:saida');
+  if (quem && s.user?.id === quem) { if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed'); s.user = null; }
+  localStorage.removeItem('sprachio:saida');
 }
 
 // A button whose request failed and that has no words of its own for it.
@@ -111,9 +128,11 @@ async function comeca() {
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));
   if (/^\/(datenschutz|nutzungsbedingungen)/.test(location.pathname)) return location.replace('/login#/privacidade');
   let s, antes = null;
-  try { antes = localStorage.getItem('sprachio:eu'); } catch { /* private window */ }
-  try { s = await api('auth/session'); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
+  let saindo = false;
+  try { antes = localStorage.getItem('sprachio:eu'); saindo = !!localStorage.getItem('sprachio:saida'); } catch { /* private window */ }
+  try { s = await api('auth/session'); if (saindo) await terminaSaida(s); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
   catch (e) {
+    if (saindo) { saiu = true; return mostra(fechada(), '/', true); }
     if (!e.rede && e.status === 503) return mostra({ titulo: 'Voltamos já', corpo: [aviso('atencao', 'O site está em manutenção', 'Volte em alguns minutos. O que você já entregou está seguro.'), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] }, '/', true);
     if (!e.rede) {
       const falha = problema(e);
