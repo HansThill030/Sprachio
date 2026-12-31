@@ -19,6 +19,8 @@ jobs:
       - run: node cloudflare/build.mjs
       - name: The real site carries no test notice
         run: node cloudflare/test/live.mjs
+      - name: Brand files and e-mails
+        run: node cloudflare/test/brand-c3.mjs
       - name: Shared page tests
         run: for t in tests/*; do node "$t" || exit 1; done
       - name: API contract

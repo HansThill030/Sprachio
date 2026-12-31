@@ -82,7 +82,7 @@ const secondStep = async (page, who) => {
 
 await steps('entry', async () => {
   await A.goto(site.origin + '/');
-  await A.sees('Escreva em alemão com calma');
+  await A.sees('Evolua a cada texto');
   check('without a session the start is the open page', A.url().endsWith('/login'));
   await A.tap('Entrar'); await A.title('Entrar');
   await A.type('E-mail', boss.email); await A.type('Senha', 'errada-errada'); await A.tap('Entrar');
@@ -97,7 +97,7 @@ if (engine === 'chromium') await steps('page that did not arrive', async () => {
   const page = await device(phone); let broken = true;
   await page.route('**/app/pecas.js', r => broken ? r.abort() : r.continue());
   await page.goto(site.origin + '/login'); await page.sees('A página não carregou inteira');
-  broken = false; await page.getByRole('link', { name: 'Abrir de novo' }).click(); await page.sees('Escreva em alemão com calma');
+  broken = false; await page.getByRole('link', { name: 'Abrir de novo' }).click(); await page.sees('Evolua a cada texto');
   check('a page that did not arrive says so and opens again', true); await page.context().close();
 });
 await steps('invitations', async () => {
@@ -344,10 +344,10 @@ await steps('leaving', async () => {
     await T.tap('Sair da conta'); await T.sees('A conta pode continuar aberta');
     check('a response without a logout receipt does not remove local data', await T.evaluate(() => !!localStorage.getItem('sprachio:eu')));
   } finally { forged = null; }
-  await T.tap('Tentar de novo'); await T.sees('Escreva em alemão com calma');
+  await T.tap('Tentar de novo'); await T.sees('Evolua a cada texto');
 
   check('signing out leaves nothing of the person on the device', await T.evaluate(() => Object.keys(localStorage).filter(k => k !== 'sprachio:aparencia').length) === 0);
-  await T.goto(site.origin + '/#/correcoes'); await T.sees('Escreva em alemão com calma'); check('and closes the pages', true);
+  await T.goto(site.origin + '/#/correcoes'); await T.sees('Evolua a cada texto'); check('and closes the pages', true);
   // The second step: the page believes the session, not the answer to the code.
   const enter = async () => { await T.goto(site.origin + '/login#/entrar'); await T.reload(); await T.type('E-mail', teacher.email); await T.type('Senha', PASS); await T.tap('Entrar'); await T.title('Segundo passo'); await T.type('Código de 6 números', await code(teacher.secret)); };
   forged = ['/auth/totp-verify', { aal: 2 }]; await enter(); await T.tap('Entrar'); await T.sees('A entrada não foi confirmada'); check('without a confirmed session the second step does not end', await T.locator('#titulo').innerText() === 'Segundo passo'); forged = null;

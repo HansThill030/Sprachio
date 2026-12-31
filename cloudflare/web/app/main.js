@@ -12,11 +12,19 @@ const palco = document.getElementById('palco');
 export const sino = { n: 0 };
 export function novidades(n) { sino.n = n; const s = document.querySelector('.ve-sino'); if (s) { s.classList.toggle('tem', n > 0); s.setAttribute('aria-label', n ? 'Notificações, ' + n + ' novas' : 'Notificações'); } }
 
+// The approved C3 wordmark uses outlined vectors, not a font substitution.
+function marca() {
+  return h('span', { class: 've-marca-visual' },
+    h('span', { class: 've-oculto' }, 'Sprachio'),
+    h('img', { class: 've-marca-claro', src: '/assets/logo-claro.svg', alt: '', 'aria-hidden': 'true', width: 1248, height: 342 }),
+    h('img', { class: 've-marca-escuro', src: '/assets/logo-escuro.svg', alt: '', 'aria-hidden': 'true', width: 1248, height: 342 }));
+}
+
 function moldura(p, menuDe) {
   const itens = MENU[eu.papel] || [], grande = !eu.id && p.titulo !== 'Sprachio'; // at the door the name of the site stands above
   const topo = h('header', { class: 've-cabecalho' },
     p.voltar ? h('a', { class: 've-so-icone', href: p.voltar.startsWith('/') ? p.voltar : '#' + p.voltar, 'aria-label': 'Voltar' }, icone('voltar')) : null,
-    grande ? h('p', { class: 've-secao' }, 'Sprachio') : h('h1', { class: 've-secao', tabindex: '-1', id: 'titulo' }, p.titulo),
+    grande ? h('p', { class: 've-secao' }, marca()) : h('h1', { class: 've-secao', tabindex: '-1', id: 'titulo' }, !eu.id && p.titulo === 'Sprachio' ? marca() : p.titulo),
     eu.id && !p.prova ? [
       eu.papel === 'admin' ? null : h('a', { class: 've-so-icone ve-sino' + (sino.n ? ' tem' : ''), href: '#/avisos', 'aria-label': sino.n ? 'Notificações, ' + sino.n + ' novas' : 'Notificações' }, icone('sino')),
       h('a', { class: 've-so-icone', href: '#/conta', 'aria-label': 'Conta' }, icone('conta'))] : null);

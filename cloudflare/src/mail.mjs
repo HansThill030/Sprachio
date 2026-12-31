@@ -1,6 +1,7 @@
 // Every e-mail of the product, for the Worker and for the Supabase dashboard (scripts/mail-templates.mjs).
-// One layout, no pictures, no tracking, no pupil name or text: the mail only says that something is waiting.
+// One layout, optional embedded brand image, no tracking, no pupil name or text: the mail only says that something is waiting.
 import { iso } from './day.mjs';
+import { LOGO_CID, LOGO_PNG } from './logo-email.mjs';
 
 const NOBODY = 'Não foi você? Pode apagar este e-mail. Nada muda.', SCHOOL = 'Não foi você? Fale com a sua escola agora.';
 // subject, text, button, more, footer
@@ -20,20 +21,21 @@ export const MAILS = {
   erasureAsked: ['Recebemos seu pedido de exclusão', 'A escola confere quem pediu e depois apaga a conta. Até lá, tudo funciona.', 'Ver a minha conta', 'Quer guardar seus textos? Baixe antes.', SCHOOL],
   erased: ['Sua conta foi excluída', 'Sua conta e seus textos foram apagados.', '', 'Fica só o registro de que o pedido foi atendido, sem o conteúdo. As cópias de segurança vencem sozinhas em 30 dias.', 'Este é o último e-mail desta conta.']
 };
-const P = 'margin:0 0 16px;font-size:16px;line-height:24px;color:#1d1f1e', SMALL = 'font-size:14px;line-height:20px;color:#4a4d4b';
+const P = 'margin:0 0 16px;font-size:16px;line-height:24px;color:#172420', SMALL = 'font-size:14px;line-height:20px;color:#4a4d4b';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // value is a link, or the code for `code`.
-export function render(kind, value = '', name = 'Sprachio') {
+export function render(kind, value = '', name = 'Sprachio', inlineLogo = false) {
   const [subject, first, button, more, footer] = MAILS[kind], safe = esc(value);
-  const middle = kind === 'code' ? `<p style="margin:0 0 16px;font-size:32px;line-height:40px;font-weight:700;letter-spacing:4px;color:#1d1f1e">${safe}</p>`
-    : button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#1d1f1e;border-radius:6px"><a href="${safe}" style="display:inline-block;padding:14px 22px;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none">${button}</a></td></tr></table><p style="margin:16px 0;${SMALL}">O botão não abre? Copie o endereço:<br><span style="word-break:break-all">${safe}</span></p>` : '';
+  const middle = kind === 'code' ? `<p style="margin:0 0 16px;font-size:32px;line-height:40px;font-weight:700;letter-spacing:4px;color:#172420">${safe}</p>`
+    : button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="mail-cta" style="background:#125A47;border-radius:8px"><a href="${safe}" style="display:inline-block;padding:14px 22px;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none">${button}</a></td></tr></table><p style="margin:16px 0;${SMALL}">O botão não abre? Copie o endereço:<br><span style="word-break:break-all">${safe}</span></p>` : '';
+  const mark = inlineLogo ? `<img src="cid:${LOGO_CID}" alt="${esc(name)}" width="220" height="67" style="display:block;width:220px;max-width:100%;height:auto;border-radius:6px;color:#083C31;font-size:26px;font-family:Georgia,serif;font-weight:700">` : `<span style="font:700 26px/34px Georgia,serif;color:#083C31">${esc(name)}</span>`;
   const html = `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${subject}</title></head>
-<body style="margin:0;padding:0;background:#f2f3f2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>@media(prefers-color-scheme:dark){.mail-bg{background:#151817!important}.mail-card{background:#252927!important;border-color:#484f4d!important}.mail-card p,.mail-card h1,.mail-card span{color:#f6f7f7!important}.mail-cta{background:#125A47!important}.mail-cta a{color:#fff!important}}</style><title>${subject}</title></head>
+<body class="mail-bg" style="margin:0;padding:0;background:#F4F6F2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #cfd2d0;border-radius:8px"><tr><td style="padding:28px 24px">
-<p style="margin:0 0 20px;font-weight:700;${SMALL}">${esc(name)}</p>
-<h1 style="margin:0 0 12px;font-size:24px;line-height:32px;color:#1d1f1e">${subject}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="mail-card" style="max-width:560px;background:#ffffff;border:1px solid #cfd2d0;border-top:4px solid #125A47;border-radius:10px"><tr><td style="padding:28px 24px">
+<p style="margin:0 0 20px">${mark}</p>
+<h1 style="margin:0 0 12px;font-size:24px;line-height:32px;color:#172420">${subject}</h1>
 <p style="${P}">${first}</p>
 ${middle}${more ? `<p style="${P}">${more}</p>` : ''}<p style="margin:0;padding-top:16px;border-top:1px solid #cfd2d0;${SMALL}">${footer}</p>
 </td></tr></table></td></tr></table></body></html>
@@ -50,7 +52,7 @@ export function mailer(env) {
     async send({ id, from, to, subject, html, text }) {
       const res = await (env.RESEND_FETCH || fetch)('https://api.resend.com/emails', {
         method: 'POST', signal: AbortSignal.timeout(10000), headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': id },
-        body: JSON.stringify({ from: 'Sprachio <' + from + '>', to: [to], subject, html, text })
+        body: JSON.stringify({ from: 'Sprachio <' + from + '>', to: [to], subject, html, text, ...(html?.includes('src="cid:' + LOGO_CID + '"') ? { attachments: [{ filename: 'sprachio-logo.png', content: LOGO_PNG, content_id: LOGO_CID }] } : {}) })
       });
       if (!res.ok) throw new Error('mail ' + res.status);
     }
@@ -67,7 +69,7 @@ export async function deliver(c, to, kind, value) {
   try {
     const slot = await c.db.prepare('INSERT INTO mail_day(day,sent) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET sent=sent+1 WHERE sent<?2 RETURNING sent').bind(iso().slice(0, 10), LIMIT[kind] || MAIL_DAY).first();
     if (!slot) throw new Error('daily limit');
-    const mail = { id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value) }; // the id keeps a retry from arriving twice
+    const mail = { id: crypto.randomUUID(), from: c.env.MAIL_FROM, to, ...render(kind, value, 'Sprachio', !!c.env.RESEND_API_KEY && !c.env.EMAIL) }; // the id keeps a retry from arriving twice
     for (let left = 2; ; left--) try { await service.send(mail); return true; } catch (e) {
       if (!left || /^mail 4(?!29)/.test(e?.message)) throw e;
       await new Promise(r => setTimeout(r, (3 - left) * 700 + Math.random() * 500));

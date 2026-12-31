@@ -117,3 +117,18 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 @media(max-width:37.49rem){.ve-escrever .ve-nome-tarefa{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 /* The rubric: the remark on a criterion opens from its own line, so the four rows stay together. */
 .ve .ve-criterio{position:relative;gap:0;max-width:28rem}.ve-criterio details[open]{margin-top:var(--ve-espaco-8)}.ve-criterio summary{position:absolute;top:0;right:0;min-height:1.75rem}
+
+/* Sprachio C3 — brand assets only. Preserve all UI and reading typography. */
+.ve-marca-visual{display:inline-flex;vertical-align:middle;align-items:center;width:min(9rem,100%);max-width:100%}
+.ve-marca-visual img{display:block;width:100%;height:auto;object-fit:contain}
+.ve-marca-visual .ve-marca-escuro{display:none}
+html[data-tema=escuro] .ve-marca-visual .ve-marca-claro{display:none}
+html[data-tema=escuro] .ve-marca-visual .ve-marca-escuro{display:block}
+@media(prefers-color-scheme:dark){html:not([data-tema=claro]) .ve-marca-visual .ve-marca-claro{display:none}html:not([data-tema=claro]) .ve-marca-visual .ve-marca-escuro{display:block}}
+.ve-porta-c3{align-items:center;gap:var(--ve-espaco-32);padding-block:var(--ve-espaco-24)}
+.ve-porta-titulo{font:650 clamp(2rem,4vw,3.8rem)/1.13 var(--ve-letra-leitura);letter-spacing:-.025em;margin:0;max-width:16ch}
+.ve-porta-intro>p{max-width:36rem}
+.ve-porta-recursos{display:grid;gap:var(--ve-espaco-12);min-width:0}
+.ve-porta-recurso{padding:var(--ve-espaco-16);border:1px solid var(--ve-linha);background:var(--ve-superficie);border-radius:var(--ve-raio-cartao)}
+.ve-porta-recurso h3,.ve-porta-recurso p{margin:0}.ve-porta-recurso h3{margin-bottom:var(--ve-espaco-4)}
+@media(min-width:64rem){.ve-porta-c3{gap:var(--ve-espaco-64);grid-template-columns:1.15fr 1fr}.ve-porta-recursos{padding:var(--ve-espaco-24)}}

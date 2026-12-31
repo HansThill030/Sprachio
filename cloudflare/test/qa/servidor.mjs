@@ -10,10 +10,10 @@ export const FOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAA
 const diz = console.log;
 console.log = (l, ...r) => { if (!String(l).startsWith('{"')) diz(l, ...r); }; // one line for each request would bury the results
 
-export async function comeca() {
+export async function comeca({ resend = false } = {}) { // resend: the e-mails go the way of the real service, up to its door
   const DB = localD1(), cartas = [], pedidos = [];
   let falhas = [];
-  const env = { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 'qa@example.test', EMAIL: { send: async m => { cartas.push(m); } } };
+  const env = { DB, AUTH_SECRET, AI_PROVIDER: 'mock', MAIL_FROM: 'qa@example.test', ...(resend ? { RESEND_API_KEY: 'inventada', RESEND_FETCH: async (u, o) => { const m = JSON.parse(o.body); cartas.push({ ...m, to: m.to[0] }); return new Response('{}'); } } : { EMAIL: { send: async m => { cartas.push(m); } } }) };
   const site = await serve({ async fetch(req, e, ctx) {
     const caminho = new URL(req.url).pathname, f = falhas.find(x => caminho.endsWith(x.caminho) && x.vezes > 0);
     pedidos.push(caminho);

@@ -8,8 +8,8 @@ const APP = ['tema.js', 'main.js', 'nucleo.js', 'pecas.js', 'icones.js', 'rascun
 const DOORS = ['login', 'convite', 'reset-password', 'auth-callback', 'email-verification', 'mfa'];
 // Addresses of the pages before: bookmarks and old e-mails land on the start instead of an error.
 const OLD = ['trainer-hub', 'professor', 'admin-access', 'trainer', 'aufgabe-turma', 'freie-korrektur', 'historico', 'minhas-turmas', 'vokabeln', 'datenschutz', 'nutzungsbedingungen'];
-const IMAGES = ['icon-192.png', 'icon-512.png'];
-export const SOURCES = [...APP.map(f => WEB + f), WEB + 'index.html', 'cloudflare/web/service-worker.js', 'cloudflare/web/manifest.json', ...IMAGES.map(f => 'cloudflare/web/' + f)];
+const IMAGES = ['icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon.svg', 'logo-claro.svg', 'logo-escuro.svg'];
+export const SOURCES = ['cloudflare/web/favicon.ico', ...APP.map(f => WEB + f), WEB + 'index.html', 'cloudflare/web/service-worker.js', 'cloudflare/web/manifest.json', ...IMAGES.map(f => 'cloudflare/web/' + f)];
 
 const FORBIDDEN = /supabase|\/rest\/v1|\/functions\/v1|sb_publishable|googletagmanager|fonts\.g(?:oogleapis|static)\.com|cdnjs|jsdelivr|unsafe-inline|innerHTML|insertAdjacentHTML|document\.write/;
 const once = (text, from, to, path) => {
@@ -30,6 +30,7 @@ export async function buildSite(read, live = false) {
   for (const f of APP) out.set('app/' + f, await read(WEB + f));
   for (const f of IMAGES) out.set('assets/' + f, await read('cloudflare/web/' + f));
   out.set('manifest.json', await read('cloudflare/web/manifest.json'));
+  out.set('favicon.ico', await read('cloudflare/web/favicon.ico')); // browsers ask for it at this address by themselves
   if (live) {
     const p = 'app/privacidade.js', owner = await read('cloudflare/web/responsavel.txt').then(decode, () => { throw new Error('web/responsavel.txt is missing: who answers for the data, approved by the legal review'); });
     let t = decode(out.get(p));
@@ -51,7 +52,7 @@ export async function buildSite(read, live = false) {
   if (live) for (const f of ['robots.txt', 'google82dfd5ccac07f907.html']) out.set(f, await read(f));
   else out.set('robots.txt', encode('User-agent: *\nDisallow: /\n'));
   for (const [path, bytes] of out) {
-    if (/\.(png|woff2|txt)$/.test(path)) continue;
+    if (/\.(png|ico|woff2|txt)$/.test(path)) continue;
     const text = decode(bytes), hit = text.match(FORBIDDEN);
     if (hit) throw new Error('Not allowed in ' + path + ': ' + hit[0]);
     const test = live && text.match(TEST_WORDS);

@@ -98,7 +98,7 @@ test('leaving at the second step takes what this person had on the device', asyn
   await entra(page, P);
   await page.evaluate(async () => { const s = await (await fetch('/api/v1/auth/session')).json(); localStorage.setItem('sprachio:' + s.user.id + ':correcao:x', '{"valor":"segredo"}'); });
   await botao(page, 'Sair').click();
-  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible();
+  await expect(page.getByText('Evolua a cada texto')).toBeVisible();
   expect(await page.evaluate(() => Object.values(localStorage).filter(v => v.includes('segredo')).length)).toBe(0);
 });
 
@@ -375,7 +375,7 @@ test('signing out without internet closes the account on this device', async ({ 
   await expect(outra.getByText('Seus textos saíram deste aparelho')).toBeVisible(); await expect(outra.locator('textarea')).toHaveCount(0); await outra.waitForTimeout(500);
   expect(await outra.evaluate(() => Object.keys(localStorage).filter(k => !/aparencia|saida/.test(k)))).toEqual([]);
   expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(1);
-  await context.setOffline(false); await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 15000 });
+  await context.setOffline(false); await expect(page.getByText('Evolua a cada texto')).toBeVisible({ timeout: 15000 });
   expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0); expect(await page.evaluate(() => localStorage.getItem('sprachio:saida'))).toBeNull();
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await expect(page.locator('textarea')).toHaveValue('Geheimer Text.'); // nothing was lost, and the next sign-in stays
 });
@@ -408,13 +408,13 @@ test('a session that ended leaves on the device only what the site does not have
 test('signing out finishes also when the network never went away, only the internet', async ({ page }) => {
   await entra(page); await abre(page, '/conta', 'Conta'); qa.falha({ caminho: '/auth/logout', cai: true, vezes: 9 }); await botao(page, 'Sair da conta').click();
   await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); qa.semFalhas();
-  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible({ timeout: 25000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
+  await expect(page.getByText('Evolua a cada texto')).toBeVisible({ timeout: 25000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
 });
 test('two tabs that finish the same signing out do not open the account again', async ({ page, context }) => {
   await entra(page); await abre(page, '/conta', 'Conta'); const outra = await context.newPage(); await outra.goto(qa.origin + '/robots.txt');
   await page.evaluate(id => { localStorage.setItem('sprachio:saida', id); localStorage.removeItem('sprachio:eu'); }, aluna); qa.falha({ caminho: '/auth/session', espera: 1500 }); const volta = page.reload(); await page.waitForTimeout(700);
   await outra.evaluate(() => localStorage.removeItem('sprachio:saida')); await volta; // the other tab was faster
-  await expect(page.getByText('Escreva em alemão com calma')).toBeVisible(); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
+  await expect(page.getByText('Evolua a cada texto')).toBeVisible(); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
 });
 test('signing out without internet is remembered also when the device is full', async ({ page }) => {
   await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Voll.'); await page.waitForSelector('text=Guardado às'); await page.goto(qa.origin + '/#/conta'); await expect(page.locator('h1')).toHaveText('Conta');
