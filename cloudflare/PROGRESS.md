@@ -44,3 +44,4 @@
 - 30/12, `414b35b`: três proteções vindas da correção do Codex na produção (`codex/production-draft-hotfix`), refeitas para as telas novas: outra pessoa no mesmo navegador; dois aparelhos no mesmo texto; rascunho só some se for o mesmo. Página da turma e detalhes como no Penpot. Resposta cortada não vira lista vazia. **Publicado.**
 - 31/12, `674fd62`: revisão `700a49b` do Codex juntada, com o que faltava dos achados da versão 44. **Publicado.**
 - 30/12, `39a4535`: versões guardadas por 30 dias, com comparar, voltar e juntar, no texto do aluno e na correção do professor; migração 0008; achados da revisão independente; a suíte dela roda a cada envio. **Publicado.**
+- 31/12, `5987ded`: versões de correção só para quem corrige aquele texto; correção de outro aparelho não some ao publicar; relógio para antes da entrega; sair sem internet fecha a conta no aparelho. **Publicado.**

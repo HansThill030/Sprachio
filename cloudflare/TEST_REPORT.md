@@ -249,3 +249,28 @@ Junta a revisão `700a49b` do Codex (rascunhos, recibos, cache) e fecha o que a 
 | Página seguinte lida antes de o texto chegar (CDX-01) | espera o envio que está a caminho |
 | Botão que falhava calado, como descartar a prova | aviso na tela |
 | Nível mudado no Perfil não valia no Acervo (CDX-03) | vale |
+
+## 31/12/2026, commit `5987ded`, versão 48
+
+As cinco pendências que restavam da auditoria da versão 44, conferidas na 47. Só o que estava aberto mudou. Telas, cores, IA e migrações: iguais.
+
+| Item | Na versão 47 | Agora |
+|---|---|---|
+| V44-02, papel ao guardar versões de correção | aberto: qualquer pessoa com conta guardava uma "versão de correção". Só ela via; não havia vazamento | só quem corrige aquele texto guarda. Para os outros, 404 |
+| V44-04, correções em dois aparelhos | aberto só ao publicar: publicar apagava, sem aviso, a correção guardada noutro aparelho | não publica; mostra as duas e a pessoa escolhe |
+| V44-06, relógios antes de operações assíncronas | aberto na prova: o tempo podia acabar no meio da entrega e trocar a página | o relógio para antes; se a entrega falha, volta a andar com o tempo certo |
+| CDX-05, sair sem internet | aberto: a conta continuava legível no aparelho | os textos saem do aparelho e a conta fecha, também nas outras abas. A sessão no servidor acaba quando a internet volta |
+| Aviso "outro aparelho" | não falava de abas | "outro aparelho ou aba" |
+
+| Teste | Onde | Resultado |
+|---|---|---|
+| Regras do servidor; rotas das telas; rascunhos | GitHub | 220/220; 118/118; passou |
+| Regras quebradas de propósito | GitHub | 100/100 percebidas |
+| Jornada; Pixel 7; Firefox | GitHub | passou |
+| Suíte independente, com 31 corridas | GitHub, Chromium, Firefox, WebKit | 32/32 cada |
+| WebKit, iPhone, iPad, Safari real e simuladores | GitHub, macOS | passou |
+| Site publicado: arquivos, Turnstile, política de segurança; suíte só leitura | GitHub | em curso |
+
+O Safari achou uma falha na primeira tentativa: sem internet, a outra aba ficava com a conta na tela. Corrigida antes de publicar.
+
+**Limites:** sem internet, a sessão no servidor continua válida até a conexão voltar. Quem fecha uma janela privada antes disso não termina a saída; a sessão acaba no prazo dela. O caminho com login no site publicado continua sem teste automático, porque o Turnstile o fecha a robôs.
