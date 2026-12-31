@@ -418,8 +418,8 @@ test('signing out without internet is remembered also when the device is full', 
 test('an administrator gives the other one a new second step, and nothing else', async ({ page }) => {
   const eu = await qa.pessoa('adm.um@example.test', 'Adm Um', 'admin'), outro = await qa.pessoa('adm.dois@example.test', 'Adm Dois', 'admin');
   await qa.sql("INSERT INTO auth_totp(userId,secret,confirmed) VALUES(?1,'x',1)", outro).run();
-  await entra(page, 'adm.um@example.test'); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
-  await page.goto(qa.origin + '/#/conta-de/' + outro); await page.reload(); await expect(page.locator('h1')).toHaveText('Adm Dois');
+  await entra(page, 'adm.um@example.test'); await page.waitForURL(/segundo-passo/); await page.waitForLoadState('networkidle'); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
+  await page.goto(qa.origin + '/#/conta-de/' + outro); await expect(page.locator('h1')).toHaveText('Adm Dois');
   await expect(page.locator('main').getByRole('link')).toHaveText(['Zerar o segundo passo']); await page.getByRole('link', { name: 'Zerar o segundo passo' }).click(); await expect(page.locator('h1')).toHaveText('Zerar o segundo passo');
   await page.goto(qa.origin + '/#/conta-de/' + eu); await expect(page.locator('h1')).toHaveText('Adm Um'); await expect(page.locator('main').getByRole('link')).toHaveCount(0);
 });
