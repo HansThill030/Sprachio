@@ -5,12 +5,14 @@
 | | |
 |---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev |
-| No ar | versão `46ea8058` (53), commit `8375aca`: telas novas, marca C3 |
+| No ar | versão `998ad8cb` (54), commit `8375aca`: telas novas, marca C3 |
+| Em auditoria | desde 31/12: nada se publica até terminar. Pronto no ramo `preparo/alertas`: segredos que ficam, teste do aviso ao dono |
 | Pacote | branch `cloudflare-build`, commit `8ef1a10`; cada arquivo no ar conferido por SHA-256 |
 | D1 | migrações 0001 a 0008 |
 | Turnstile | ligado; segredos herdados da versão anterior |
 | IA | Workers AI real |
-| Resend | ligado pelo dono em 31/12, 17:12 UTC |
+| Resend | ligado pelo dono em 31/12, 17:12 UTC; convite, senha nova e aviso de troca chegaram na caixa dele |
+| Avisos ao dono | `ALERT_EMAIL` no Worker desde 22:02 UTC; entrega ainda não testada |
 | Google | integração pronta, desligada |
 | Produção, Supabase, DNS, `main` | sem alteração |
 

@@ -7,7 +7,9 @@
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
 | A1 | Credenciais Google; botão escondido até lá | D | abrir login Google |
-| A2 | Resend ligado em 31/12. Falta ver o convite e a senha nova chegarem numa caixa de verdade (Gmail, Outlook, iPhone, claro e escuro) e guardar `ALERT_EMAIL`, para onde vão os avisos | D | abrir a alunos |
+| A2 | **Feito em 31/12, conferido pelo dono na caixa dele:** convite, senha nova e aviso de senha trocada. Falta olhar os e-mails em Gmail, Outlook e iPhone, claro e escuro | D | abrir a alunos |
+| A10 | `ALERT_EMAIL` está no Worker desde a versão 54, como texto comum. Vira segredo sozinho na próxima publicação; até lá, não publicar com `wrangler` nem apagar no painel | T, com o sim do dono, depois da auditoria | próxima publicação |
+| A11 | Teste do aviso ao dono: pronto no ramo `preparo/alertas`, não publicado. Roteiro no DEPLOYMENT.md, "Testar o aviso ao dono" | T publica; D aperta o botão e vê a caixa | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
 | A5 | Segundo administrador: escolher a pessoa. O operador cria com `scripts/invite.mjs`, testado | D | abrir a alunos |
 | A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade, e seguir o roteiro de validação que o dono tem | D | abrir a alunos |

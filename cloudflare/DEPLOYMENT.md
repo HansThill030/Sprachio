@@ -63,7 +63,7 @@ O aplicativo pede só nome e e-mail.
 2. **Domains**, adicionar `mail.hanst030.com`. O Resend mostra três registros: MX e SPF em `send.mail`, DKIM em `resend._domainkey.mail`. **Não publicar sem decisão do dono.** O domínio já tem DMARC em `quarantine`: não criar outro.
 3. Esperar "Verified". Deixar desligado o rastreio de cliques e aberturas: ele reescreve os links com o código secreto.
 4. **API Keys**: uma chave só de envio, só deste domínio.
-5. Na Cloudflare, como acima: segredos `RESEND_API_KEY` e `ALERT_EMAIL`, para onde vão os avisos ao dono. `MAIL_FROM` já está no `wrangler.jsonc`: `nao-responda@mail.hanst030.com`.
+5. Na Cloudflare, como acima, os dois com o tipo **Secret**: `RESEND_API_KEY` e `ALERT_EMAIL`, para onde vão os avisos ao dono. O endereço nunca entra neste repositório. `MAIL_FROM` já está no `wrangler.jsonc`: `nao-responda@mail.hanst030.com`.
 6. Testar: cadastro, confirmação, recuperação, convite, aceite na turma, retorno publicado.
 
 Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do Supabase: `node scripts/mail-templates.mjs <pasta>`. Avisos de turma param em 60 por dia e cadastros em 70; o resto fica para senhas, convites e avisos ao dono. Escola com mais de 70 cadastros por e-mail num dia precisa de plano pago ou de convites em dias diferentes.
@@ -86,6 +86,27 @@ Os textos ficam em `src/mail.mjs`. O mesmo arquivo gera os modelos do painel do 
 ## Rotina diária, backup e avisos
 
 Todo dia às 03:17 UTC o Worker apaga o que venceu, confere, avisa e copia o banco para o R2 (`backup/AAAA-MM-DD.json`, 30 dias). Confere: segundo fator bloqueado, cota de e-mail, cota e falhas da IA, pedidos de dados parados há 7 dias, tamanho do banco, cadastro sem Turnstile, falta da cópia de ontem. Achou algo: linha `alert` no registro do Worker e e-mail para `ALERT_EMAIL`.
+
+### Testar o aviso ao dono
+
+A página Registro da administração tem o botão **Enviar um aviso de teste**. Ele usa o mesmo caminho do aviso da madrugada. Só administrador com segundo fator; um pedido a cada 10 minutos; fica no Registro. O endereço não aparece na tela, na resposta nem no registro.
+
+1. Confirmar que nenhuma auditoria está em curso. Publicar.
+2. Entrar como administrador, abrir Registro, apertar o botão uma vez.
+3. Ler a resposta. **Saiu**: o Resend aceitou. **Não saiu**: ver `alert_mail_failed` no registro do Worker. **Desligados**: `ALERT_EMAIL` ou `RESEND_API_KEY` sumiu; ver abaixo.
+4. Procurar na caixa "Sprachio: teste de aviso", também no spam. Só isto prova a entrega.
+5. Apertar de novo: deve dizer para esperar 10 minutos.
+6. Anotar data e resultado no TEST_REPORT.md, sem o endereço.
+
+O teste prova o endereço, a chave e o caminho do e-mail. Não prova que a rotina das 03:17 rodou: isso se vê pela cópia do dia no R2.
+
+### O que o dono guardou no Worker
+
+`RESEND_API_KEY`, `ALERT_EMAIL` e os outros segredos só existem no Worker. Cada publicação leva todos junto:
+
+- **Pela API:** `scripts/bindings.mjs`, função `nextBindings`. O `wrangler.jsonc` diz os recursos e os valores simples; o resto vem da versão no ar. Texto comum posto à mão vira segredo. Se faltar algum da lista, ela para. Ao comparar versões, mostrar só nome e tipo, nunca `text`.
+- **Pelo GitHub:** `publicar.yml` lê os nomes no Worker antes de publicar. Falta algum, ou algum está como texto comum: para, sem mostrar o valor. O `wrangler` mostraria textos comuns na comparação com o painel, e o registro deste repositório é público.
+- **Trocar o endereço:** painel, Worker, Settings, Variables and Secrets, editar, tipo Secret. Isso publica uma versão nova na hora: não fazer durante uma auditoria.
 
 Voltar uma cópia, sempre num banco **novo**: baixar do R2, juntar em `apagados.txt` os nomes que estão em `erased/` (contas excluídas não podem voltar), `node scripts/restore.mjs copia.json volta.sql apagados.txt`, criar o banco, aplicar as migrações, executar `volta.sql`, trocar o identificador no `wrangler.jsonc`. Sessões não voltam: todos entram de novo. A cópia tem dados pessoais e senhas embaralhadas: apagar do computador depois. Para desfazer um erro recente, o marcador do D1 (ROLLBACK.md) é mais rápido.
 

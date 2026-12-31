@@ -20,6 +20,7 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: 29452a9d0f5724d2f2419a93c584b01f
       TARGET: ${{ startsWith(github.ref_name, 'producao-') && '--env producao' || '' }}
+      WORKER: ${{ startsWith(github.ref_name, 'producao-') && 'sprachio-producao' || 'sprach-cloudflare-staging' }}
       DB: ${{ startsWith(github.ref_name, 'producao-') && 'sprachio-producao-db' || 'sprach-staging-db' }}
     defaults: { run: { working-directory: cloudflare } }
     steps:
@@ -40,6 +41,9 @@ jobs:
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo '::error::No CLOUDFLARE_API_TOKEN in this environment. Nothing was published.'; exit 1; }
           npx wrangler deploy $TARGET --dry-run
+          # Nothing the owner stored by hand may be lost, or printed by wrangler as a difference. Names only. 404: a Worker's first time.
+          code=$(curl -sS -o "$RUNNER_TEMP/live.json" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/settings")
+          [ "$code" = 404 ] || { [ "$code" = 200 ] && node scripts/bindings.mjs "$RUNNER_TEMP/live.json"; }
           echo 'Before this publication (to go back, see ROLLBACK.md):'
           npx wrangler deployments status $TARGET || true
           npx wrangler d1 time-travel info "$DB" $TARGET

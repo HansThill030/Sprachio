@@ -5,7 +5,7 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 | | Homologação Cloudflare | Produção Supabase |
 |---|---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev | https://sprachio.hanst030.com |
-| Código | commit `8375aca`, versão 53 | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
+| Código | commit `8375aca`, versão 54 | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
 | Banco e contas | D1, contas fictícias | Supabase, contas reais |
 | IA | Workers AI | Gemini |
 

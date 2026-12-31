@@ -537,6 +537,13 @@ export async function runContract(app, env, origin, part) {
     ok('guessing the second factor locks and leaves one trace for the owner', guess.at(-1) === 429 && (await sql("SELECT count(*) n FROM audit_logs WHERE actor_id=?1 AND action='TOTP_LOCKED'", T.id).first()).n === 1 && (await warnings(testEnv)).some(w => /Segundo fator bloqueado/.test(w)), guess);
     let nightly; app.scheduled({}, testEnv, { waitUntil: p => { nightly = p; } }); await nightly;
     ok('nightly job keeps a copy and warns the owner by mail', [...bucket.keys()].some(k => k.startsWith('backup/')) && mails.some(m => m.to === 'dono@example.test' && /Segundo fator bloqueado/.test(m.text)), [...bucket.keys()]);
+    const alerts = () => mails.filter(m => m.to === 'dono@example.test' && m.subject === 'Sprachio: teste de aviso'), older = () => sql("UPDATE audit_logs SET created_at=?1 WHERE action='ALERT_TEST'", iso(Date.now() - 601000)).run();
+    const proof = await admin(M, 'alert-test'), soon = await admin(M, 'alert-test');
+    ok('a test warning goes to the owner only, once in ten minutes, and the answer never holds the address', proof.data.state === 'mailed' && soon.data.state === 'wait' && alerts().length === 1 && !/dono@/.test(JSON.stringify([proof.data, (await admin(M, 'log')).data])), [proof, soon]);
+    ok('only an administrator with a second factor may ask for it', (await admin(T, 'alert-test')).status === 403 && (await call(null, 'POST', 'admin/alert-test', {})).status === 401 && alerts().length === 1);
+    await older(); const to = testEnv.ALERT_EMAIL; testEnv.ALERT_EMAIL = undefined; const off = await admin(M, 'alert-test'); testEnv.ALERT_EMAIL = to; await older();
+    const post = testEnv.EMAIL; testEnv.EMAIL = { send: async () => { throw new Error('no route to dono@example.test'); } }; const say = console.error, lines = []; console.error = x => lines.push(x); const failed = await admin(M, 'alert-test'); console.error = say; testEnv.EMAIL = post;
+    ok('a test warning says when it is off or was refused, and the log keeps no address', off.data.state === 'off' && failed.data.state === 'failed' && lines.some(x => /alert_mail_failed/.test(x)) && !lines.join().includes('dono@'), [off, failed, lines]);
     ok('nightly job removes expired links', !await sql('SELECT 1 x FROM verification WHERE id=?1', 'velho-' + run).first());
 
     /* ---------- e-mail ---------- */

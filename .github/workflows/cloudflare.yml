@@ -1,7 +1,7 @@
 name: cloudflare
 on:
   push:
-    branches: [migration/cloudflare-native]
+    branches: [migration/cloudflare-native, 'preparo/**'] # preparo/: tested only; nothing is packed or published from there
   pull_request:
 permissions:
   contents: read
@@ -33,6 +33,8 @@ jobs:
         run: node cloudflare/test/migration.mjs
       - name: Daily copy, restore and warnings
         run: node cloudflare/test/care.mjs
+      - name: What the owner stored on the Worker survives
+        run: node cloudflare/test/bindings.mjs
       - name: AI benchmark scoring
         run: node cloudflare/bench/run.mjs --check
       - name: Browser
@@ -150,7 +152,7 @@ jobs:
   # Runs no project or npm code, because this is the only job that can write.
   publish-build:
     needs: [test, build]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native'
     runs-on: ubuntu-latest
     permissions:
       contents: write

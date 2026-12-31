@@ -435,3 +435,14 @@ test('going back after signing out shows nothing of the account', async ({ page 
   await page.evaluate(() => { localStorage.removeItem('sprachio:eu'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
   await expect(page.locator('h1:has-text("Conta")')).toHaveCount(0);
 });
+
+test('an administrator proves that a warning reaches the owner, and never sees the address', async ({ page }) => {
+  const eu = await qa.pessoa('adm.aviso@example.test', 'Adm Aviso', 'admin');
+  await entra(page, 'adm.aviso@example.test', /segundo-passo/);
+  await qa.sql("INSERT INTO auth_totp(userId,secret,confirmed) VALUES(?1,'x',1)", eu).run(); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', eu).run();
+  await page.goto(qa.origin + '/#/registro'); const pede = page.getByRole('button', { name: 'Enviar um aviso de teste' }); await pede.click();
+  await expect(page.getByText('O aviso saiu')).toBeVisible(); expect((await qa.carta('dono@example.test')).text).toContain('Isto é um teste. Nada está errado.');
+  await pede.click(); await expect(page.getByText('Já houve um teste há pouco')).toBeVisible();
+  await page.reload(); await expect(page.getByText('Pediu um aviso de teste')).toBeVisible(); await expect(page.locator('body')).not.toContainText('dono@example.test');
+  if (process.env.FOTOS) await page.screenshot({ path: '/tmp/aviso.png', fullPage: true });
+});

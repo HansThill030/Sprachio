@@ -1,5 +1,6 @@
 // Personal data export, and the admin operations that used to need direct database access.
 import { askEmail, confirmCode, fail, putToken } from './auth.mjs';
+import { tellOwner } from './care.mjs';
 import { iso } from './day.mjs';
 import { ERASE } from './erase.mjs';
 import { deliver, mailer, sendMail } from './mail.mjs';
@@ -197,6 +198,12 @@ const operations = {
     const only = { senhas: ["PASSWORD_LINK", "PASSWORD_RESET", "FACTOR_RESET", "TOTP_LOCKED"], papeis: ["ROLE_CHANGE", "ACCOUNT_SETUP", "ACCOUNT_INVITE", "INVITE_RESEND", "INVITE_CANCEL", "INVITE_GUARDIAN", "ACCOUNT_SUSPEND", "ACCOUNT_RESTORE", "ACCOUNT_CLOSE", "ACCOUNT_ERASE", "EMAIL_CHANGE_ASKED", "EMAIL_CHANGED"], turmas: ["CLASS_ACCEPT", "CLASS_REFUSE", "CLASS_UNDO", "CLASS_LEAVE", "CLASS_REMOVE_MEMBER", "CLASS_OPEN", "CLASS_CLOSE", "CLASS_ROTATE", "CLASS_TRANSFER", "CLASS_ARCHIVE", "CLASS_REOPEN", "CLASS_AI_ON", "CLASS_AI_OFF"] }[b.filter];
     const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? ' WHERE l.action IN (SELECT value FROM json_each(?1))' : ' WHERE ?1 IS NULL') + ' ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200').bind(only ? JSON.stringify(only) : null).all();
     return results;
+  },
+  // Shows that a warning arrives, by the way the nightly ones take. Once in ten minutes, whoever asks.
+  async 'alert-test'(c, a) {
+    const r = await c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'ALERT_TEST',NULL,'{}',?3 WHERE NOT EXISTS(SELECT 1 FROM audit_logs WHERE action='ALERT_TEST' AND created_at>?4)")
+      .bind(crypto.randomUUID(), a.id, iso(), iso(Date.now() - 600000)).run();
+    return { state: r.meta.changes ? await tellOwner(c.env, 'Sprachio: teste de aviso', ['Isto é um teste. Nada está errado.', 'Alguém da administração pediu em ' + iso().slice(0, 16).replace('T', ', ') + ' UTC. O pedido está no Registro.']) : 'wait' };
   },
   async requests(c) {
     const { results } = await c.db.prepare("SELECT r.request_id,r.kind,r.state,r.created_at,r.closed_at,u.name,u.email,p.role,(SELECT count(*) FROM entregas_turma e WHERE e.aluno_id=u.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM privacy_requests r JOIN \"user\" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id ORDER BY r.state<>'pending',r.created_at LIMIT 200").all();

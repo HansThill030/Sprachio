@@ -14,7 +14,7 @@ Só afeta `sprach-cloudflare-staging`. As duas voltas foram ensaiadas em 26/12/2
 
 Voltar tudo: os dois comandos abaixo com esses valores.
 
-**Ao publicar, herdar da versão no ar:** `inherit` sem versão copia da última *enviada*, que pode ser outra. Pelo endereço `workers/workers/{id}/versions`, cada segredo aceita `version_id`. Foi assim em 28/12, sem ler nem redigitar segredo. Conferir na versão nova `AUTH_SECRET`, `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY` e `RESEND_API_KEY` antes de pôr no ar.
+**Ao publicar, herdar da versão no ar:** `inherit` sem versão copia da última *enviada*, que pode ser outra. Pelo endereço `workers/workers/{id}/versions`, cada segredo aceita `version_id`. Foi assim em 28/12, sem ler nem redigitar segredo. Conferir na versão nova `AUTH_SECRET`, `TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`, `RESEND_API_KEY` e `ALERT_EMAIL` antes de pôr no ar. `nextBindings`, em `scripts/bindings.mjs`, monta a lista e para se faltar um.
 
 ## Código, cerca de 1 segundo
 
@@ -24,8 +24,9 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `46ea8058-1922-4e64-8435-362b662edca1` | **no ar** desde 31/12, 21:26 UTC: commit `8375aca`, marca C3, com `RESEND_API_KEY` |
-| `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono |
+| `998ad8cb-c9ce-4f43-9fa4-f7a240a9cee8` | **no ar** desde 31/12, 22:02 UTC: versão 54, o mesmo código da 53 com `ALERT_EMAIL` posto pelo dono |
+| `46ea8058-1922-4e64-8435-362b662edca1` | volta imediata, sem mexer no banco: versão 53, commit `8375aca`, marca C3. Sem `ALERT_EMAIL`: os avisos ficam só no registro |
+| `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono; sem `ALERT_EMAIL` |
 | `9df37147-12ae-4ffc-ae7c-253bdcc77984` | **não usar**: versão 52, marca C3, meia hora no ar; um aparelho aberto no minuto da troca podia guardar arquivos misturados |
 | `9ac5e799-0347-4806-9795-f13ebeb6d269` | sem a chave do Resend: o envio de e-mail desliga. Commit `7c35a4e`, privacidade, permissões, simulados e limites da IA |
 | `441579eb-c116-4963-88c6-2cc705d8a4e1` | sem mexer no banco, sem a chave do Resend: commit `5987ded`, pendências da auditoria da versão 44 |

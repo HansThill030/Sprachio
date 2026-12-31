@@ -48,13 +48,21 @@ export async function warnings(env, now = Date.now()) {
   if (copies.some(k => k < `backup/${today}`) && !copies.includes(`backup/${iso(now - DAY).slice(0, 10)}.json`)) out.push('Falta a cópia de segurança de ontem');
   return out;
 }
+// The one way to the owner. The address is set on the Worker, never in the code, and no answer or log line repeats it.
+export async function tellOwner(env, subject, lines) {
+  const service = env.ALERT_EMAIL && mailer(env);
+  if (!service) return 'off';
+  try {
+    await service.send({ id: crypto.randomUUID(), from: env.MAIL_FROM, to: env.ALERT_EMAIL, subject, html: '<p>' + lines.map(f => f.replace(/[<&]/g, '')).join('</p><p>') + '</p>', text: lines.join('\n') });
+    return 'mailed';
+  } catch (e) { console.error(JSON.stringify({ event: 'alert_mail_failed', reason: String(e?.message).replaceAll(env.ALERT_EMAIL, '…').slice(0, 80) })); return 'failed'; }
+}
 // Warnings leave before the heavy copy starts. Every part fails alone and says so.
 export async function care(env, cleanup) {
   const say = async found => {
     if (!found.length) return;
     console.error(JSON.stringify({ event: 'alert', found }));
-    const service = env.ALERT_EMAIL && mailer(env);
-    if (service) await service.send({ id: crypto.randomUUID(), from: env.MAIL_FROM, to: env.ALERT_EMAIL, subject: 'Sprachio: precisa de atenção', html: '<p>' + found.map(f => f.replace(/[<&]/g, '')).join('</p><p>') + '</p>', text: found.join('\n') }).catch(e => console.error(JSON.stringify({ event: 'alert_mail_failed', reason: String(e?.message).slice(0, 80) })));
+    await tellOwner(env, 'Sprachio: precisa de atenção', found);
   };
   const late = [], part = async (name, f) => { try { return await f(); } catch (e) { late.push(name + ' falhou: ' + String(e?.message).slice(0, 80)); } };
   if (cleanup) await part('Limpeza diária', () => cleanup(env.DB));
