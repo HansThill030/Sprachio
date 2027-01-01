@@ -313,10 +313,11 @@ test('when the time is over nothing more is written by itself', async ({ page })
 
 test('the clock of an exam waits while the text is being handed in', async ({ page }) => {
   const id = await provaDaTurma('Simulado E'); await page.clock.install();
-  await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(6000); await page.waitForSelector('text=Guardado às'); await page.clock.runFor(42 * 60000); // three minutes left: a slow machine needs some of them
+  const agora = () => page.evaluate(() => Date.now()); await entra(page); await comecaProva(page, id); const inicio = await agora(); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(6000); await page.waitForSelector('text=Guardado às');
+  await page.clock.pauseAt(await agora() + 1000); await page.clock.runFor(45 * 60000 - 15000 - (await agora() - inicio)); // fifteen seconds left, and a slow machine takes none of them
   await botao(page, 'Conferir e entregar').click();
   qa.falha({ caminho: '/entregar', espera: 4000 }); await botao(page, 'Entregar ao professor').click();
-  await page.waitForTimeout(500); await page.clock.runFor(4 * 60000); // the time is over in the middle of it
+  await page.waitForTimeout(500); await page.clock.runFor(20000); // the time is over in the middle of it
   expect(await page.locator('h1').innerText()).toBe('Conferir e entregar'); await expect(page.locator('h1')).toHaveText('Simulado entregue', { timeout: 10000 });
   await page.clock.runFor(31000); await page.waitForTimeout(500); expect(await rascunhos()).toEqual([]);
 });
