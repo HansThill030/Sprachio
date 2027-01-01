@@ -62,7 +62,11 @@ for (const p of [lena, ben]) await on(weber, 'responder', { turma: azul.id, alun
   await on(ben, 'turma-pedir', { codigo: outra.codigo }); await on(rui, 'responder', { turma: outra.id, aluno: ben.id, aceitar: false });
   await on(weber, 'desfazer', { turma: azul.id, aluno: lena.id, acao: 'aceitar' }); await on(weber, 'responder', { turma: azul.id, aluno: lena.id, aceitar: true });
   await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' }); await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
+  const entrou = async () => (await on(ben, 'avisos')).data.filter(x => x.tipo === 'aceito').map(x => x.titulo).join();
   ok('an undo takes back only the notice of its own class', (await on(ben, 'painel')).data.recusas.length === 1);
+  await on(ben, 'turma-pedir', { codigo: outra.codigo }); await on(rui, 'responder', { turma: outra.id, aluno: ben.id, aceitar: true }); await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' });
+  ok('also when both classes said yes', await entrou() === 'Você entrou na Turma Lua', await entrou());
+  await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
   await sql('DELETE FROM turmas WHERE id=?1', outra.id).run(); await on(ben, 'recusas-vistas', {});
 }
 ok('undoing an acceptance takes the pupil out again', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' })).status === 200 && (await on(ben, 'painel')).data.turmas.length === 0 && (await on(ben, 'painel')).data.pedidos.length === 1);
@@ -298,7 +302,7 @@ ok('resetting a factor needs the box and the code', (await adm('factor-reset', {
 }
 { // a new password, and a link that ends between the question and the answer
   const at = iso(new Date(Date.now() + 3600000)), link = async (kind, value = '') => { const t = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join(''); await sql('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?5)', id, kind + ':' + ben.id, value, at, iso()).run(); return t; };
-  const gone = kind => ({ ...base, DB: { ...DB, prepare: q => DB.prepare(q), batch: async l => { await sql('DELETE FROM verification WHERE identifier=?1', kind + ':' + ben.id).run(); return DB.batch(l); } } });
+  const gone = kind => ({ ...base, DB: { ...DB, prepare: q => DB.prepare(q), batch: async l => { if (l.length > 1) await sql('DELETE FROM verification WHERE identifier=?1', kind + ':' + ben.id).run(); return DB.batch(l); } } });
   const kept = async () => (await on(ben, 'painel')).status === 200, logged = async a => (await sql('SELECT count(*) n FROM audit_logs WHERE action=?1 AND target_user_id=?2', a, ben.id).first()).n;
   const late = await link('reset'); env = gone('reset'); r = await call(null, 'auth/reset', { token: late, password: PASS + 'x' }); env = base;
   ok('a link that ended in between changes nothing and signs nobody out', r.data.error === 'invalid_token' && await kept() && await logged('PASSWORD_RESET') === 0, r);

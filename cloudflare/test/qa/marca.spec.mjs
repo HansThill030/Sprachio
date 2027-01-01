@@ -71,7 +71,7 @@ test('invitation and new password, from the e-mail that Resend gets to the open 
   const aluno = 'marca.aluno@example.test', link = m => m.text.match(/https?:\/\/\S+#token=[0-9a-f]{64}/)[0];
   await page.goto(qa.origin + '/login#/entrar'); await page.fill('[name=email]', 'marca.admin@example.test'); await page.fill('[name=password]', SENHA); await page.locator('button[type=submit]').click(); await page.waitForURL(/segundo-passo/); await page.waitForLoadState('networkidle');
   await qa.sql("INSERT INTO auth_totp(userId,secret,confirmed) VALUES(?1,'x',1)", admin).run(); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', admin).run();
-  const r = await page.evaluate(email => fetch('/api/v1/admin/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, role: 'student' }) }).then(async x => [x.status, await x.json()]), aluno);
+  const r = await page.request.post(qa.origin + '/api/v1/admin/invite', { headers: { Origin: qa.origin }, data: { email: aluno, role: 'student' } }).then(async x => [x.status(), await x.json()]); // not from inside the page: for staff it loads twice
   expect(r[1].state, JSON.stringify(r)).toBe('mailed'); await page.context().clearCookies(); await page.evaluate(() => localStorage.clear());
   const carta = await qa.carta(aluno); expect(carta.from).toBe('Sprachio <qa@example.test>'); expect(carta.attachments).toEqual([{ filename: 'sprachio-logo.png', content: LOGO_PNG, content_id: LOGO_CID }]);
   expect(carta.html).toContain('src="cid:' + LOGO_CID + '"'); expect(carta.html).not.toMatch(/src="https?:/);

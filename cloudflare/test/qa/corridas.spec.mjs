@@ -431,9 +431,9 @@ test('an administrator gives the other one a new second step, and nothing else',
   await page.goto(qa.origin + '/#/conta-de/' + eu); await expect(page.locator('h1')).toHaveText('Adm Um'); await expect(page.locator('main').getByRole('link')).toHaveCount(0);
 });
 test('going back after signing out shows nothing of the account', async ({ page }) => {
-  await entra(page); await abre(page, '/conta', 'Conta');
+  await entra(page); await abre(page, '/conta', 'Conta'); await qa.sql('DELETE FROM session').run();
   await page.evaluate(() => { localStorage.removeItem('sprachio:eu'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
-  await expect(page.locator('h1:has-text("Conta")')).toHaveCount(0);
+  await expect(page.getByText('Evolua a cada texto')).toBeVisible(); await expect(page.locator('h1:has-text("Conta")')).toHaveCount(0);
 });
 
 test('an administrator proves that a warning reaches the owner, and never sees the address', async ({ page }) => {
