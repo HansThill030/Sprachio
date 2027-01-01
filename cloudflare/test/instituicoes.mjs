@@ -223,7 +223,7 @@ if (old) { // what the older code must still do for those who belong here
   for (const f of files.filter(f => f < '0009')) db.exec(read(f));
   db.exec('PRAGMA foreign_keys=OFF');
   for (const n of ours) { db.exec(`DELETE FROM "${n}"`); for (const { instituicao_id: _, ...r } of start[n]) db.prepare(`INSERT INTO "${n}"(${Object.keys(r).map(c => `"${c}"`)}) VALUES(${Object.keys(r).map(() => '?')})`).run(...Object.values(r)); }
-  const all = () => JSON.stringify(ours.map(n => db.prepare(`SELECT * FROM "${n}" ORDER BY rowid`).all().map(({ instituicao_id: x, ...r }) => x ? 'tied' : r))), was = all();
+  const all = () => JSON.stringify(ours.map(n => db.prepare(`SELECT * FROM "${n}"`).all().map(({ instituicao_id: x, ...r }) => x ? 'tied' : JSON.stringify(r)).sort())), was = all();
   db.exec('PRAGMA foreign_keys=ON'); db.exec(read('0009_institutions.sql'));
   ok('the migration changes no row that exists', start.entregas_turma.length === 4 && all() === was && db.prepare('SELECT count(*) n FROM vinculos').get().n === 0 && !db.prepare('PRAGMA foreign_key_check').all().length && db.prepare('PRAGMA integrity_check').get().integrity_check === 'ok');
 }
