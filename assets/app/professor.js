@@ -61,6 +61,7 @@ rota('/correcao/:id', async ({ id }) => {
 const porExtenso = c => [c.geral, ...Object.keys(CRITERIO).filter(k => c.pontos[k] != null || c.notas[k]).map(k => CRITERIO[k] + ': ' + [c.pontos[k] == null ? '' : c.pontos[k] + ' de 4.', c.notas[k]].filter(Boolean).join(' ')), ...c.frases.map(f => '„' + f.trecho + '“' + (f.melhor ? ' → ' + f.melhor : '') + (f.tipo ? ' (' + f.tipo + ')' : '') + (f.comentario ? ': ' + f.comentario : ''))].filter(Boolean).join('\n');
 const uneFrases = (a, b) => [...a, ...b.filter(f => !a.some(o => f.inicio < o.inicio + o.trecho.length && o.inicio < f.inicio + f.trecho.length))].sort((x, y) => x.inicio - y.inicio).slice(0, 40);
 const uneCorrecao = (x, y) => { const a = JSON.parse(x), b = JSON.parse(y), nas = f => Object.fromEntries(Object.keys(CRITERIO).map(k => [k, f(k)])); return JSON.stringify({ geral: junta(a.geral, b.geral).slice(0, 4000), pontos: nas(k => a.pontos[k] ?? b.pontos[k] ?? null), notas: nas(k => junta(a.notas[k], b.notas[k]).slice(0, 1000)), frases: uneFrases(a.frases, b.frases) }); };
+let ouveAba = null;
 const cabeca = (d, fim) => apoio([nome(d.titulo), ' · ' + d.turma + ' · ' + (d.prova_min ? 'simulado · ' : '') + 'entregue ' + quando(d.enviado_em) + (d.atrasada ? ', atrasado' : '') + ' · ' + plural(palavras(d.texto), 'palavra', 'palavras') + (d.min_palavras ? ', mínimo ' + d.min_palavras : ''), fim]);
 function lida(d) {
   const r = retorno(d.feedback, d.texto);
@@ -76,8 +77,12 @@ function corrige(d, c, publicado, outra) {
     lugar.hidden = false;
     troca(lugar, duas({ ...ver, outra: v.texto, usa: t => { fica = t; }, segue() { g.segue(v.base); poe(fica); } }));
   };
-  const g = guarda(k, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga, d.guardado_em, o => { const v = o.valor; if (!v || JSON.stringify(v) === agora()) return; if (g.cruzou(o)) separa(k, agora()); mostra(corrige(d, v, publicado)); });
+  const g = guarda(k, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga, d.guardado_em);
   if (outra) { g.pausa(); briga(outra); }
+  // The same text open in two tabs: the one behind follows.
+  removeEventListener('storage', ouveAba);
+  addEventListener('storage', ouveAba = ev => { const o = ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue && JSON.parse(ev.newValue), v = o?.valor; if (v && JSON.stringify(v) !== agora() && g.cruzou(o)) separa(k, agora()); if (v && JSON.stringify(v) !== agora()) mostra(corrige(d, v, publicado)); });
+  saida.limpar.push(() => removeEventListener('storage', ouveAba));
   const mexeu = () => { g.por({ valor: c }); estado.textContent = 'Guardando…'; libera(); };
   const faltam = () => Object.values(c.pontos).filter(p => p === null || p === undefined).length;
   const libera = () => { if (!pub.b) return; pub.b.toggleAttribute('aria-disabled', false); if (faltam()) pub.b.setAttribute('aria-disabled', 'true'); else pub.b.removeAttribute('aria-disabled'); pub.dica.textContent = faltam() ? 'Dê os quatro pontos para publicar.' : ''; };

@@ -1,9 +1,9 @@
 // Practice alone: library, free writing, self check, paper sheets, mock exams, cards, progress. Works without any automatic correction.
-import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, CHEIO, Falha } from './nucleo.js';
+import { h, eu, app, api, rota as rotaDe, vai, quando, dia, mes, plural, palavras, NIVEL, prazo, novoId, troca, local, saida, pergunta, Falha } from './nucleo.js';
 import { icone, aviso, botao, acoes, bloco, cartao, colunas, etiqueta, vazio, paragrafo, apoio, nome, alemao, lista, marca, medida, folha, legenda, campo, formulario, diz, titulo, escolha, filtros, aosPoucos, confirma, espera } from './pecas.js';
 import { mostra } from './main.js';
 import { busca, editor, esquece, apaga, origem, sobra, confirmaRascunho } from './rascunho.js';
-import { caixaEnunciado, chegou, fase, guardadas, parado, retorno, soltas, mandaEntrega } from './aluno.js';
+import { caixaEnunciado, chegou, guardadas, retorno, soltas, mandaEntrega } from './aluno.js';
 import { ACERVO, PROVAS, enunciado, prova, lista as pontosDe, LIVRE } from './acervo.js';
 
 // The teacher's pages borrow parts from here, but not the pages.
@@ -125,8 +125,6 @@ function ajudaIA(x, t) {
 /* ---------- Paper sheet: the photos stay in the memory of this page ---------- */
 const fotos = [];
 let paraFoto = null;
-const semFotos = () => { for (const f of fotos.splice(0)) URL.revokeObjectURL(f.url); paraFoto = null; };
-saida.conta.push(semFotos);
 const reduz = arquivo => new Promise((ok, nao) => {
   const url = URL.createObjectURL(arquivo), i = new Image();
   i.onload = () => { const k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? ok({ url: URL.createObjectURL(b), blob: b }) : nao(new Error('photo')), 'image/jpeg', 0.85); };
@@ -136,9 +134,9 @@ const reduz = arquivo => new Promise((ok, nao) => {
 const paginas = (mexe, redesenha) => h('ul', { class: 've-fotos' }, fotos.map((f, i) => h('li', null, h('button', { type: 'button', class: 've-foto', 'aria-label': 'Ver a página ' + (i + 1) + ' grande', onclick: () => grande(i) }, h('img', { src: f.url, alt: 'Página ' + (i + 1) + ' da folha' })), h('span', null, 'Página ' + (i + 1)), mexe ? h('button', { type: 'button', class: 've-so-icone', 'aria-label': 'Tirar a página ' + (i + 1), onclick: () => { URL.revokeObjectURL(fotos[i].url); fotos.splice(i, 1); redesenha(); } }, icone('excluir')) : null)));
 function grande(i) { const d = h('dialog', { class: 've-pergunta ve-grande', 'aria-label': 'Página ' + (i + 1) }, h('div', { class: 've-rola', tabindex: '0' }, h('img', { src: fotos[i].url, alt: 'Página ' + (i + 1) + ' da folha' })), acoes(h('button', { class: 've-botao cheio', type: 'button', onclick: () => d.close() }, 'Fechar'))); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); }
 const folhaDe = chave => async () => {
-  if (paraFoto !== chave) { semFotos(); paraFoto = chave; }
+  if (paraFoto !== chave) { for (const f of fotos.splice(0)) URL.revokeObjectURL(f.url); paraFoto = chave; }
   const turma = chave.startsWith('tarefa'), x = tipoDe(chave), caixa = h('div', { class: 've-pilha' }), c = turma ? null : await app('conta').catch(() => null);
-  const pega = (rotulo, i, camera) => { const id = 'foto-' + i; return h('span', { class: 've-pega' }, h('input', { type: 'file', id, accept: 'image/*', capture: camera ? 'environment' : undefined, multiple: !camera, class: 've-oculto', async onchange(e) { const l = [...e.target.files]; e.target.value = ''; for (const a of l) { if (fotos.length >= 8) { diz('São até 8 páginas.'); break; } try { const f = await reduz(a); if (paraFoto !== chave) return URL.revokeObjectURL(f.url); fotos.push(f); } catch { diz('Não deu para abrir esta foto. Tente outra.'); } } desenha(); } }), h('label', { for: id, class: 've-botao' }, icone(i), rotulo)); };
+  const pega = (rotulo, i, camera) => { const id = 'foto-' + i; return h('span', { class: 've-pega' }, h('input', { type: 'file', id, accept: 'image/*', capture: camera ? 'environment' : undefined, multiple: !camera, class: 've-oculto', async onchange(e) { const l = [...e.target.files]; e.target.value = ''; for (const a of l) { if (fotos.length >= 8) { diz('São até 8 páginas.'); break; } try { fotos.push(await reduz(a)); } catch { diz('Não deu para abrir esta foto. Tente outra.'); } } desenha(); } }), h('label', { for: id, class: 've-botao' }, icone(i), rotulo)); };
   const desenha = () => troca(caixa, turma ? null : cartao({ href: '#/folha-troca', etiqueta: etiqueta('Sua folha responde a'), titulo: nome(x.titulo), detalhe: 'Toque para trocar o enunciado' }),
     paragrafo('Segure o celular reto sobre a folha, com luz. Até 8 páginas.'), fotos.length ? paginas(true, desenha) : null, h('div', { class: 've-acoes' }, pega(fotos.length ? 'Tirar outra foto' : 'Tirar foto', 'camera', true), pega('Escolher do aparelho', 'imagem', false)),
     fotos.length ? acoes(botao('Digitar olhando a folha', '#/digitar/' + encodeURIComponent(chave), { cheio: true }), turma ? null : botao('Ler com o programa', c?.ia.fotos ? '#/lendo/' + encodeURIComponent(chave) : '#/permitir-leitura/' + encodeURIComponent(chave), { icone: 'ia' })) : acoes(botao('Digitar sem foto', escrever(chave), { texto: true })),
@@ -201,7 +199,7 @@ export async function tarefaProva(t) {
   const voltou = t.status === 'recusada', recado = voltou ? aviso('atencao', t.professor + ' devolveu seu texto', '“' + t.recado + '”', { i: 'devolver' }) : null;
   if (t.entrega && !voltou) await sobra(chave, t.texto, 'tarefa:' + t.id);
   if (t.entrega && !voltou) return { ...base, titulo: 'Simulado entregue', corpo: texto(aviso('sucesso', 'Entregue ' + quando(t.enviado_em), plural(palavras(t.texto), 'palavra', 'palavras') + '. Você recebe um aviso quando ' + t.professor + ' responder.'), bloco('Seu texto', papel(t.texto)), guardadas(t, 'tarefa:' + t.id), apoio(NOTA), acoes(botao('Ver atividades', '#/atividades', { cheio: true }))) };
-  if (fase(t) === 'fechada') return { ...base, corpo: texto(linha, recado, aviso('atencao', 'Este simulado não aceita mais textos', 'O prazo passou, ou seu professor encerrou. Fale com ele.', { fala: true }), await parado(chave), acoes(botao('Fazer um simulado por conta própria', '#/simulados', { cheio: true }))) };
+  if (t.encerrada_em || !voltou && t.prazo && t.prazo < new Date().toISOString() && !t.aceita_atraso) return { ...base, corpo: texto(linha, recado, aviso('atencao', 'Este simulado não aceita mais textos', 'O prazo passou, ou seu professor encerrou. Fale com ele.'), acoes(botao('Fazer um simulado por conta própria', '#/simulados', { cheio: true }))) };
   const r = await busca(chave).catch(e => { if (e.rede) return null; throw e; });
   if (r) return { ...base, corpo: texto(linha, recado, aviso('info', 'Você tem uma prova começada', 'Faltavam ' + plural(min(r.dados.resta), 'minuto', 'minutos') + ' quando você saiu. O relógio está parado.', { i: 'prazo' }), acoes(botao('Continuar a prova', escrever(chave), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
   return { ...base, corpo: texto(linha, recado, aviso('info', t.prova_min + ' minutos, quando você quiser', 'O relógio só começa quando você tocar em Começar. Depois de entregar, seu professor corrige. Não é resultado oficial.', { i: 'prazo' }), acoes(botao('Preparar', () => mostra(preparo({ chave, titulo: t.titulo, antes: voltou ? t.texto : '', minutos: t.prova_min, modos: t.tempo_extra ? [['relogio', 'Tempo da prova', t.prova_min + ' minutos'], ['extra', 'Com tempo extra', Math.ceil(t.prova_min * 1.5) + ' minutos, 50% a mais. Seu professor permitiu.']] : [['relogio', 'Tempo da prova', t.prova_min + ' minutos']], voltar: '/atividades', menu: '/atividades', detalhe: t.turma + ' · com relógio' })), { cheio: true }), botao('Voltar para Atividades', '#/atividades'))) };
@@ -209,24 +207,23 @@ export async function tarefaProva(t) {
 function preparo({ chave, titulo: nomeP, antes = '', minutos, modos, voltar, menu, detalhe }) {
   let modo = modos[0][0];
   const instrucoes = () => ({ titulo: 'Instruções', voltar, menu, corpo: texto(bloco('Durante a prova', h('ol', { class: 've-passos' }, ['O relógio começa quando você tocar em Começar.', 'O texto é guardado sozinho.', 'Você recebe um aviso aos 10 e aos 5 minutos.', 'Se o tempo acabar, o texto fica como está.', 'Se a internet cair, continue. Nada se perde.'].slice(modo === 'sem' ? 1 : 0).filter((_, i) => modo !== 'sem' || i === 0 || i === 3).map(t => h('li', null, t)))), aviso('info', 'Sem ajuda durante a prova', 'Vocabulário, correção e dicas ficam fechados até você entregar.', { i: 'privado' }),
-    acoes(botao('Começar a prova', async () => { const dados = { modo, resta: modo === 'sem' ? null : Math.round(minutos * 60 * (modo === 'extra' ? 1.5 : 1)) }; if (!await busca(chave).catch(e => { if (e.rede) return null; throw e; })) local.por('texto:' + chave, { titulo: nomeP, dados, texto: antes, em: new Date().toISOString(), falta: true }); vai('/escrever/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Voltar', () => mostra(preparo({ chave, titulo: nomeP, antes, minutos, modos, voltar, menu, detalhe }))))) });
+    acoes(botao('Começar a prova', async () => { const dados = { modo, resta: modo === 'sem' ? null : Math.round(minutos * 60 * (modo === 'extra' ? 1.5 : 1)) }; local.por('texto:' + chave, { titulo: nomeP, dados, texto: antes, em: new Date().toISOString(), falta: true }); vai('/escrever/' + encodeURIComponent(chave)); }, { cheio: true }), botao('Voltar', () => mostra(preparo({ chave, titulo: nomeP, antes, minutos, modos, voltar, menu, detalhe }))))) });
   return { titulo: 'Preparação', voltar, menu, corpo: texto(h('h2', { class: 've-titulo' }, nomeP), apoio(detalhe), escolha(modos.length > 1 ? 'Como você quer fazer?' : 'Seu tempo', 'modo', modos, modo, v => { modo = v; }), bloco('Antes de começar', ['Tenho um lugar tranquilo', 'Tenho água e papel para rascunho', 'Vou fazer sem dicionário'].map(t => marca(t)), apoio('A lista é só um lembrete. Nada impede você de começar.')), acoes(botao('Ler as instruções', () => mostra(instrucoes()), { cheio: true }), botao('Fazer depois', '#' + voltar))) };
 }
 // The clock runs only while the page is open: leaving stops it, as the instructions say.
 async function fazProva(chave) {
   const id = chave.slice(6), propria = prova(id), t = propria ? null : await app('tarefa', { id }).then(x => { local.por('tarefa:' + id, x); return x; }, e => { if (e.rede && local.ler('tarefa:' + id)) return local.ler('tarefa:' + id); throw e; });
   const x = propria || { titulo: t.titulo, texto: t.enunciado, min: t.min_palavras || 0, minutos: t.prova_min }, onde = t ? '/tarefa/' + id : '/simulados', r = await busca(chave);
-  if (!r || t?.entrega && t.status !== 'recusada' || t && fase(t) === 'fechada') { vai(onde === '/simulados' && !r ? '/simulado/' + id : onde); return null; }
+  if (!r || t?.entrega && t.status !== 'recusada') { vai(onde === '/simulados' && !r ? '/simulado/' + id : onde); return null; }
   let resta = r.dados.resta, ultimo = Date.now(), escondido = false, acabou = false, livre = false;
-  const ed = editor({ chave, titulo: x.titulo, dados: r.dados, texto: r.texto, min: x.min, altura: 14, outra: r.outra, trava: resta != null }), relogio = h('span', { class: 've-relogio' }), alerta = h('div'), corpo = h('div', { class: 've-pilha' });
-  const conta = () => { const agora = Date.now(); if (resta != null && !ed.emDisputa()) resta -= (agora - ultimo) / 1000; ultimo = agora; }; // choosing between two versions is not exam time
-  const mostraRelogio = () => { if (resta == null) return troca(relogio, icone('prazo'), 'Sem relógio'); relogio.classList.toggle('pouco', resta <= 300); troca(relogio, icone(escondido ? 'esconder' : 'prazo'), ed.emDisputa() ? 'Relógio parado' : escondido && resta > 300 ? 'Relógio escondido' : 'Faltam ' + min(resta) + ' min'); };
+  const ed = editor({ chave, titulo: x.titulo, dados: r.dados, texto: r.texto, min: x.min, altura: 14, outra: r.outra }), relogio = h('span', { class: 've-relogio' }), alerta = h('div'), corpo = h('div', { class: 've-pilha' });
+  const conta = () => { const agora = Date.now(); if (resta != null) resta -= (agora - ultimo) / 1000; ultimo = agora; };
+  const mostraRelogio = () => { if (resta == null) return troca(relogio, icone('prazo'), 'Sem relógio'); relogio.classList.toggle('pouco', resta <= 300); troca(relogio, icone(escondido ? 'esconder' : 'prazo'), escondido && resta > 300 ? 'Relógio escondido' : 'Faltam ' + min(resta) + ' min'); };
   const avisados = new Set([10, 5].filter(m => resta != null && resta <= m * 60));
   let tique, guardaTempo, anda = false;
   const bate = () => {
     conta(); mostraRelogio();
     if (resta == null) return;
-    if (ed.emDisputa() && !ed.raiz.isConnected) escreve(); // the choice came up while the text was being read through
     for (const m of [10, 5]) if (resta <= m * 60 && resta > 0 && !avisados.has(m)) { avisados.add(m); troca(alerta, aviso('atencao', 'Faltam ' + m + ' minutos', 'Termine a frase e releia. O texto está guardado.', { fala: true, i: 'prazo' })); }
     if (resta <= 0 && !acabou) { acabou = true; livre = true; ed.entrada.readOnly = true; esgotou(); }
   }, paraRelogio = () => { anda = false; clearInterval(tique); clearInterval(guardaTempo); };
@@ -248,7 +245,7 @@ async function fazProva(chave) {
     const segue = () => { if (!acabou && !livre) andaRelogio(); };
     if (t) {
       let r_;
-      try { r_ = await mandaEntrega(id, chave, txt); } catch (e) { if (e.codigo === 'draft_conflict') { escreve(); await ed.disputa(); segue(); ed.escolhaPendente(); return; } if (['task_closed', 'not_found'].includes(e.codigo)) { paraTempo(); livre = true; vai(onde); return; } if (!e.rede) { segue(); throw e; } livre = true; ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou. ' + (local.cheio() ? CHEIO : 'Ela está guardada neste aparelho.') + ' Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
+      try { r_ = await mandaEntrega(id, chave, txt); } catch (e) { if (e.codigo === 'draft_conflict') { escreve(); await ed.disputa(); segue(); ed.escolhaPendente(); return; } if (!e.rede) { segue(); throw e; } livre = true; ed.dados({ resta: Math.max(0, Math.round(resta ?? 0)), terminada: true }); return mostra({ titulo: 'Envio', prova: true, corpo: texto(aviso('atencao', 'Sem internet para entregar', 'A prova terminou e está guardada neste aparelho. Entregue quando a internet voltar: não vai duas vezes.', { fala: true, i: 'offline' }), acoes(botao('Entregar', entrega, { cheio: true }))) }); }
       livre = true; ed.para(); await sobra(chave, txt, 'tarefa:' + id);
       return mostra({ ...chegou(t, r_.outra), titulo: 'Simulado entregue' });
     }

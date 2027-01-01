@@ -51884,7 +51884,6 @@ async function limit(db, ...pairs) {
 }
 __name(limit, "limit");
 var newToken = /* @__PURE__ */ __name(() => hex2(random(32)), "newToken");
-var linkLimit = /* @__PURE__ */ __name((c) => limit(c.db, "link-ip:" + network(c.ip), 300), "linkLimit");
 var cleanEmail = /* @__PURE__ */ __name((v) => {
   const e = typeof v === "string" ? v.trim().toLowerCase() : "";
   if (e.length > 254 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) fail2(400, "invalid_email");
@@ -51989,7 +51988,6 @@ var signedIn = /* @__PURE__ */ __name(async (c, staff) => {
 }, "signedIn");
 var inviteOf = /* @__PURE__ */ __name(async (c, token) => {
   const id = await sha2562(cleanToken(token));
-  await linkLimit(c);
   const row = await c.db.prepare("SELECT v.id token,i.* FROM verification v JOIN convites i ON 'invite:'||i.id=v.identifier WHERE v.id=?1 AND v.expiresAt>?2 AND i.aceito_em IS NULL AND i.cancelado_em IS NULL").bind(id, iso()).first();
   return row || fail2(400, "invalid_token");
 }, "inviteOf");
@@ -52016,7 +52014,6 @@ var routes = {
   },
   async "verify-email"(c, b) {
     const link = await sha2562(cleanToken(b.token));
-    await linkLimit(c);
     await limit(c.db, "verify:" + link, 10);
     const row = await c.db.prepare("SELECT value FROM verification WHERE id=?1 AND identifier LIKE 'signup:%' AND expiresAt>?2").bind(link, iso()).first();
     if (!row) fail2(400, "invalid_token");
@@ -52083,9 +52080,7 @@ var routes = {
     return { ok: true };
   },
   async "reset-check"(c, b) {
-    const id = await sha2562(cleanToken(b.token));
-    await linkLimit(c);
-    const row = await c.db.prepare("SELECT identifier FROM verification WHERE id=?1 AND identifier LIKE 'reset:%' AND expiresAt>?2").bind(id, iso()).first();
+    const row = await c.db.prepare("SELECT identifier FROM verification WHERE id=?1 AND identifier LIKE 'reset:%' AND expiresAt>?2").bind(await sha2562(cleanToken(b.token)), iso()).first();
     return row ? { user: { id: row.identifier.slice(6) } } : fail2(400, "invalid_token");
   },
   async reset(c, b) {
@@ -52161,7 +52156,6 @@ var routes = {
   },
   async "email-confirm"(c, b) {
     const id = await sha2562(cleanToken(b.token));
-    await linkLimit(c);
     const row = await c.db.prepare("SELECT identifier,value FROM verification WHERE id=?1 AND identifier LIKE 'email:%' AND expiresAt>?2").bind(id, iso()).first();
     if (!row) fail2(400, "invalid_token");
     const user = row.identifier.slice(6), before = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user).first();
@@ -52927,98 +52921,6 @@ async function generate2(c, actor, { prompt, images = [], maxTokens, operation, 
 }
 __name(generate2, "generate");
 
-// src/care.mjs
-var KEEP_DAYS = 30;
-var DAY3 = 864e5;
-var SKIP = ["session", "verification", "auth_rate", "mail_day"];
-async function backup(env2, now2 = Date.now()) {
-  const { results } = await env2.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all();
-  const names = results.map((r) => r.name).filter((n) => !SKIP.includes(n));
-  const rows2 = await env2.DB.batch(names.map((n) => env2.DB.prepare(`SELECT * FROM "${n}"`)));
-  const tables = Object.fromEntries(names.map((n, i) => [n, rows2[i].results]));
-  const key2 = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows2[i].results.length])), tables });
-  await env2.STORAGE.put(key2, body);
-  return { event: "backup", key: key2, bytes: body.length, rows: rows2.reduce((n, r) => n + r.results.length, 0) };
-}
-__name(backup, "backup");
-async function expire(env2, now2 = Date.now()) {
-  const day2 = /* @__PURE__ */ __name((n) => iso(now2 - n * DAY3).slice(0, 10), "day"), all2 = /* @__PURE__ */ __name(async (prefix) => {
-    const out = [];
-    let cursor;
-    do {
-      const l = await env2.STORAGE.list({ prefix, cursor });
-      out.push(...l.objects);
-      cursor = l.truncated ? l.cursor : null;
-    } while (cursor);
-    return out;
-  }, "all");
-  const gone = [...(await all2("backup/")).filter((o) => o.key.slice(7, 17) <= day2(KEEP_DAYS)), ...(await all2("erased/")).filter((o) => iso(+new Date(o.uploaded)).slice(0, 10) < day2(KEEP_DAYS + 2))].map((o) => o.key);
-  for (let i = 0; i < gone.length; i += 1e3) await env2.STORAGE.delete(gone.slice(i, i + 1e3));
-  return gone.length;
-}
-__name(expire, "expire");
-async function warnings(env2, now2 = Date.now()) {
-  const since2 = iso(now2 - DAY3), day2 = since2.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
-  const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
-    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since2),
-    one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
-    one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today3),
-    one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
-    // no outcome after an hour: cut off
-    one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
-    one("SELECT coalesce(max(neurons),0) n FROM ai_neurons_day WHERE day>=?1", day2),
-    one("SELECT 1 n")
-  ]);
-  const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
-  if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
-  if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
-  else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
-  const cap = dayCap(env2);
-  if (n(ai) >= 320 || cap && n(brain) >= cap * 0.8) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neur\xF4nios`);
-  if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
-  if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
-  if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
-  if (mailer(env2) && !env2.TURNSTILE_SECRET) out.push("Cadastro aberto sem Turnstile");
-  const copies = (await env2.STORAGE.list({ prefix: "backup/" })).objects.map((o) => o.key);
-  if (copies.some((k) => k < `backup/${today3}`) && !copies.includes(`backup/${iso(now2 - DAY3).slice(0, 10)}.json`)) out.push("Falta a c\xF3pia de seguran\xE7a de ontem");
-  return out;
-}
-__name(warnings, "warnings");
-async function tellOwner(env2, subject, lines) {
-  const service = env2.ALERT_EMAIL && mailer(env2);
-  if (!service) return "off";
-  try {
-    await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject, html: "<p>" + lines.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: lines.join("\n") });
-    return "mailed";
-  } catch (e) {
-    console.error(JSON.stringify({ event: "alert_mail_failed", reason: String(e?.message).replaceAll(env2.ALERT_EMAIL, "\u2026").slice(0, 80) }));
-    return "failed";
-  }
-}
-__name(tellOwner, "tellOwner");
-async function care(env2, cleanup2) {
-  const say = /* @__PURE__ */ __name(async (found) => {
-    if (!found.length) return;
-    console.error(JSON.stringify({ event: "alert", found }));
-    await tellOwner(env2, "Sprachio: precisa de aten\xE7\xE3o", found);
-  }, "say");
-  const late = [], part = /* @__PURE__ */ __name(async (name, f) => {
-    try {
-      return await f();
-    } catch (e) {
-      late.push(name + " falhou: " + String(e?.message).slice(0, 80));
-    }
-  }, "part");
-  if (cleanup2) await part("Limpeza di\xE1ria", () => cleanup2(env2.DB));
-  await part("Apagar c\xF3pias vencidas", () => expire(env2));
-  await say([...await part("Confer\xEAncia di\xE1ria", () => warnings(env2)) || [], ...late.splice(0)]);
-  const saved = await part("C\xF3pia de seguran\xE7a", () => backup(env2));
-  if (saved) console.log(JSON.stringify(saved));
-  await say(late);
-}
-__name(care, "care");
-
 // src/erase.mjs
 var works = "(SELECT id FROM entregas_turma WHERE aluno_id=?1)";
 var ERASE = [
@@ -53086,13 +52988,9 @@ var all = {
   async avisos(c, a) {
     return rows(c, "SELECT id,tipo,titulo,texto,rota,criado_em,visto_em FROM avisos WHERE user_id=?1 ORDER BY criado_em DESC LIMIT 60", a.id);
   },
-  // `ate`: the newest one on the page. What came in since then was not seen.
-  async "avisos-vistos"(c, a, b) {
-    const [, left] = await c.db.batch([
-      q(c, "UPDATE avisos SET visto_em=?2 WHERE user_id=?1 AND visto_em IS NULL AND (?3 IS NULL OR criado_em<=?3)", a.id, iso(), since(b.ate)),
-      q(c, "SELECT count(*) n FROM avisos WHERE user_id=?1 AND visto_em IS NULL", a.id)
-    ]);
-    return { ok: true, novos: left.results[0].n };
+  async "avisos-vistos"(c, a) {
+    await q(c, "UPDATE avisos SET visto_em=?2 WHERE user_id=?1 AND visto_em IS NULL", a.id, iso()).run();
+    return { ok: true };
   },
   async conta(c, a) {
     const [me, prefs, asked, sessions, factor, classes, waiting] = (await c.db.batch([
@@ -53481,13 +53379,12 @@ var teacher = {
     const t = await mine(c, a, b.turma), aluno = uuid3(b.aluno), action = { aceitar: "CLASS_ACCEPT", recusar: "CLASS_REFUSE", tirar: "CLASS_REMOVE_MEMBER" }[b.acao] || bad2();
     const last = await q(c, "SELECT action,created_at FROM audit_logs WHERE actor_id=?1 AND target_user_id=?2 AND json_extract(metadata,'$.turma_id')=?3 ORDER BY created_at DESC,rowid DESC LIMIT 1", a.id, aluno, t.id).first();
     if (last?.action !== action || last.created_at < iso(Date.now() - 6e5)) fail2(409, "too_late");
-    const member = "EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)", now2 = iso();
+    const member = "EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)";
     const [r] = await c.db.batch([
-      b.acao === "tirar" ? q(c, "INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING", t.id, aluno, now2) : q(c, "INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE " + (b.acao === "aceitar" ? member : "NOT " + member) + " ON CONFLICT DO NOTHING", t.id, aluno, now2),
+      b.acao === "tirar" ? q(c, "INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING", t.id, aluno, iso()) : q(c, "INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE " + (b.acao === "aceitar" ? member : "NOT " + member) + " ON CONFLICT DO NOTHING", t.id, aluno, iso()),
       audit2(c, a.id, "CLASS_UNDO", aluno, { turma_id: t.id, acao: b.acao }),
       b.acao === "tirar" ? q(c, "DELETE FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2 AND changes()=1", t.id, aluno) : q(c, "DELETE FROM turma_membros WHERE turma_id=?1 AND user_id=?2 AND changes()=1", t.id, aluno),
-      // Only the notice of the answer taken back, and only if this undo is the one that put the request back.
-      q(c, "DELETE FROM avisos WHERE user_id=?1 AND tipo=?2 AND criado_em>?3 AND titulo=?4 AND EXISTS(SELECT 1 FROM turma_pedidos WHERE turma_id=?5 AND user_id=?1 AND created_at=?6)", aluno, b.acao === "aceitar" ? "aceito" : "recusa", iso(Date.now() - 6e5), b.acao === "aceitar" ? "Voc\xEA entrou na " + t.nome : "A " + t.nome + " n\xE3o aceitou seu pedido", t.id, now2)
+      q(c, "DELETE FROM avisos WHERE user_id=?1 AND tipo IN('aceito','recusa') AND criado_em>?2 AND titulo IN(?3,?4)", aluno, iso(Date.now() - 6e5), "Voc\xEA entrou na " + t.nome, "A " + t.nome + " n\xE3o aceitou seu pedido")
     ]);
     return r.meta.changes ? { ok: true } : fail2(409, "too_late");
   },
@@ -53657,7 +53554,6 @@ var operations = {
   async "invite-resend"(c, a, b) {
     const i = await c.db.prepare("SELECT id,email FROM convites WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL").bind(theId(b.id)).first();
     if (!i) fail2(404, "not_found");
-    await limit(c.db, "invite-mail:" + i.id, 5);
     await log(c.db, a.id, "INVITE_RESEND", null, { convite: i.id }).run();
     return { id: i.id, ...await sendInvite(c, i.id, i.email) };
   },
@@ -53683,7 +53579,6 @@ var operations = {
   async link(c, a, b) {
     const u = await c.db.prepare(`SELECT u.id,u.email FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin' AND p.suspended_at IS NULL`).bind(theId(b.id)).first();
     if (!u) return { state: "unavailable" };
-    await limit(c.db, "reset-mail:" + u.id, 5);
     await log(c.db, a.id, "PASSWORD_LINK", u.id, {}).run();
     const link = c.url.origin + "/reset-password#token=" + await putToken(c.db, "reset:" + u.id, "", 36e5);
     return await deliver(c, u.email, "recover", link) ? { state: "mailed" } : { state: "link", link };
@@ -53772,14 +53667,6 @@ var operations = {
     const { results } = await c.db.prepare('SELECT l.created_at,l.action,l.metadata,x.name actor,y.name target FROM audit_logs l LEFT JOIN "user" x ON x.id=l.actor_id LEFT JOIN "user" y ON y.id=l.target_user_id' + (only ? " WHERE l.action IN (SELECT value FROM json_each(?1))" : " WHERE ?1 IS NULL") + " ORDER BY l.created_at DESC,l.rowid DESC LIMIT 200").bind(only ? JSON.stringify(only) : null).all();
     return results;
   },
-  // Shows that a warning arrives, by the way the nightly ones take. Once in ten minutes, whoever asks.
-  // Only where the environment says so: the real site has no such button. `ver` asks whether it is there.
-  async "alert-test"(c, a, b) {
-    if (c.env.ALERT_TEST !== "yes") return { state: "none" };
-    if (b.ver) return { state: "ready" };
-    const r = await c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'ALERT_TEST',NULL,'{}',?3 WHERE NOT EXISTS(SELECT 1 FROM audit_logs WHERE action='ALERT_TEST' AND created_at>?4)").bind(crypto.randomUUID(), a.id, iso(), iso(Date.now() - 6e5)).run();
-    return { state: r.meta.changes ? await tellOwner(c.env, "Sprachio: teste de aviso", ["Isto \xE9 um teste. Nada est\xE1 errado.", "Algu\xE9m da administra\xE7\xE3o pediu em " + iso().slice(0, 16).replace("T", ", ") + " UTC. O pedido est\xE1 no Registro."]) : "wait" };
-  },
   async requests(c) {
     const { results } = await c.db.prepare(`SELECT r.request_id,r.kind,r.state,r.created_at,r.closed_at,u.name,u.email,p.role,(SELECT count(*) FROM entregas_turma e WHERE e.aluno_id=u.id AND e.status IN('enviada','em_correcao_ia','corrigida_ia')) corrigir FROM privacy_requests r JOIN "user" u ON u.id=r.user_id JOIN perfis p ON p.user_id=u.id ORDER BY r.state<>'pending',r.created_at LIMIT 200`).all();
     return results;
@@ -53833,6 +53720,87 @@ async function adminRoute(c, actor, name, body) {
   return operations[name](c, actor, body || {});
 }
 __name(adminRoute, "adminRoute");
+
+// src/care.mjs
+var KEEP_DAYS = 30;
+var DAY3 = 864e5;
+var SKIP = ["session", "verification", "auth_rate", "mail_day"];
+async function backup(env2, now2 = Date.now()) {
+  const { results } = await env2.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name").all();
+  const names = results.map((r) => r.name).filter((n) => !SKIP.includes(n));
+  const rows2 = await env2.DB.batch(names.map((n) => env2.DB.prepare(`SELECT * FROM "${n}"`)));
+  const tables = Object.fromEntries(names.map((n, i) => [n, rows2[i].results]));
+  const key2 = `backup/${iso(now2).slice(0, 10)}.json`, body = JSON.stringify({ at: iso(now2), counts: Object.fromEntries(names.map((n, i) => [n, rows2[i].results.length])), tables });
+  await env2.STORAGE.put(key2, body);
+  return { event: "backup", key: key2, bytes: body.length, rows: rows2.reduce((n, r) => n + r.results.length, 0) };
+}
+__name(backup, "backup");
+async function expire(env2, now2 = Date.now()) {
+  const day2 = /* @__PURE__ */ __name((n) => iso(now2 - n * DAY3).slice(0, 10), "day"), all2 = /* @__PURE__ */ __name(async (prefix) => {
+    const out = [];
+    let cursor;
+    do {
+      const l = await env2.STORAGE.list({ prefix, cursor });
+      out.push(...l.objects);
+      cursor = l.truncated ? l.cursor : null;
+    } while (cursor);
+    return out;
+  }, "all");
+  const gone = [...(await all2("backup/")).filter((o) => o.key.slice(7, 17) <= day2(KEEP_DAYS)), ...(await all2("erased/")).filter((o) => iso(+new Date(o.uploaded)).slice(0, 10) < day2(KEEP_DAYS + 2))].map((o) => o.key);
+  for (let i = 0; i < gone.length; i += 1e3) await env2.STORAGE.delete(gone.slice(i, i + 1e3));
+  return gone.length;
+}
+__name(expire, "expire");
+async function warnings(env2, now2 = Date.now()) {
+  const since2 = iso(now2 - DAY3), day2 = since2.slice(0, 10), today3 = iso(now2).slice(0, 10), one = /* @__PURE__ */ __name((sql2, ...a) => env2.DB.prepare(sql2).bind(...a), "one");
+  const [locked, mails, ai, failed, asked, brain, size] = await env2.DB.batch([
+    one("SELECT count(*) n FROM audit_logs WHERE action='TOTP_LOCKED' AND created_at>?1", since2),
+    one("SELECT coalesce(max(sent),0) n FROM mail_day WHERE day>=?1", day2),
+    one("SELECT coalesce(max(calls),0) n FROM ai_global_day WHERE day>=?1 AND day<=?2", day2, today3),
+    one("SELECT count(*) n,coalesce(sum(outcome='failure' OR outcome IS NULL AND dispatch_at<?2),0) bad FROM ai_reservations WHERE day>=?1", day2, iso(now2 - 36e5)),
+    // no outcome after an hour: cut off
+    one("SELECT count(*) n FROM privacy_requests WHERE state='pending' AND created_at<?1", iso(now2 - 7 * DAY3)),
+    one("SELECT coalesce(max(neurons),0) n FROM ai_neurons_day WHERE day>=?1", day2),
+    one("SELECT 1 n")
+  ]);
+  const n = /* @__PURE__ */ __name((r) => r.results[0].n, "n"), mb = Math.round((size.meta?.size_after || 0) / 1e6), out = [];
+  if (n(locked)) out.push(`Segundo fator bloqueado por muitas tentativas: ${n(locked)}`);
+  if (n(mails) >= MAIL_DAY) out.push("Limite di\xE1rio de e-mail atingido");
+  else if (n(mails) >= SIGNUP_DAY) out.push(`Cadastros e avisos de turma pararam: ${n(mails)} e-mails no dia`);
+  else if (n(mails) >= NOTICE_DAY) out.push(`Avisos de turma pararam: ${n(mails)} e-mails no dia`);
+  const cap = dayCap(env2);
+  if (n(ai) >= 320 || cap && n(brain) >= cap * 0.8) out.push(`Corre\xE7\xE3o autom\xE1tica perto do limite: ${n(ai)} de 400 pedidos, ${Math.round(n(brain))} de ${cap} neur\xF4nios`);
+  if (n(failed) >= 10 && failed.results[0].bad / n(failed) > 0.3) out.push(`Corre\xE7\xE3o autom\xE1tica falhando: ${failed.results[0].bad} de ${n(failed)}`);
+  if (n(asked)) out.push(`Pedidos de dados esperando h\xE1 mais de 7 dias: ${n(asked)}`);
+  if (mb >= 20) out.push(`Banco com ${mb} MB: a c\xF3pia di\xE1ria precisa ser feita em partes`);
+  if (mailer(env2) && !env2.TURNSTILE_SECRET) out.push("Cadastro aberto sem Turnstile");
+  const copies = (await env2.STORAGE.list({ prefix: "backup/" })).objects.map((o) => o.key);
+  if (copies.some((k) => k < `backup/${today3}`) && !copies.includes(`backup/${iso(now2 - DAY3).slice(0, 10)}.json`)) out.push("Falta a c\xF3pia de seguran\xE7a de ontem");
+  return out;
+}
+__name(warnings, "warnings");
+async function care(env2, cleanup2) {
+  const say = /* @__PURE__ */ __name(async (found) => {
+    if (!found.length) return;
+    console.error(JSON.stringify({ event: "alert", found }));
+    const service = env2.ALERT_EMAIL && mailer(env2);
+    if (service) await service.send({ id: crypto.randomUUID(), from: env2.MAIL_FROM, to: env2.ALERT_EMAIL, subject: "Sprachio: precisa de aten\xE7\xE3o", html: "<p>" + found.map((f) => f.replace(/[<&]/g, "")).join("</p><p>") + "</p>", text: found.join("\n") }).catch((e) => console.error(JSON.stringify({ event: "alert_mail_failed", reason: String(e?.message).slice(0, 80) })));
+  }, "say");
+  const late = [], part = /* @__PURE__ */ __name(async (name, f) => {
+    try {
+      return await f();
+    } catch (e) {
+      late.push(name + " falhou: " + String(e?.message).slice(0, 80));
+    }
+  }, "part");
+  if (cleanup2) await part("Limpeza di\xE1ria", () => cleanup2(env2.DB));
+  await part("Apagar c\xF3pias vencidas", () => expire(env2));
+  await say([...await part("Confer\xEAncia di\xE1ria", () => warnings(env2)) || [], ...late.splice(0)]);
+  const saved = await part("C\xF3pia de seguran\xE7a", () => backup(env2));
+  if (saved) console.log(JSON.stringify(saved));
+  await say(late);
+}
+__name(care, "care");
 
 // src/worker.mjs
 var MAX_BODY = 256 * 1024;
@@ -54462,9 +54430,6 @@ async function runContract(app, env2, origin, part) {
       r = (await admin(M, "invite", { ...guest, email: "outra-" + run + "@example.test" })).data;
       ok2("without mail the admin gets the link once", /\/convite#token=[0-9a-f]{64}$/.test(r.link || ""));
       changes = {};
-      const again_ = [];
-      for (let i = 0; i < 6; i++) again_.push((await admin(M, "invite-resend", { id: r.id })).status);
-      ok2("one mailbox is not flooded with invitations", again_.join() === "200,200,200,200,200,429", again_);
       ok2("a cancelled invitation stops working", (await admin(M, "invite-cancel", { id: r.id })).data.state === "saved" && (await call(null, "POST", "auth/invite-accept", accept(r.link.split("token=")[1]))).status === 400);
       changes = { OPEN_SIGNUP: void 0 };
       ok2("without an invitation nobody opens an account", (await call(null, "POST", "auth/signup", { email: "z-" + run + "@example.test", password: PASS, name: "Z" })).data.error === "invite_only");
@@ -54489,8 +54454,8 @@ async function runContract(app, env2, origin, part) {
       ok2("erasure leaves a mark for restored copies", [...bucket.keys()].filter((k) => k.startsWith("erased/")).length === 1);
       ok2("closed request cannot run twice", (await admin(M, "close-request", { id: ticket, action: "complete" })).data.state === "unavailable");
       ok2("admin switches class AI off and on", (await admin(M, "class-ai", { id: klass.id, enabled: false })).data.state === "saved" && !await sql2("SELECT 1 x FROM ai_class_allowlist WHERE class_id=?1", klass.id).first() && (await admin(M, "class-ai", { id: klass.id, enabled: true })).data.state === "saved" && (await admin(M, "classes")).data.find((x) => x.id === klass.id).active === true);
-      const role = /* @__PURE__ */ __name(async (p, id, from2, to2) => {
-        const x = await admin(p, "role", { id, from: from2, to: to2 });
+      const role = /* @__PURE__ */ __name(async (p, id, from2, to) => {
+        const x = await admin(p, "role", { id, from: from2, to });
         return { data: x.status === 200 ? x.data.state : "denied" };
       }, "role");
       ok2("only an admin with second factor changes roles", (await role(A, A.id, "student", "teacher")).data === "denied" && (await role(T, A.id, "student", "teacher")).data === "denied");
@@ -54540,18 +54505,6 @@ async function runContract(app, env2, origin, part) {
       const from = /* @__PURE__ */ __name((ip, password) => call({}, "POST", "auth/login", { email: B.email, password }, { "cf-connecting-ip": ip }), "from");
       for (let i = 0; i < 10; i++) await from("2001:db8:1:2::" + i, "errada-123");
       ok2("wrong guesses block their own network, not the owner elsewhere", (await from("2001:db8:1:2:ffff::9", PASS)).status === 429 && (await from("198.51.100.7", PASS)).status === 200);
-      {
-        const ip = "198.51.100.9", key2 = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("link-ip:" + ip))).toString("hex"), bad3 = { token: "f".repeat(64), password: PASS, name: "x", faixa: "adulto" };
-        const hits = /* @__PURE__ */ __name(async () => (await sql2("SELECT hits FROM auth_rate WHERE key=?1", key2).first())?.hits || 0, "hits"), seenLinks = [];
-        for (const route2 of ["invite-check", "invite-accept", "reset-check", "reset", "email-confirm", "verify-email"]) {
-          const before2 = await hits(), open3 = await call(null, "POST", "auth/" + route2, bad3, { "cf-connecting-ip": ip }), counted = await hits() - before2;
-          await sql2("UPDATE auth_rate SET hits=300 WHERE key=?1", key2).run();
-          const shut = await call(null, "POST", "auth/" + route2, bad3, { "cf-connecting-ip": ip }), elsewhere = await call(null, "POST", "auth/" + route2, bad3, { "cf-connecting-ip": "203.0.113.9" });
-          await sql2("UPDATE auth_rate SET hits=1 WHERE key=?1", key2).run();
-          seenLinks.push([route2, open3.data.error, counted, shut.status, shut.data.error, elsewhere.data.error].join());
-        }
-        ok2("links of invitations and new passwords have a limit for each network", seenLinks.every((x) => x.endsWith(",invalid_token,1,429,too_many_attempts,invalid_token")), seenLinks);
-      }
       let turned = 0;
       for (let i = 0; i < 12; i++) if ((await from("198.51.100.8", PASS)).status !== 200) turned++;
       ok2("successful sign-ins never count as attempts", turned === 0, turned);
@@ -54568,30 +54521,6 @@ async function runContract(app, env2, origin, part) {
       }, "waitUntil") });
       await nightly;
       ok2("nightly job keeps a copy and warns the owner by mail", [...bucket.keys()].some((k) => k.startsWith("backup/")) && mails.some((m) => m.to === "dono@example.test" && /Segundo fator bloqueado/.test(m.text)), [...bucket.keys()]);
-      const alerts = /* @__PURE__ */ __name(() => mails.filter((m) => m.to === "dono@example.test" && m.subject === "Sprachio: teste de aviso"), "alerts"), older = /* @__PURE__ */ __name(() => sql2("UPDATE audit_logs SET created_at=?1 WHERE action='ALERT_TEST'", iso(Date.now() - 601e3)).run(), "older");
-      testEnv.ALERT_TEST = void 0;
-      const nowhere = [await admin(M, "alert-test", { ver: true }), await admin(M, "alert-test")].map((x) => x.data.state).join();
-      testEnv.ALERT_TEST = "yes";
-      ok2("no test warning outside the staging site", nowhere === "none,none" && !alerts().length && (await admin(M, "alert-test", { ver: true })).data.state === "ready" && !alerts().length, nowhere);
-      const proof = await admin(M, "alert-test"), soon = await admin(M, "alert-test");
-      ok2("a test warning goes to the owner only, once in ten minutes, and the answer never holds the address", proof.data.state === "mailed" && soon.data.state === "wait" && alerts().length === 1 && !/dono@/.test(JSON.stringify([proof.data, (await admin(M, "log")).data])), [proof, soon]);
-      ok2("only an administrator with a second factor may ask for it", (await admin(T, "alert-test")).status === 403 && (await call(null, "POST", "admin/alert-test", {})).status === 401 && alerts().length === 1);
-      await older();
-      const to = testEnv.ALERT_EMAIL;
-      testEnv.ALERT_EMAIL = void 0;
-      const off = await admin(M, "alert-test");
-      testEnv.ALERT_EMAIL = to;
-      await older();
-      const post = testEnv.EMAIL;
-      testEnv.EMAIL = { send: /* @__PURE__ */ __name(async () => {
-        throw new Error("no route to dono@example.test");
-      }, "send") };
-      const say = console.error, lines = [];
-      console.error = (x) => lines.push(x);
-      const failed = await admin(M, "alert-test");
-      console.error = say;
-      testEnv.EMAIL = post;
-      ok2("a test warning says when it is off or was refused, and the log keeps no address", off.data.state === "off" && failed.data.state === "failed" && lines.some((x) => /alert_mail_failed/.test(x)) && !lines.join().includes("dono@"), [off, failed, lines]);
       ok2("nightly job removes expired links", !await sql2("SELECT 1 x FROM verification WHERE id=?1", "velho-" + run).first());
       const day2 = iso().slice(0, 10), was = (await sql2("SELECT sent FROM mail_day WHERE day=?1", day2).first()).sent;
       const accepted = (await told(A.email, "accepted")).length;

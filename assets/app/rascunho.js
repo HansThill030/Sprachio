@@ -101,14 +101,6 @@ export function esquece(chave, texto) {
 const aguardaRascunho = chave => enviando.get(fila(eu.id, 'texto:' + chave))?.catch(() => {});
 // Before a text is finished: the last words go up, so that the site drops this draft and not an older one.
 export const confirmaRascunho = chave => sobeChave('texto:' + chave).catch(() => {});
-// The start page knows every draft of the site. A copy here that the site no longer has was finished or thrown away elsewhere.
-export function arruma(escritos) {
-  if (escritos.length >= 30) return; // the list may go on
-  for (const k of local.chaves()) {
-    const v = k.startsWith('texto:') && local.ler(k);
-    if (v && !v.falta && !(Date.now() - Date.parse(v.base) < 60000) && !escritos.some(r => 'texto:' + r.chave === k)) local.tirar(k);
-  }
-}
 export async function apaga(chave, base) {
   const k = 'texto:' + chave;
   await aguardaRascunho(chave);
@@ -119,7 +111,7 @@ export async function apaga(chave, base) {
 
 // Keeps a value: at once here, some seconds later on the server. `estado` tells the page in words.
 const abertas = new Map();
-export function guarda(k, estado, briga, base0, outraAba) {
+export function guarda(k, estado, briga, base0) {
   abertas.get(k)?.(); // the same text drawn again on this page: the one before stops
   const editor = novoId();
   const inicial = comRevisao(k);
@@ -156,10 +148,8 @@ export function guarda(k, estado, briga, base0, outraAba) {
     }
   };
   const volta = () => sobeEste(), some = () => { if (document.visibilityState === 'hidden') sobeEste(); };
-  // The same text open in two tabs: the one behind follows, so that it never writes an old text over the new one.
-  const ouve = ev => { if (ev.key === 'sprachio:' + eu.id + ':' + k && ev.newValue) outraAba?.(JSON.parse(ev.newValue)); };
-  addEventListener('online', volta); addEventListener('storage', ouve); document.addEventListener('visibilitychange', some);
-  const para = () => { vivo = false; clearTimeout(relogio); removeEventListener('online', volta); removeEventListener('storage', ouve); document.removeEventListener('visibilitychange', some); if (abertas.get(k) === larga) abertas.delete(k); saida.limpar = saida.limpar.filter(f => f !== larga); };
+  addEventListener('online', volta); document.addEventListener('visibilitychange', some);
+  const para = () => { vivo = false; clearTimeout(relogio); removeEventListener('online', volta); document.removeEventListener('visibilitychange', some); if (abertas.get(k) === larga) abertas.delete(k); saida.limpar = saida.limpar.filter(f => f !== larga); };
   const larga = () => { para(); sobeEste(); };
   abertas.set(k, larga); saida.limpar.push(larga);
   return {
@@ -261,31 +251,32 @@ export function duas({ chave, agora, outra, segue, usa, mostra = t => t, une = j
 }
 
 // The writing field, with count and state. Browser corrections are off: the text has to be the pupil's own.
-export function editor({ chave, titulo, dados = {}, texto = '', min = 0, rotulo = 'Seu texto', altura = 12, muda, outra, trava }) {
+export function editor({ chave, titulo, dados = {}, texto = '', min = 0, rotulo = 'Seu texto', altura = 12, muda, outra }) {
   const id = 'texto', conta = h('span', { id: id + '-conta' }), estado = h('span', { role: 'status', class: 've-guardado' }), faixa = avisoOffline();
   const e = h('textarea', { id, lang: 'de', rows: altura, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', autocomplete: 'off', maxlength: 20000, 'aria-describedby': id + '-conta', 'data-gramm': 'false', value: texto });
   const contar = () => { const n = palavras(e.value); conta.textContent = plural(n, 'palavra', 'palavras') + (min ? ' · mínimo ' + min : ''); return n; };
-  let extra = dados, fechado = false;
+  let extra = dados;
   const lugar = h('div', { hidden: true });
   const poeTexto = t => { e.value = t; contar(); poe(); g.agora(); muda?.(t); };
   const guardadas = versoes({ chave, agora: () => e.value, usa: poeTexto });
   const briga = async v => {
     if (!v) { const s = await app('escrito', { chave }).catch(() => null); if (!s) return false; v = { ...s, base: s.atualizado_em }; }
-    if (lugar.hidden) { lugar.hidden = false; fechado = e.readOnly; if (trava) e.readOnly = true; }
+    lugar.hidden = false;
     troca(lugar, duas({ chave, agora: () => e.value, outra: v.texto, usa(t, junto) { e.value = t; if (!junto) extra = v.dados; },
-      async segue() { lugar.hidden = true; lugar.replaceChildren(); e.readOnly = fechado; g.segue(v.base); contar(); poe(); e.focus(); await g.agora(); guardadas.ve(); } }));
+      async segue() { lugar.hidden = true; lugar.replaceChildren(); g.segue(v.base); contar(); poe(); e.focus(); await g.agora(); guardadas.ve(); } }));
   };
-  const outraAba = v => { if (g.cruzou(v) && !v.texto.startsWith(e.value)) separa(chave, e.value).then(guardadas.ve); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
-  const g = guarda('texto:' + chave, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga, undefined, outraAba);
+  const g = guarda('texto:' + chave, (t, como) => { estado.textContent = t; faixa.hidden = como !== 'offline'; }, briga);
   const poe = () => g.por({ titulo, dados: extra, texto: e.value });
   e.addEventListener('input', () => { contar(); poe(); estado.textContent = 'Guardando…'; muda?.(e.value); });
   e.addEventListener('blur', () => g.agora());
   contar();
   if (outra) { g.pausa(); briga(outra); }
+  // The same text open in two tabs: the one behind follows, so that it never writes an old text over the new one.
+  const outraAba = ev => { if (ev.key !== 'sprachio:' + eu.id + ':texto:' + chave || !ev.newValue) return; const v = JSON.parse(ev.newValue); if (g.cruzou(v) && !v.texto.startsWith(e.value)) separa(chave, e.value).then(guardadas.ve); g.adota(v); extra = v.dados; if (v.texto !== e.value) { e.value = v.texto; contar(); } };
+  addEventListener('storage', outraAba); saida.limpar.push(() => removeEventListener('storage', outraAba));
   const raiz = h('div', { class: 've-pilha' }, faixa, lugar, h('div', { class: 've-campo' }, h('label', { for: id }, rotulo), e, h('div', { class: 've-conta' }, conta, estado)));
   return {
     raiz, guardadas: guardadas.raiz, entrada: e, palavras: () => palavras(e.value), texto: () => e.value, agora: g.agora, para: g.para, faixa,
-    emDisputa: () => !lugar.hidden,
     escolhaPendente() {
       if (lugar.hidden) return false;
       lugar.querySelector('button')?.focus();
