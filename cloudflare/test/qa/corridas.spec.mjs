@@ -318,6 +318,7 @@ test('the clock of an exam waits while the text is being handed in', async ({ pa
   await botao(page, 'Conferir e entregar').click();
   qa.falha({ caminho: '/entregar', espera: 4000 }); await botao(page, 'Entregar ao professor').click();
   await page.waitForTimeout(500); await page.clock.runFor(20000); // the time is over in the middle of it
+  console.log('PROVA h1', await page.locator('h1').innerText(), 'resta', await resta(page).catch(String), JSON.stringify(qa.pedidos.slice(-6)), (await page.locator('main').innerText()).slice(0, 200).replaceAll('\n', ' / '));
   expect(await page.locator('h1').innerText()).toBe('Conferir e entregar'); await expect(page.locator('h1')).toHaveText('Simulado entregue', { timeout: 10000 });
   await page.clock.runFor(31000); await page.waitForTimeout(500); expect(await rascunhos()).toEqual([]);
 });
