@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-const src = f => new URL('../src/' + f, import.meta.url).pathname, run = new URL('./run.mjs', import.meta.url).pathname, aula = new URL('./aula.mjs', import.meta.url).pathname;
+const src = f => new URL('../src/' + f, import.meta.url).pathname, run = new URL('./run.mjs', import.meta.url).pathname, aula = new URL('./aula.mjs', import.meta.url).pathname, inst = new URL('./instituicoes.mjs', import.meta.url).pathname;
+const LAST = "BEGIN SELECT RAISE(ABORT,'the tie is in use'); END;";
 const MUTANTS = [
   ['worker.mjs', "request.headers.get('origin') !== url.origin", 'false', 'CSRF origin check'],
   ['worker.mjs', "if (!actor) fail(401, 'authentication_required');", 'if (!actor) return [];', 'login required'],
@@ -49,7 +50,7 @@ const MUTANTS = [
   ['ai.mjs', '!asked && BUSY.test(e?.message)', '!asked', 'only a busy service is asked again'],
   ['school.mjs', "NOT EXISTS(' + running('?4', '?7') + ') AND ", "?4=?4 AND ?7=?7 AND ", 'one practice request at a time'],
   ['ai.mjs', "{ role: 'system', content: RULES }, ", '', 'system rules'],
-  ['admin.mjs', "if (actor.role !== 'admin') fail(403, 'denied');", '', 'admin operations'],
+  ['admin.mjs', "if (actor.role !== 'admin' && !(actor.staff && INSTITUTION.has(name) && await runsOne(c.db, actor))) fail(403, 'denied');", '', 'admin operations'],
   ['admin.mjs', "if (erase && r.role !== 'student') return { state: 'blocked' };", '', 'staff not erased'],
   ['mail.mjs', 'WHERE sent<?2 ', 'WHERE ?2>0 ', 'mail kept for accounts'],
   ['admin.mjs', "if (erase) await c.env.STORAGE?.put('erased/' + r.user_id, at);", '', 'erased people stay erased'],
@@ -120,6 +121,27 @@ const MUTANTS = [
   ['admin.mjs', "correcoes: ' AND ' + taught('correcoes.entrega_id')", "correcoes: ''", 'remarks of a class that changed hands stay out of the download', 1],
   ['admin.mjs', " AND state='published' AND \" + taught('delivery_id')", " AND state='published'\"", 'published feedback of it as well', 1],
   ['school.mjs', 'AND professor_id=?2 AND arquivada_em IS NULL', 'AND professor_id=?2', 'an archived class stays closed', 1],
+  // institutions
+  ['school.mjs', "AND papel='admin' AND ate IS NULL)`", "AND papel='admin')`", 'the tie of an administrator ended', 2],
+  ['school.mjs', "AND papel='admin' AND ate IS NULL)`", 'AND ate IS NULL)`', 'a teacher is no administrator of the institution', 2],
+  ['school.mjs', "`${column} IN ${runs(actor)}`", "'1'", 'an administrator of one institution stays inside it', 2],
+  ['school.mjs', "AND v.instituicao_id IN ${runs(actor)})`", ')`', 'people of the other institution', 2],
+  ['school.mjs', "own.includes(chosen) ? chosen : fail(403, 'denied')", 'chosen', 'the browser does not choose the institution', 2],
+  ['school.mjs', "own.length > 1 ? fail(400, 'institution_required') : own[0] ?? null", 'own[0] ?? null', 'a teacher of two says which', 2],
+  ['school.mjs', "(EXISTS(SELECT 1 FROM turmas WHERE professor_id=?1) OR EXISTS(SELECT 1 FROM vinculos WHERE user_id=?1 AND papel<>'student' AND ate IS NULL))", '(EXISTS(SELECT 1 FROM turmas WHERE professor_id=?1))', 'staff of an institution keeps the role with the second factor', 2],
+  ['admin.mjs', 'INSTITUTION.has(name) && ', '', 'operations that belong to the site', 2],
+  ['admin.mjs', "'close-request', 'vinculo-encerrar']);", "'close-request']);", 'six digits before a tie ends', 2],
+  ['admin.mjs', "\"papel<>'admin' AND \" + inside(a, 'instituicao_id')", "inside(a, 'instituicao_id')", 'administrators are ended by the site', 2],
+  ['admin.mjs', "if (!where && await c.db", 'if (await c.db', 'who has an account is not told to an institution', 2],
+  ['admin.mjs', 'WHERE email=?1 AND instituicao_id IS ?3 AND', 'WHERE email=?1 AND ?3 IS ?3 AND', 'nor who else invited the person', 2],
+  ['auth.mjs', "a?.id !== has.id || ", '', 'the link of an invitation ties only the person it was written to', 2],
+  ['auth.mjs', "(i.papel === 'student' ? 'student' : 'teacher') !== a.role", 'false', 'an invitation never changes a role', 2],
+  ['auth.mjs', "  if (a.staff && a.aal < 2) fail(403, 'mfa_required');\n  if (i.papel", '  if (i.papel', 'a teacher accepts with the second factor', 2],
+  ['auth.mjs', "    if (faixa === 'menor' && !i.autorizado_em) fail(403, 'guardian_required');\n  }", '  }', 'a minor with an account needs the guardian too', 2],
+  ['aula.mjs', "a.id, nome, nivel, codigo, iso(), onde)", 'a.id, nome, nivel, codigo, iso(), null)', 'a class belongs to the institution of its teacher', 2],
+  ['aula.mjs', "...(b.acao === 'aceitar' ?", '...(false ?', 'the tie goes when the acceptance is taken back', 2],
+  ['data.mjs', "NOT EXISTS(SELECT 1 FROM vinculos v WHERE v.user_id=?1 AND v.papel='teacher' AND v.ate IS NULL)", '1', 'no class without home through the older route', 2],
+  ...['turma_nova', 'turma_professor', 'turma_fica', 'turma_avisos', 'lugar_vinculo', 'vinculo_papel', 'perfil_papel', 'vinculo_fixo', 'vinculo_turmas', 'vinculo_lugares', 'vinculo_apagado'].map(n => ['../migrations/0009_institutions.sql', LAST, LAST + '\nDROP TRIGGER ' + n + ';', 'rule of the database: ' + n, 2]),
   ['data.mjs', 'AND o.professor_id=?1 AND o.arquivada_em IS NULL', 'AND o.professor_id=?1', 'no tasks for an archived class', 1],
   ['data.mjs', ' JOIN turmas o ON o.id=k.turma_id AND o.arquivada_em IS NULL', '', 'no texts for an archived class', 1],
   ['admin.mjs', "if (c.env.ALERT_TEST !== 'yes') return { state: 'none' };", '', 'the test warning stays on the staging site'],
@@ -131,10 +153,10 @@ const MUTANTS = [
   ['auth.mjs', "'DELETE FROM verification WHERE identifier IN(?1,?2)')", "'DELETE FROM verification WHERE identifier=?1 AND ?2=?2')", 'so does a new password', 1]
 ];
 const only = process.env.ONLY; // ONLY=aula: the second half alone
-if (!only && spawnSync(process.execPath, [run]).status !== 0 || spawnSync(process.execPath, [aula]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
+if (!only && spawnSync(process.execPath, [run]).status !== 0 || spawnSync(process.execPath, [aula]).status !== 0 || spawnSync(process.execPath, [inst]).status !== 0) { console.log('The unchanged code fails the contract; fix that first.'); process.exit(1); }
 let survived = 0, count = 0;
 for (const [file, from, to, name, later] of MUTANTS) {
-  const test = later || file === 'aula.mjs' ? aula : run;
+  const test = later === 2 ? inst : later || file === 'aula.mjs' ? aula : run;
   if (only && test !== aula) continue;
   count++;
   const path = src(file), original = readFileSync(path, 'utf8');

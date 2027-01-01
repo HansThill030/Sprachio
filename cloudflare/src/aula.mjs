@@ -397,10 +397,10 @@ const teacher = {
   },
   /* classes */
   async 'turma-criar'(c, a, b) {
-    const nome = text(b.nome, 80).trim(), nivel = level(b.nivel), id = uuid(b.id);
+    const nome = text(b.nome, 80).trim(), nivel = level(b.nivel), id = uuid(b.id), onde = await school.home(c.db, a, 'teacher', b.instituicao);
     for (let i = 0; i < 5; i++) {
       const codigo = CODE();
-      const r = await q(c, 'INSERT INTO turmas(id,professor_id,nome,nivel,codigo,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS(SELECT 1 FROM turmas WHERE codigo=?5) ON CONFLICT DO NOTHING', id, a.id, nome, nivel, codigo, iso()).run();
+      const r = await q(c, 'INSERT INTO turmas(id,professor_id,nome,nivel,codigo,created_at,instituicao_id) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS(SELECT 1 FROM turmas WHERE codigo=?5) ON CONFLICT DO NOTHING', id, a.id, nome, nivel, codigo, iso(), onde).run();
       if (r.meta.changes) return { id, codigo };
       const had = await q(c, 'SELECT codigo FROM turmas WHERE id=?1 AND professor_id=?2', id, a.id).first();
       if (had) return { id, codigo: had.codigo };
@@ -431,13 +431,15 @@ const teacher = {
     const t = await mine(c, a, b.turma), aluno = uuid(b.aluno), action = { aceitar: 'CLASS_ACCEPT', recusar: 'CLASS_REFUSE', tirar: 'CLASS_REMOVE_MEMBER' }[b.acao] || bad();
     const last = await q(c, "SELECT action,created_at FROM audit_logs WHERE actor_id=?1 AND target_user_id=?2 AND json_extract(metadata,'$.turma_id')=?3 ORDER BY created_at DESC,rowid DESC LIMIT 1", a.id, aluno, t.id).first();
     if (last?.action !== action || last.created_at < iso(Date.now() - 600000)) fail(409, 'too_late');
-    const member = 'EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)', now = iso();
+    const member = 'EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)', now = iso(), seat = await q(c, 'SELECT joined_at FROM turma_membros WHERE turma_id=?1 AND user_id=?2', t.id, aluno).first();
     const [r] = await c.db.batch([
       b.acao === 'tirar' ? q(c, "INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING", t.id, aluno, now)
         : q(c, 'INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE ' + (b.acao === 'aceitar' ? member : 'NOT ' + member) + ' ON CONFLICT DO NOTHING', t.id, aluno, now),
       audit(c, a.id, 'CLASS_UNDO', aluno, { turma_id: t.id, acao: b.acao }),
       b.acao === 'tirar' ? q(c, 'DELETE FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno)
         : q(c, 'DELETE FROM turma_membros WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno),
+      // The tie to the institution that began with this seat goes with it, unless another class of it holds on.
+      ...(b.acao === 'aceitar' ? [q(c, "DELETE FROM vinculos WHERE changes()=1 AND user_id=?1 AND instituicao_id=?2 AND papel='student' AND ate IS NULL AND desde=?3 AND NOT EXISTS(SELECT 1 FROM turma_membros m JOIN turmas x ON x.id=m.turma_id WHERE m.user_id=?1 AND x.instituicao_id=?2)", aluno, t.instituicao_id, seat?.joined_at ?? null)] : []),
       // Only the notice of the answer taken back, and only if this undo is the one that put the request back.
       q(c, 'DELETE FROM avisos WHERE user_id=?1 AND tipo=?2 AND criado_em>?3 AND titulo=?4 AND EXISTS(SELECT 1 FROM turma_pedidos WHERE turma_id=?5 AND user_id=?1 AND created_at=?6)', aluno, b.acao === 'aceitar' ? 'aceito' : 'recusa', iso(Date.now() - 600000), b.acao === 'aceitar' ? 'Você entrou na ' + t.nome : 'A ' + t.nome + ' não aceitou seu pedido', t.id, now)
     ]);
@@ -514,6 +516,7 @@ const teacher = {
   }
 };
 
+export const APP = { all: Object.keys(all), pupil: Object.keys(pupil), teacher: Object.keys(teacher) };
 const READS = new Set(['avisos', 'conta', 'painel', 'tarefa', 'escrito', 'progresso', 'texto', 'cartoes', 'entrega', 'turma', 'aluno', 'atividade', 'analise', 'versoes']);
 export async function appRoute(c, actor, name, body) {
   if (c.request.method !== 'POST') fail(405, 'method_not_allowed');

@@ -25,7 +25,7 @@ const ownsClass = "EXISTS(SELECT 1 FROM turmas o WHERE o.id=t.turma_id AND o.pro
 const inClass = 'EXISTS(SELECT 1 FROM turma_membros m WHERE m.turma_id=t.turma_id AND m.user_id=?1)';
 const personal = cols => ({ cols, read: own });
 
-const TABLES = {
+export const TABLES = {
   perfis: {
     cols: ['user_id', 'nome', 'role'],
     read: a => a.staff && a.aal === 2 ? '(t.user_id=?1 OR EXISTS(SELECT 1 FROM turma_membros m JOIN turmas o ON o.id=m.turma_id WHERE m.user_id=t.user_id AND o.professor_id=?1))' : 't.user_id=?1'
@@ -37,7 +37,8 @@ const TABLES = {
     insert: {
       fields: { id: uuid, professor_id: uuid, nome: text(120), codigo: v => /^[A-Z0-9]{6}$/.test(v) ? v : bad() },
       stamps: ['created_at'],
-      check: (a, r) => a.staff && r.professor_id === a.id
+      check: (a, r) => a.staff && r.professor_id === a.id,
+      where: "NOT EXISTS(SELECT 1 FROM vinculos v WHERE v.user_id=?1 AND v.papel='teacher' AND v.ate IS NULL)" // this old way knows no institution
     }
   },
   turma_membros: {

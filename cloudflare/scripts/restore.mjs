@@ -8,7 +8,7 @@ import { emptyTarget } from './migrate.mjs';
 import { SKIP } from '../src/care.mjs';
 import { ERASE } from '../src/erase.mjs';
 
-const YOUNG = ['avisos', 'convites', 'correcoes', 'escritos', 'versoes']; // copies made before migrations 0007 and 0008 do not have them
+const YOUNG = ['avisos', 'convites', 'correcoes', 'escritos', 'instituicoes', 'versoes', 'vinculos']; // copies made before migrations 0007 to 0009 do not have them
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -31,8 +31,10 @@ export function restore({ counts, tables }, erased = []) {
   const parents = n => db.prepare(`PRAGMA foreign_key_list("${n}")`).all().map(f => f.table).filter(t => t !== n), order = [];
   const visit = n => { if (!order.includes(n) && tables[n]) { parents(n).forEach(visit); if (!order.includes(n)) order.push(n); } };
   for (const n of Object.keys(tables)) { if (!known.includes(n)) throw new Error('Unknown table ' + n); visit(n); }
-  const sql = [...[...order].reverse().map(n => `DELETE FROM "${n}";`), // the migrations themselves may have put rows in
-    ...order.flatMap(n => tables[n].flatMap(r => insert(n, r)))];
+  // The rows are history and come in any order: the rules between them wait outside and come back at the end.
+  const rules = db.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name").all();
+  const sql = [...rules.map(r => `DROP TRIGGER "${r.name}";`), ...[...order].reverse().map(n => `DELETE FROM "${n}";`), // the migrations themselves may have put rows in
+    ...order.flatMap(n => tables[n].flatMap(r => insert(n, r))), ...rules.map(r => r.sql + ';')];
   for (const s of sql) db.exec(s);
   for (const n of order) if (db.prepare(`SELECT count(*) n FROM "${n}"`).get().n !== counts[n]) throw new Error('Count differs: ' + n);
   const again = erased.map(e => e.trim().replace(/^erased\//, '')).filter(Boolean).flatMap(id => {

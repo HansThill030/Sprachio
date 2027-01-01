@@ -13,6 +13,24 @@ const audit = (db, actor, action, target, metadata) =>
   db.prepare('INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1')
     .bind(crypto.randomUUID(), actor, action, target, JSON.stringify(metadata), iso());
 
+/* ---------- Institutions ---------- */
+// The one rule of who reaches what. An administrator of the site reaches every institution; one of an institution only its own,
+// and that is asked inside each statement, of the living tie, never of the browser. actor.id comes from the session.
+const literal = id => UUID.test(id) ? `'${id}'` : fail(403, 'denied');
+const runs = actor => `(SELECT instituicao_id FROM vinculos WHERE user_id=${literal(actor.id)} AND papel='admin' AND ate IS NULL)`;
+export const inside = (actor, column) => actor.role === 'admin' ? '1' : `${column} IN ${runs(actor)}`;
+export const tiedTo = (actor, user, role) => actor.role === 'admin' ? '1' : `EXISTS(SELECT 1 FROM vinculos v WHERE v.user_id=${user} AND v.ate IS NULL${role ? ` AND v.papel='${role}'` : ''} AND v.instituicao_id IN ${runs(actor)})`;
+export const runsOne = async (db, actor) => !!await db.prepare('SELECT 1 x WHERE EXISTS' + runs(actor)).first();
+// For what is made new: the institution of the person in this role. The browser may only choose between several of their own.
+export async function home(db, actor, role, chosen) {
+  const own = (await db.prepare('SELECT instituicao_id id FROM vinculos WHERE user_id=?1 AND papel=?2 AND ate IS NULL').bind(actor.id, role).all()).results.map(r => r.id);
+  if (chosen !== undefined) return own.includes(chosen) ? chosen : fail(403, 'denied');
+  return own.length > 1 ? fail(400, 'institution_required') : own[0] ?? null;
+}
+// In an UPDATE of turmas: ?2 may teach this class. The database refuses the rest anyway; this makes an answer of it.
+export const mayTeach = `(professor_id=?2 OR CASE WHEN instituicao_id IS NULL THEN NOT EXISTS(SELECT 1 FROM vinculos v WHERE v.user_id=?2 AND v.papel='teacher' AND v.ate IS NULL)
+  ELSE EXISTS(SELECT 1 FROM vinculos v WHERE v.user_id=?2 AND v.papel='teacher' AND v.ate IS NULL AND v.instituicao_id=turmas.instituicao_id) END)`;
+
 /* ---------- Classes and roles ---------- */
 export async function joinClass(db, actor, code) {
   if (actor.role !== 'student') return 'denied';
@@ -80,7 +98,7 @@ export async function changeRole(db, actor, target, expected, next) {
   if (actor.role !== 'admin' || actor.aal < 2 || !UUID.test(target || '') || target === actor.id || !roles.includes(expected) || !roles.includes(next) || expected === next) return 'denied';
   const row = await db.prepare('SELECT role FROM perfis WHERE user_id=?1').bind(target).first();
   if (row?.role !== expected) return 'unavailable';
-  const ties = next === 'student' ? 'EXISTS(SELECT 1 FROM turmas WHERE professor_id=?1)' : 'EXISTS(SELECT 1 FROM turma_membros WHERE user_id=?1)';
+  const ties = next === 'student' ? "(EXISTS(SELECT 1 FROM turmas WHERE professor_id=?1) OR EXISTS(SELECT 1 FROM vinculos WHERE user_id=?1 AND papel<>'student' AND ate IS NULL))" : 'EXISTS(SELECT 1 FROM turma_membros WHERE user_id=?1)';
   const [changed] = await db.batch([
     db.prepare("UPDATE perfis SET role=?3,updated_at=?4 WHERE user_id=?1 AND role=?2 AND EXISTS(SELECT 1 FROM perfis WHERE user_id=?5 AND role='admin') AND NOT " + ties).bind(target, expected, next, iso(), actor.id),
     audit(db, actor.id, 'ROLE_CHANGE', target, { previous_role: expected, new_role: next }),

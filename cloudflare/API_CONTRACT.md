@@ -29,6 +29,10 @@ Mesma origem, JSON, cookie de sessão. Toda escrita exige `Origin` igual ao do s
 | `POST practice` | com consentimento. `{nivel, enunciado, texto}` ou `{images}`; as instruções para o modelo ficam no servidor, e um `prompt` é recusado | `gemini-proxy` |
 | `GET export` | o próprio | pedido manual; inclui o registro da conta, sem o nome de outras pessoas |
 | `POST admin/*` (2F) | admin | SQL manual |
+| `POST admin/*` (2F), parte | administrador de instituição, só na dele | `users`, `user`, `teachers`, `invite*`, `class*` menos `class-ai`, `log`, `vinculo-encerrar` com os seis números. Resto: 403 |
+| `POST admin/vinculo-encerrar` `{id}` | os dois | `saved`, `blocked` (ainda tem turmas), `unavailable` |
+| `POST app/turma-criar` `{instituicao?}` | professor | sem vínculo: turma solta, como antes. Um vínculo: daquela instituição. Dois ou mais: precisa dizer qual (`institution_required`) |
+| `POST auth/invite-accept` | quem tem conta e está dentro dela | convite de instituição: liga a conta que já existe. Sem entrar antes: `account_exists` |
 
 ## Telas novas: `POST app/<nome>`
 

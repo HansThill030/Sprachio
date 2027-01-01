@@ -27,6 +27,21 @@ Voltar tudo: os dois comandos abaixo com esses valores.
 
 Depois de qualquer volta, conferir na versão no ar: `AI_DAILY_NEURONS` é `0`. No site definitivo a cota também é `0` no arquivo de configuração; antes faltava a linha, e faltar queria dizer ligada.
 
+## Depois da migração 0009 (instituições)
+
+A 0009 só acrescenta. Voltar o código não pede voltar o banco. **Mas o banco caber não prova que a volta é segura**, então a volta foi testada com o mesmo teste de isolamento, duas instituições inventadas e 672 tentativas de fora:
+
+| Banco | Para onde voltar |
+|---|---|
+| nenhuma instituição criada | qualquer versão da tabela abaixo, com a regra da IA acima |
+| **uma instituição ou mais** | **só `74bf611` (`preparo/v60-estabilizacao`) ou mais nova.** A 60 e as anteriores não passaram em tudo |
+
+Conferir antes: `SELECT count(*) FROM instituicoes`. O teste roda a cada envio contra `74bf611`; se o ponto de volta mudar, mudar também em `cloudflare.yml`.
+
+Durante a volta, administrador de instituição vira professor comum, e ninguém convida para uma instituição. Turmas, entregas e aceites continuam.
+
+Desfazer a 0009 de verdade só com o marcador do D1 tirado antes dela: perde o que veio depois.
+
 ## Código, cerca de 1 segundo
 
     npx wrangler rollback <versão>

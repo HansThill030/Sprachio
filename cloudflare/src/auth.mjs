@@ -261,6 +261,28 @@ const inviteOf = async (c, token) => {
   return row || fail(400, 'invalid_token');
 };
 
+// An institution invited somebody who already has an account: signed in to it, they accept and keep the one they have.
+// The link alone opens nothing, and an invitation never changes the role of an account.
+async function tie(c, b, i, has) {
+  const a = await loadActor(c);
+  if (a?.id !== has.id || (i.papel === 'student' ? 'student' : 'teacher') !== a.role) fail(409, 'account_exists');
+  if (a.staff && a.aal < 2) fail(403, 'mfa_required');
+  if (i.papel === 'student') {
+    const faixa = has.faixa || b.faixa;
+    if (!['adulto', 'menor'].includes(faixa)) fail(400, 'invalid_field');
+    if (faixa === 'menor' && !i.autorizado_em) fail(403, 'guardian_required');
+  }
+  const now = iso(), won = 'EXISTS(SELECT 1 FROM convites WHERE id=?1 AND aceito_em=?2)';
+  const [done] = await c.db.batch([
+    c.db.prepare('UPDATE convites SET aceito_em=?2 WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL').bind(i.id, now),
+    c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'TIE_ACCEPT',?2,?3,?4 WHERE changes()=1").bind(crypto.randomUUID(), a.id, JSON.stringify({ instituicao: i.instituicao_id, papel: i.papel }), now),
+    c.db.prepare('INSERT INTO vinculos(user_id,instituicao_id,papel,desde) SELECT ?3,?4,?5,?2 WHERE ' + won + ' ON CONFLICT DO NOTHING').bind(i.id, now, a.id, i.instituicao_id, i.papel),
+    c.db.prepare('DELETE FROM verification WHERE identifier=?3 AND ' + won).bind(i.id, now, 'invite:' + i.id)
+  ]);
+  if (done.meta.changes !== 1) fail(400, 'invalid_token');
+  return { user: publicUser(a), aal: a.aal };
+}
+
 /* ---------- Routes ---------- */
 const routes = {
   // Accounts begin with an invitation of the school (invite-accept). OPEN_SIGNUP=yes opens this door and the one through Google.
@@ -382,7 +404,9 @@ const routes = {
     return { email: i.email, papel: i.papel, vence_em: i.vence_em, autorizado: !!i.autorizado_em };
   },
   async 'invite-accept'(c, b) {
-    const i = await inviteOf(c, b.token), nome = typeof b.name === 'string' ? b.name.trim() : '', student = i.papel === 'student';
+    const i = await inviteOf(c, b.token), has = i.instituicao_id && await c.db.prepare('SELECT u.id,p.role,p.faixa FROM "user" u JOIN perfis p ON p.user_id=u.id WHERE u.email=?1').bind(i.email).first();
+    if (has) return tie(c, b, i, has);
+    const nome = typeof b.name === 'string' ? b.name.trim() : '', student = i.papel === 'student';
     if (!nome || nome.length > 80) fail(400, 'invalid_name');
     if (student && !['adulto', 'menor'].includes(b.faixa)) fail(400, 'invalid_field');
     if (student && b.faixa === 'menor' && !i.autorizado_em) fail(403, 'guardian_required');
@@ -393,6 +417,7 @@ const routes = {
       c.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) SELECT ?1,?2,?3,1,?4,?4 WHERE EXISTS(SELECT 1 FROM convites WHERE id=?5 AND aceito_em IS NULL AND cancelado_em IS NULL) ON CONFLICT DO NOTHING').bind(id, nome, i.email, now, i.id),
       c.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT ?2,?1,'credential',?1,?3,?4,?4 WHERE " + won).bind(id, crypto.randomUUID(), hash, now),
       c.db.prepare('INSERT INTO perfis(user_id,nome,role,updated_at,ultima_entrada,faixa,autorizacao) SELECT ?1,?2,?3,?4,?4,?5,?6 WHERE ' + won).bind(id, nome, i.papel, now, student ? b.faixa : 'adulto', student && b.faixa === 'menor' ? JSON.stringify({ conferido_por: i.autorizado_por, em: i.autorizado_em }) : null),
+      c.db.prepare('INSERT INTO vinculos(user_id,instituicao_id,papel,desde) SELECT ?1,?2,?3,?4 WHERE ?2 IS NOT NULL AND ' + won).bind(id, i.instituicao_id, i.papel, now),
       c.db.prepare('UPDATE convites SET aceito_em=?2 WHERE id=?3 AND ' + won).bind(id, now, i.id),
       c.db.prepare('DELETE FROM verification WHERE identifier=?2 AND ' + won).bind(id, 'invite:' + i.id)
     ]);

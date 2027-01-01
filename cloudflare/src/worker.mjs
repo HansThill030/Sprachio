@@ -52,7 +52,7 @@ async function aiRoute(c, actor, practice) {
   }
   return aiHandler(c, actor, body?.request_id, images)(new Request(c.url, { method: 'POST', headers, body: JSON.stringify(body) }));
 }
-const RPC = {
+export const RPC = {
   sprach_join_class: (c, a, b) => school.joinClass(c.db, a, b?.p_code),
   sprach_class_requests: (c, a, b) => school.classRequests(c.db, a, b?.p_turma),
   async sprach_answer_request(c, a, b) {

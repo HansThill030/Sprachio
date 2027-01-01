@@ -29,6 +29,15 @@ jobs:
         run: node cloudflare/test/aula.mjs
       - name: The whole way through Google, with an invented answer
         run: node cloudflare/test/google.mjs
+      - name: Institutions, everybody against every route
+        run: node cloudflare/test/instituicoes.mjs
+      - name: The same on the D1 engine, migrated by wrangler
+        run: REAL_D1=1 node cloudflare/test/instituicoes.mjs
+      - name: The same against the version to go back to, on the database of this one
+        env: { VOLTA: 74bf611eccb66295a9d65dc127001b910cda93cd } # ROLLBACK.md; change both together
+        run: |
+          git fetch -q --depth=1 origin "$VOLTA" && mkdir -p cloudflare/.local/volta && git archive "$VOLTA" cloudflare supabase | tar -x -C cloudflare/.local/volta
+          CODE="$PWD/cloudflare/.local/volta/cloudflare/src/worker.mjs" node cloudflare/test/instituicoes.mjs
       - name: Draft synchronization
         run: node cloudflare/test/drafts.mjs
       - name: Migration rehearsal

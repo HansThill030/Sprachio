@@ -23,6 +23,8 @@
 | V1 | **Feito em 01/01:** versão 60 na homologação | — | — |
 | V2 | Conferir a candidata contra o relatório completo da auditoria da 53, que não chegou a quem programou | D envia, T confere | fechar a auditoria |
 | V3 | Por quanto tempo guardar o rascunho de uma tarefa que não existe mais. Hoje fica até a pessoa apagar | D, com P2 | dados reais |
+| E1 | Etapa 1, base de instituições: pronta no ramo `preparo/etapa-1`, **não publicada**. Nenhuma tela muda | D autoriza | etapa 2 |
+| E2 | Ordem para publicar: primeiro `preparo/v60-estabilizacao`, depois a etapa 1. A primeira é o ponto de volta da segunda | T com D | publicar a etapa 1 |
 | V4 | **Consertado, não publicado** (`preparo/v60-estabilizacao`): a página travava em "Carregando…" quando os arquivos de duas versões se misturavam. Agora abre de novo sozinha, uma vez; se não bastar, diz e dá o botão | T | próxima versão |
 | V6 | **Consertado, não publicado:** a seta de voltar saía da aplicação em todas as telas, não só na Conta | T | próxima versão |
 | V7 | **Consertado, não publicado:** botão dos e-mails no Outlook clássico. São 14 modelos, 9 têm botão. Falta ver num Outlook de verdade | T, depois D | próxima versão |

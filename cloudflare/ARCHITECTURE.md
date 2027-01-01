@@ -14,7 +14,7 @@ Um Worker, `sprach-cloudflare-staging`. Arquivos estáticos pelo Workers Assets;
 | `src/data.mjs` | lista fechada de tabelas, colunas, filtros e escopo por papel |
 | `src/school.mjs` | turmas, papéis, cota, consentimento, correção escolar |
 | `src/ai.mjs` | Workers AI ou simulação, teto diário, regras do sistema, instruções da prática |
-| `src/admin.mjs` | exportação e operações do administrador |
+| `src/admin.mjs` | exportação e operações do administrador: o do site em tudo, o de uma instituição só dentro dela (`inside`, `tiedTo` em `school.mjs`) |
 | `scripts/migrate.mjs` | Supabase para D1: só lê a origem e escreve arquivos |
 
 Reaproveitado sem alteração: `supabase/functions/gemini-proxy-v2/{handler,privacy,rubric}.mjs`.
