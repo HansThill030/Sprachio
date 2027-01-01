@@ -6,15 +6,23 @@
 
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
-| A1 | Credenciais Google; botão escondido até lá | D | abrir login Google |
+| A1 | Chaves do Google postas pelo dono em 01/01 (versão 59): o botão aparece na entrada. Falta uma pessoa convidada entrar com o Google de verdade | D | abrir login Google |
 | A2 | **Feito em 31/12, conferido pelo dono na caixa dele:** convite, senha nova e aviso de senha trocada. Falta olhar os e-mails em Gmail, Outlook e iPhone, claro e escuro | D | abrir a alunos |
-| A10 | `ALERT_EMAIL` está no Worker desde a versão 54, como texto comum. Vira segredo sozinho na próxima publicação; até lá, não publicar com `wrangler` nem apagar no painel | T, com o sim do dono, depois da auditoria | próxima publicação |
-| A11 | Teste do aviso ao dono: pronto no ramo `preparo/alertas`, não publicado. Roteiro no DEPLOYMENT.md, "Testar o aviso ao dono" | T publica; D aperta o botão e vê a caixa | abrir a alunos |
+| A10 | **Feito pelo dono em 01/01:** `ALERT_EMAIL` já é segredo no Worker, desde a versão 59 | — | — |
+| A11 | Teste do aviso ao dono: pronto no ramo `preparo/v55`, não publicado. Roteiro no DEPLOYMENT.md, "Testar o aviso ao dono" | T publica; D aperta o botão e vê a caixa | abrir a alunos |
 | A3 | Desligar o rastreio de cliques do serviço de e-mail | D | ligar o e-mail |
 | A5 | Segundo administrador: escolher a pessoa. O operador cria com `scripts/invite.mjs`, testado | D | abrir a alunos |
 | A4 | Uma pessoa entrar com o Turnstile ligado, num iPhone de verdade, e seguir o roteiro de validação que o dono tem | D | abrir a alunos |
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
+
+## Candidata `preparo/v55`
+
+| | Pendência | Quem | Antes de |
+|---|---|---|---|
+| V1 | Publicar a candidata na homologação | D autoriza, T publica | próxima auditoria |
+| V2 | Conferir a candidata contra o relatório completo da auditoria da 53, que não chegou a quem programou | D envia, T confere | fechar a auditoria |
+| V3 | Por quanto tempo guardar o rascunho de uma tarefa que não existe mais. Hoje fica até a pessoa apagar | D, com P2 | dados reais |
 
 ## Desenho
 

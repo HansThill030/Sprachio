@@ -344,3 +344,33 @@ Kit do dono integrado inteiro: logo claro e escuro, `favicon.svg`, `favicon.ico`
 | Pixel 7, iPhone, iPad, Safari real e simuladores | passou |
 
 **Não provado:** a entrega do aviso na caixa do dono, e a passagem de `ALERT_EMAIL` a segredo na Cloudflare de verdade. As duas pedem uma publicação, e a homologação está em auditoria.
+
+## 01/01/2027, candidata, ramo `preparo/v55`, commit `1b02171`: **não publicada**
+
+Doze pontos pedidos pelo dono depois da auditoria da versão 53. O relatório da auditoria não estava disponível: a lista dele guiou o trabalho, e o sentido de dois pontos foi deduzido (marcados com *). Cada teste novo falha no código da versão 54 e passa no da candidata. O número 55 é só o nome do ramo: o dono já gerou as versões 54 a 59 mudando a configuração no painel.
+
+| Ponto | Antes | Agora |
+|---|---|---|
+| Sair sem internet | a página Conta não abria, e o botão mora nela | toda página de falha de uma conta aberta tem "Sair da conta" |
+| Sair com duas abas | perguntas abertas e fotos ficavam na outra aba; um simulado aberto lá podia voltar ao aparelho | tudo sai: perguntas, fotos, relógios, texto lido em voz alta; nada novo é gravado |
+| Tarefa encerrada no meio | recado genérico; relógio do simulado voltava a andar; o texto não aparecia | a página diz o que houve, mostra o texto e deixa apagar; vale também para tarefa apagada e texto devolvido |
+| Relógio e duas versões | o tempo corria durante a escolha | o relógio para e o campo trava até a escolha |
+| Vida dos rascunhos* | rascunho de tarefa apagada ficava escondido; cópia velha ficava no aparelho; começar um simulado podia cobrir o começado em outro aparelho | aparece em Atividades; a cópia sai; nunca cobre |
+| Acúmulo de funções | cada redesenho da correção prendia a tela anterior; cada visita à entrada pendurava outra conferência contra robôs | 8 redesenhos: 8 presas antes, 0 agora; 5 conferências antes, 1 agora |
+| Lateral da correção* | os pontos sumiam ao rolar um texto longo no computador | ficam à vista. O menu continua: é o desenho aprovado (ETAPA_3_REDESIGN.md, "Menu ao corrigir no computador") |
+| Título Praticar | nome da página repetido num bloco do Início | o bloco chama-se "Por conta própria" |
+| Avisos | desfazer que não valia apagava o aviso; abrir a lista marcava como visto o que chegou depois | apaga só o seu, e só se valeu; conta só o que estava na página |
+| Aparelho cheio | o texto ficava só na página, e a página dizia o contrário | cópias que o site tem dão lugar ao texto; se não couber, a página diz e o navegador pergunta antes de fechar |
+| Limite nos links | sem limite próprio | 300 em 15 minutos por rede, para convite, senha nova, e-mail novo e confirmação; 5 reenvios por caixa |
+| Link na barra de endereço | ficava até terminar | sai antes do primeiro pedido ao site; recarregar e tentar de novo continuam funcionando |
+
+| Teste | Resultado |
+|---|---|
+| Regras do servidor; rotas; mutação; jornada com axe | 229/229; 131/131; 120/120; 81/81 |
+| Suíte independente em Chromium; Firefox; WebKit | 81/81; 80/80; 80/80 (a conferência contra robôs só se imita no Chromium) |
+| Pixel 7, iPhone, iPad, Safari real e simuladores | 73/73; 72/72 cada; passou |
+| Marca C3, 14 e-mails, aparelho que só guarda versão inteira | sem mudança; testes passam |
+
+Não mudou: critérios e enunciados, IA, banco (nenhuma migração), infraestrutura. **Não provado:** aparelho real, e o Turnstile verdadeiro com a limpeza nova (aqui, com um de mentira no Chromium).
+
+**Achado pela própria bateria, no Safari:** com o aparelho cheio e a conta fechada em outra aba, uma resposta atrasada fazia o navegador perguntar "sair do site?" e a página ficava vazia. Corrigido e repetido 15 vezes no Mac. O simulador do iPhone caiu uma vez ("invalid session id"); só esse trabalho foi repetido, e passou.

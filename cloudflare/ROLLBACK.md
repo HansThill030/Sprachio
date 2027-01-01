@@ -24,7 +24,8 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `998ad8cb-c9ce-4f43-9fa4-f7a240a9cee8` | **no ar** desde 31/12, 22:02 UTC: versão 54, o mesmo código da 53 com `ALERT_EMAIL` posto pelo dono |
+| `cee86264-d47a-4450-996c-4bb37d0d8e4e` | **no ar** desde 01/01, 00:32 UTC: versão 59, o mesmo código da 53; `ALERT_EMAIL` e as chaves do Google como segredos, postos pelo dono no painel. Voltar para antes dela perde as chaves do Google |
+| `998ad8cb-c9ce-4f43-9fa4-f7a240a9cee8` | 31/12, 22:02 UTC: versão 54, o mesmo código da 53 com `ALERT_EMAIL` posto pelo dono |
 | `46ea8058-1922-4e64-8435-362b662edca1` | volta imediata, sem mexer no banco: versão 53, commit `8375aca`, marca C3. Sem `ALERT_EMAIL`: os avisos ficam só no registro |
 | `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono; sem `ALERT_EMAIL` |
 | `9df37147-12ae-4ffc-ae7c-253bdcc77984` | **não usar**: versão 52, marca C3, meia hora no ar; um aparelho aberto no minuto da troca podia guardar arquivos misturados |
