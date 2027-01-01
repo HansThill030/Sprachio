@@ -313,7 +313,7 @@ test('when the time is over nothing more is written by itself', async ({ page })
 
 test('the clock of an exam waits while the text is being handed in', async ({ page }) => {
   const id = await provaDaTurma('Simulado E'); await page.clock.install();
-  const agora = () => page.evaluate(() => Date.now()); await entra(page); await comecaProva(page, id); const inicio = await agora(); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(6000); await page.waitForSelector('text=Guardado às');
+  const agora = () => page.evaluate(() => Date.now()); await entra(page); await comecaProva(page, id); const inicio = await agora(); await page.fill('textarea', 'Fast fertig.'); await page.clock.runFor(6000); try { await page.waitForSelector('text=Guardado às', { timeout: 12000 }); } catch (e) { console.log('PROVA', JSON.stringify({ estado: await page.locator('.ve-guardado').innerText(), h1: await page.locator('h1').innerText(), campo: await page.locator('textarea').inputValue(), local: await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('texto:'))), pedidos: qa.pedidos.slice(-10), banco: await qa.sql('SELECT texto,atualizado_em FROM escritos').all() })); throw e; }
   await page.clock.pauseAt(await agora() + 1000); await page.clock.runFor(45 * 60000 - 15000 - (await agora() - inicio)); // fifteen seconds left, and a slow machine takes none of them
   await botao(page, 'Conferir e entregar').click();
   qa.falha({ caminho: '/entregar', espera: 4000 }); await botao(page, 'Entregar ao professor').click();

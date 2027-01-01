@@ -3,7 +3,7 @@ on: { push: { branches: ['tmp/webkit-proof'] } }
 permissions: { contents: read }
 jobs:
   proof:
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest], caso: [com] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest], caso: [um, dois, tres] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { working-directory: cloudflare } }
@@ -14,4 +14,4 @@ jobs:
       - if: matrix.caso == 'sem'
         run: git fetch -q --depth=2 origin c4e7ffa3472b5411c85497343183aade18d93866 && git checkout FETCH_HEAD -- web src && git reset -q
       - run: npm ci && node build.mjs && npx playwright install --with-deps webkit >/dev/null
-      - run: ENGINE=webkit npx playwright test -c test/qa corridas -g "waits while the text" --repeat-each=15 2>&1 | tail -150
+      - run: ENGINE=webkit npx playwright test -c test/qa corridas -g "waits while the text" --repeat-each=60 2>&1 | tail -150
