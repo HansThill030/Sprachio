@@ -5,7 +5,7 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 | | Homologação Cloudflare | Produção Supabase |
 |---|---|---|
 | Endereço | https://sprach-cloudflare-staging.hanspro-030.workers.dev | https://sprachio.hanst030.com |
-| Código | commit `8375aca`, versão 59 | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
+| Código | commit `1abc95c`, versão 60 | commit `5b8f247`, publicado pela Vercel em 08/10/2026 |
 | Banco e contas | D1, contas fictícias | Supabase, contas reais |
 | IA | Workers AI | Gemini |
 
@@ -31,12 +31,12 @@ Telas novas no ar na homologação desde 30/12/2026. Migração definitiva não 
 | entender o código | [ARCHITECTURE.md](ARCHITECTURE.md), [API_CONTRACT.md](API_CONTRACT.md), [DECISIONS.md](DECISIONS.md), [PARITY_MATRIX.md](PARITY_MATRIX.md) |
 | histórico | [PROGRESS.md](PROGRESS.md), [MIGRATION_STATUS.md](MIGRATION_STATUS.md) |
 
-## Resultados da candidata, 01/01/2027, não publicada
+## Resultados da versão 60, 01/01/2027
 
 | Suíte | Resultado |
 |---|---|
 | Regras do servidor; rotas das telas novas | 229/229; 131/131 |
-| Regras quebradas de propósito | 120/120 percebidas |
+| Regras quebradas de propósito | 121/121 percebidas |
 | Jornada inteira no Chromium; axe em 41 páginas e 3 estados, dois temas | 81/81; nada achado |
 | Suíte independente (`npm run test:qa`): 9 critérios, 8 jornadas, 8 tamanhos, 58 corridas, marca C3 e e-mails | 81/81 em Chromium; 80/80 em Firefox e WebKit |
 | Enunciados e provas (`test/qa/pedagogia.mjs`) | sem erro técnico; 23 perguntas esperam um professor de alemão |

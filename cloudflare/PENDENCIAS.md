@@ -16,13 +16,15 @@
 | A8 | Senha com 100.000 rodadas, máximo do Workers; a OWASP pede 600.000 | aceitar ou rever | migração |
 | A9 | Rever o acesso do professor na produção; detalhes no relatório do dono | T, com acesso ao Supabase | logo |
 
-## Candidata `preparo/v55`
+## Versão 60
 
 | | Pendência | Quem | Antes de |
 |---|---|---|---|
-| V1 | Publicar a candidata na homologação | D autoriza, T publica | próxima auditoria |
+| V1 | **Feito em 01/01:** versão 60 na homologação | — | — |
 | V2 | Conferir a candidata contra o relatório completo da auditoria da 53, que não chegou a quem programou | D envia, T confere | fechar a auditoria |
 | V3 | Por quanto tempo guardar o rascunho de uma tarefa que não existe mais. Hoje fica até a pessoa apagar | D, com P2 | dados reais |
+| V4 | Quem abre o site no segundo da publicação pode ficar em "Carregando…" até recarregar: os arquivos velhos e novos se misturam uma vez. Visto em 01/01; recarregar resolve. Falta a página perceber e recarregar sozinha | T | produção |
+| V5 | Entrar de verdade depois da versão 60: senha, Google, segundo fator, recuperação. O Turnstile recusa robôs, então só uma pessoa confere | D | fechar a homologação |
 
 ## Desenho
 

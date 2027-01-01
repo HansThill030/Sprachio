@@ -345,7 +345,7 @@ Kit do dono integrado inteiro: logo claro e escuro, `favicon.svg`, `favicon.ico`
 
 **Não provado:** a entrega do aviso na caixa do dono, e a passagem de `ALERT_EMAIL` a segredo na Cloudflare de verdade. As duas pedem uma publicação, e a homologação está em auditoria.
 
-## 01/01/2027, candidata, ramo `preparo/v55`, commit `1b02171`: **não publicada**
+## 01/01/2027, candidata, ramo `preparo/v55`, commit `1b02171`
 
 Doze pontos pedidos pelo dono depois da auditoria da versão 53. O relatório da auditoria não estava disponível: a lista dele guiou o trabalho, e o sentido de dois pontos foi deduzido (marcados com *). Cada teste novo falha no código da versão 54 e passa no da candidata. O número 55 é só o nome do ramo: o dono já gerou as versões 54 a 59 mudando a configuração no painel.
 
@@ -374,3 +374,24 @@ Doze pontos pedidos pelo dono depois da auditoria da versão 53. O relatório da
 Não mudou: critérios e enunciados, IA, banco (nenhuma migração), infraestrutura. **Não provado:** aparelho real, e o Turnstile verdadeiro com a limpeza nova (aqui, com um de mentira no Chromium).
 
 **Achado pela própria bateria, no Safari:** com o aparelho cheio e a conta fechada em outra aba, uma resposta atrasada fazia o navegador perguntar "sair do site?" e a página ficava vazia. Corrigido e repetido 15 vezes no Mac. O simulador do iPhone caiu uma vez ("invalid session id"); só esse trabalho foi repetido, e passou.
+
+## 01/01/2027, 16:08 UTC: versão 60 na homologação
+
+Autorizada pelo dono. Código `1abc95c`: o `1b02171` acima mais duas travas pedidas na autorização. **IA:** cota zero. **Aviso de teste:** só existe onde `ALERT_TEST` vale `yes`, isto é, na homologação, para administrador com segundo fator. Testes completos de novo: 121/121 mutações, 81/81, 80/80 em Firefox e Safari, 73/73 Pixel 7, 72/72 iPhone e iPad, simuladores.
+
+| Conferido no site publicado | Resultado |
+|---|---|
+| 53 arquivos contra o pacote, SHA-256 | iguais |
+| Lista de conferência do aparelho (26 arquivos) | iguais |
+| Credenciais e recursos da 59 | todos presentes; cabeçalhos idênticos |
+| E-mails, marca, service worker, migrações, acervo | mesmos arquivos da versão 53 |
+| Correções do Codex (`700a49b`) | dentro do histórico; testes CDX passam |
+| Turnstile | aparece; entrar e recuperar senha sem ele: recusado |
+| Google | o Google aceita o endereço de volta; PKCE S256 e `state` presentes. Nenhuma conta entrou |
+| Link de convite inventado | sai da barra na hora; "Convite vencido" |
+| Sem conta: administração, aviso de teste, painel, IA | 401 |
+| Cadastro aberto | 403, só por convite |
+
+**Não conferido no site publicado, porque pede uma pessoa dentro da conta:** os pontos de dentro (rascunhos, relógio, duas abas, correção), recuperação até o fim, segundo fator. Foram testados com os mesmos arquivos, no servidor de teste.
+
+**Visto uma vez:** um navegador com a versão antiga guardada abriu no segundo da troca e parou em "Carregando…". Recarregar resolveu. PENDENCIAS, V4.

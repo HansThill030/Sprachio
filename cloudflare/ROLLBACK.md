@@ -24,7 +24,8 @@ Ou no painel: Worker, Deployments. Código e arquivos voltam juntos; o banco nã
 
 | Versão | Conteúdo |
 |---|---|
-| `cee86264-d47a-4450-996c-4bb37d0d8e4e` | **no ar** desde 01/01, 00:32 UTC: versão 59, o mesmo código da 53; `ALERT_EMAIL` e as chaves do Google como segredos, postos pelo dono no painel. Voltar para antes dela perde as chaves do Google |
+| `f43a576b-c990-48fe-b2a7-9de1e7381d42` | **no ar** desde 01/01, 16:08 UTC: versão 60, commit `1abc95c`, pacote `f91fb3b`. Sem mexer no banco; marcador antes dela: `00000089-00000000-00005153-4bda295fc1c347b678ce1fc3f7c22100` |
+| `cee86264-d47a-4450-996c-4bb37d0d8e4e` | **ponto de volta.** 01/01, 00:32 UTC: versão 59, código da 53, com `ALERT_EMAIL` e as chaves do Google. **Voltar para ela religa a IA** (cota de 3.000): pôr `AI_DAILY_NEURONS` em `0` logo depois. Antes dela não há chaves do Google |
 | `998ad8cb-c9ce-4f43-9fa4-f7a240a9cee8` | 31/12, 22:02 UTC: versão 54, o mesmo código da 53 com `ALERT_EMAIL` posto pelo dono |
 | `46ea8058-1922-4e64-8435-362b662edca1` | volta imediata, sem mexer no banco: versão 53, commit `8375aca`, marca C3. Sem `ALERT_EMAIL`: os avisos ficam só no registro |
 | `682e589e-7309-4773-be70-4e968a26d071` | volta imediata, sem mexer no banco: versão 51, o mesmo código da 49 com a chave do Resend posta pelo dono; sem `ALERT_EMAIL` |

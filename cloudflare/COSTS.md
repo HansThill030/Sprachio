@@ -60,7 +60,7 @@ Ao passar para o pago, subir junto o teto próprio: `DAILY_NEURONS` em `src/ai.m
 
 | | Homologação | Sem a variável |
 |---|---|---|
-| Site inteiro, por dia | **3.000 neurons** (`AI_DAILY_NEURONS`), 400 pedidos | 9.000 neurons, 400 pedidos |
+| Site inteiro, por dia | **0: IA desligada** desde 01/01/2027 (era 3.000), 400 pedidos | 9.000 neurons, 400 pedidos |
 | Aluno, por dia | 900 neurons, 40 pedidos | igual |
 | Professor, por dia | 1.500 neurons, 40 pedidos | 3.000 neurons, 40 pedidos |
 
