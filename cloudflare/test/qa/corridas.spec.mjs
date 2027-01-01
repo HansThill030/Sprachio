@@ -557,6 +557,7 @@ test('on a full device the page says that it holds the only copy, and holds on t
 
 test('a full device does not keep a page open whose account was closed in another tab', async ({ page, context }) => {
   await entra(page); await abre(page, '/conta', 'Conta'); const outra = await context.newPage(); await abre(outra, '/escrever/livre', 'Escrever livre'); await enche(outra); await outra.fill('textarea', 'Nur hier. '.repeat(40));
+  await outra.route(u => u.pathname === '/login', async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); }); // the answer to the last save comes before the next page
   const perguntas = []; outra.on('dialog', d => { perguntas.push(d.type()); d.dismiss(); });
   await botao(page, 'Sair da conta').click(); await expect(outra.getByText('Sua sessão terminou')).toBeVisible(); expect(perguntas).toEqual([]); expect(await teclas(outra)).toEqual([]);
 });

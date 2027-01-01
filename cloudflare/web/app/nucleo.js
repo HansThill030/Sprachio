@@ -82,8 +82,9 @@ export function grava(nome, valor) {
   } catch { return false; }
 }
 // Only while something exists nowhere but in this page.
-const segura = e => { if (local.cheio()) e.preventDefault(); };
-saida.conta.push(() => removeEventListener('beforeunload', segura)); // the account is closed: nothing is left to hold on to
+let fechou = false; // a late answer may still put the listener back
+const segura = e => { if (!fechou && local.cheio()) e.preventDefault(); };
+saida.conta.push(() => { fechou = true; });
 const prefixoLocal = () => 'sprachio:' + eu.id + ':';
 export const local = {
   ler(k) {
