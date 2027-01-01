@@ -136,8 +136,10 @@ const names = (await rows("SELECT name FROM sqlite_master WHERE type='table' AND
 const dump = async () => { const all = await DB.batch(names.map(n => sql(`SELECT * FROM "${n}"`))); return Object.fromEntries(names.map((n, i) => [n, all[i].results])); };
 const theirs = all => names.filter(n => !noise.includes(n)).flatMap(n => all[n].map(r => n + JSON.stringify(r)).filter(r => MARKS.some(m => r.includes(m)) || /zebra|SEGREDO/i.test(r))).sort().join('\n');
 const rules = await rows("SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name");
-async function back(all) { // the database as it was: deferred references, no rules while the rows go in
-  await DB.batch([sql('PRAGMA defer_foreign_keys=ON'), ...rules.map(r => sql(`DROP TRIGGER "${r.name}"`)), ...names.map(n => sql(`DELETE FROM "${n}"`)), ...names.flatMap(n => all[n].map(r => { const c = Object.keys(r); return sql(`INSERT INTO "${n}"(${c.map(x => `"${x}"`)}) VALUES(${c.map((_, i) => '?' + (i + 1))})`, ...Object.values(r)); })), ...rules.map(r => sql(r.sql))]);
+const order = [], parents = {}; for (const n of names) parents[n] = (await rows(`PRAGMA foreign_key_list("${n}")`)).map(f => f.table).filter(t => t !== n);
+const visit = n => { if (!order.includes(n)) { parents[n].forEach(visit); order.push(n); } }; names.forEach(visit);
+async function back(all) { // the database as it was: parents first, no rules while the rows go in
+  await DB.batch([...rules.map(r => sql(`DROP TRIGGER "${r.name}"`)), ...[...order].reverse().map(n => sql(`DELETE FROM "${n}"`)), ...order.flatMap(n => all[n].map(r => { const c = Object.keys(r); return sql(`INSERT INTO "${n}"(${c.map(x => `"${x}"`)}) VALUES(${c.map((_, i) => '?' + (i + 1))})`, ...Object.values(r)); })), ...rules.map(r => sql(r.sql))]);
 }
 const start = await dump(), before = theirs(start); let count = 0;
 for (const [who, p] of Object.entries({ 'administrator of the other institution': admA, 'teacher of the other institution': profA, 'pupil of the other institution': alA, 'teacher without institution': livre, 'pupil on their own': solo, 'teacher whose tie ended': ex, 'teacher of both, not of this class': duplo })) {
@@ -219,6 +221,7 @@ if (old) { // what the older code must still do for those who belong here
 { // a database full of work gets the migration: every row stays as it was, and nobody is tied
   const db = new DatabaseSync(':memory:'), dir = new URL('../migrations/', import.meta.url), files = readdirSync(dir).sort(), read = f => readFileSync(new URL(f, dir), 'utf8'), ours = names.filter(n => !['instituicoes', 'vinculos'].includes(n));
   for (const f of files.filter(f => f < '0009')) db.exec(read(f));
+  db.exec('PRAGMA foreign_keys=OFF');
   for (const n of ours) { db.exec(`DELETE FROM "${n}"`); for (const { instituicao_id: _, ...r } of start[n]) db.prepare(`INSERT INTO "${n}"(${Object.keys(r).map(c => `"${c}"`)}) VALUES(${Object.keys(r).map(() => '?')})`).run(...Object.values(r)); }
   const all = () => JSON.stringify(ours.map(n => db.prepare(`SELECT * FROM "${n}" ORDER BY rowid`).all().map(({ instituicao_id: x, ...r }) => x ? 'tied' : r))), was = all();
   db.exec('PRAGMA foreign_keys=ON'); db.exec(read('0009_institutions.sql'));
