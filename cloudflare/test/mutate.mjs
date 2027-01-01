@@ -120,6 +120,7 @@ const MUTANTS = [
   ['school.mjs', 'AND professor_id=?2 AND arquivada_em IS NULL', 'AND professor_id=?2', 'an archived class stays closed', 1],
   ['data.mjs', 'AND o.professor_id=?1 AND o.arquivada_em IS NULL', 'AND o.professor_id=?1', 'no tasks for an archived class', 1],
   ['data.mjs', ' JOIN turmas o ON o.id=k.turma_id AND o.arquivada_em IS NULL', '', 'no texts for an archived class', 1],
+  ['admin.mjs', "if (c.env.ALERT_TEST !== 'yes') return { state: 'none' };", '', 'the test warning stays on the staging site'],
   ['admin.mjs', "action='ALERT_TEST' AND created_at>?4", "action='ALERT_TEST' AND created_at<?4", 'one test warning in ten minutes'],
   ['care.mjs', ".replaceAll(env.ALERT_EMAIL, '…')", '', 'no address of the owner in the log'],
   ['admin.mjs', 'FROM turmas WHERE id=?1 AND arquivada_em IS NULL ON CONFLICT', 'FROM turmas WHERE id=?1 ON CONFLICT', 'no school AI for an archived class', 1],

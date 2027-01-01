@@ -202,7 +202,10 @@ const operations = {
     return results;
   },
   // Shows that a warning arrives, by the way the nightly ones take. Once in ten minutes, whoever asks.
-  async 'alert-test'(c, a) {
+  // Only where the environment says so: the real site has no such button. `ver` asks whether it is there.
+  async 'alert-test'(c, a, b) {
+    if (c.env.ALERT_TEST !== 'yes') return { state: 'none' };
+    if (b.ver) return { state: 'ready' };
     const r = await c.db.prepare("INSERT INTO audit_logs(id,actor_id,action,target_user_id,metadata,created_at) SELECT ?1,?2,'ALERT_TEST',NULL,'{}',?3 WHERE NOT EXISTS(SELECT 1 FROM audit_logs WHERE action='ALERT_TEST' AND created_at>?4)")
       .bind(crypto.randomUUID(), a.id, iso(), iso(Date.now() - 600000)).run();
     return { state: r.meta.changes ? await tellOwner(c.env, 'Sprachio: teste de aviso', ['Isto é um teste. Nada está errado.', 'Alguém da administração pediu em ' + iso().slice(0, 16).replace('T', ', ') + ' UTC. O pedido está no Registro.']) : 'wait' };

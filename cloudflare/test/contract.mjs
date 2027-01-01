@@ -552,6 +552,8 @@ export async function runContract(app, env, origin, part) {
     let nightly; app.scheduled({}, testEnv, { waitUntil: p => { nightly = p; } }); await nightly;
     ok('nightly job keeps a copy and warns the owner by mail', [...bucket.keys()].some(k => k.startsWith('backup/')) && mails.some(m => m.to === 'dono@example.test' && /Segundo fator bloqueado/.test(m.text)), [...bucket.keys()]);
     const alerts = () => mails.filter(m => m.to === 'dono@example.test' && m.subject === 'Sprachio: teste de aviso'), older = () => sql("UPDATE audit_logs SET created_at=?1 WHERE action='ALERT_TEST'", iso(Date.now() - 601000)).run();
+    testEnv.ALERT_TEST = undefined; const nowhere = [await admin(M, 'alert-test', { ver: true }), await admin(M, 'alert-test')].map(x => x.data.state).join(); testEnv.ALERT_TEST = 'yes';
+    ok('no test warning outside the staging site', nowhere === 'none,none' && !alerts().length && (await admin(M, 'alert-test', { ver: true })).data.state === 'ready' && !alerts().length, nowhere);
     const proof = await admin(M, 'alert-test'), soon = await admin(M, 'alert-test');
     ok('a test warning goes to the owner only, once in ten minutes, and the answer never holds the address', proof.data.state === 'mailed' && soon.data.state === 'wait' && alerts().length === 1 && !/dono@/.test(JSON.stringify([proof.data, (await admin(M, 'log')).data])), [proof, soon]);
     ok('only an administrator with a second factor may ask for it', (await admin(T, 'alert-test')).status === 403 && (await call(null, 'POST', 'admin/alert-test', {})).status === 401 && alerts().length === 1);

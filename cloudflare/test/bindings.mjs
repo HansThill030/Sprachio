@@ -19,6 +19,9 @@ assert.equal(new Set(next.map(b => b.name)).size, next.length); assert.ok(live.e
 const later = [...resources, ...SECRETS.map(secret)]; assert.deepEqual(nextBindings(config, later, 'v2').at(-1), { type: 'inherit', name: 'ALERT_EMAIL', version_id: 'v2' }); assert.deepEqual(problems(config, later), []);
 assert.throws(() => nextBindings(config, live.filter(b => b.name !== 'ALERT_EMAIL'), 'v1'), /Not on the live version: ALERT_EMAIL/);
 
+// By order of the owner: no model on the staging site, and no button for test warnings on the real one.
+assert.equal(config.vars.AI_DAILY_NEURONS, '0'); assert.equal(config.vars.ALERT_TEST, 'yes'); assert.ok(!('ALERT_TEST' in config.env.producao.vars));
+
 const file = join(mkdtempSync(join(tmpdir(), 'b-')), 's.json'), check = bindings => { writeFileSync(file, JSON.stringify({ result: { bindings } })); return spawnSync(process.execPath, [root + 'scripts/bindings.mjs', file], { encoding: 'utf8' }); };
 const plain = check(live); assert.equal(plain.status, 1); assert.match(plain.stdout, /ALERT_EMAIL is plain text/); assert.ok(!(plain.stdout + plain.stderr).includes(PRIVATE), 'the value is never printed');
 assert.match(check(resources).stdout, /ALERT_EMAIL is missing/); assert.equal(check(later).status, 0);

@@ -3,7 +3,7 @@
 // wrangler prints plain values and our logs are public.
 //   over the API: nextBindings(config, bindings of the live version, its id). See DEPLOYMENT.md, "O que o dono guardou no Worker".
 //   node scripts/bindings.mjs settings.json   before `wrangler deploy`: stops if something would be lost or shown. Names only.
-export const SECRETS = ['AUTH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET', 'RESEND_API_KEY', 'ALERT_EMAIL'];
+export const SECRETS = ['AUTH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET', 'RESEND_API_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ALERT_EMAIL'];
 export const readConfig = text => JSON.parse(text.replace(/(^|\s)\/\/.*$/gm, ''));
 
 export function nextBindings(config, live, version) {

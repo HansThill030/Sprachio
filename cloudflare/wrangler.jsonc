@@ -13,7 +13,7 @@
   "compatibility_date": "2026-12-25",
   "compatibility_flags": ["nodejs_compat"],
   "ai": { "binding": "AI" },
-  "vars": { "AI_PROVIDER": "workers-ai", "AI_SECOND_REQUEST": "yes", "AI_DAILY_NEURONS": "3000", "MAIL_FROM": "nao-responda@mail.hanst030.com" }, // a third of the free day: tests here must not use it all up
+  "vars": { "AI_PROVIDER": "workers-ai", "AI_SECOND_REQUEST": "yes", "AI_DAILY_NEURONS": "0", "ALERT_TEST": "yes", "MAIL_FROM": "nao-responda@mail.hanst030.com" }, // 0: the model is off, by order of the owner on 2027-01-01 (it was 3000). ALERT_TEST: the button for a test warning, here only
   "workers_dev": true,
   "preview_urls": false,
   "build": { "command": "node build.mjs" },
