@@ -559,7 +559,8 @@ test('a full device does not keep a page open whose account was closed in anothe
   await entra(page); await abre(page, '/conta', 'Conta'); const outra = await context.newPage(); await abre(outra, '/escrever/livre', 'Escrever livre'); await enche(outra); await outra.fill('textarea', 'Nur hier. '.repeat(40));
   await outra.route(u => u.pathname === '/login', async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); }); // the answer to the last save comes before the next page
   const perguntas = []; outra.on('dialog', d => { perguntas.push(d.type()); d.dismiss(); });
-  await botao(page, 'Sair da conta').click(); await expect(outra.getByText('Sua sessão terminou')).toBeVisible(); expect(perguntas).toEqual([]); expect(await teclas(outra)).toEqual([]);
+  const falas = []; outra.on('console', m => falas.push(m.text())); outra.on('pageerror', e => falas.push(String(e))); outra.on('framenavigated', f => falas.push('foi ' + f.url())); outra.on('request', r => falas.push(r.method() + ' ' + r.url())); outra.on('requestfailed', r => falas.push('caiu ' + r.url())); outra.on('requestfinished', r => falas.push('fim ' + r.url()));
+  await botao(page, 'Sair da conta').click(); try { await expect(outra.getByText('Sua sessão terminou')).toBeVisible(); } catch (e) { console.log('PROVA', JSON.stringify({ perguntas, falas: falas.slice(-25), url: outra.url(), html: await Promise.race([outra.evaluate(() => document.body.innerText + '|' + location.href + '|' + localStorage.length), new Promise(f => setTimeout(f, 3000, 'sem resposta'))]).catch(String) })); throw e; } expect(perguntas).toEqual([]); expect(await teclas(outra)).toEqual([]);
 });
 
 /* ---------- Links from a mail ---------- */
