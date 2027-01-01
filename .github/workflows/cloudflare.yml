@@ -1,7 +1,7 @@
 name: cloudflare
 on:
   push:
-    branches: [migration/cloudflare-native]
+    branches: [migration/cloudflare-native, 'preparo/**'] # preparo/: tested only; nothing is packed or published from there
   pull_request:
 permissions:
   contents: read
