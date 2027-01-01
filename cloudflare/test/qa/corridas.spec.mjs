@@ -554,6 +554,12 @@ test('on a full device the page says that it holds the only copy, and holds on t
   qa.semFalhas(); await page.evaluate(() => dispatchEvent(new Event('online'))); await expect(page.getByText(/^Guardado às/)).toBeVisible(); expect(await rascunhos()).toEqual(['livre']); expect(await segura()).toBe(false);
 });
 
+test('a full device does not keep a page open whose account was closed in another tab', async ({ page, context }) => {
+  await entra(page); await abre(page, '/conta', 'Conta'); const outra = await context.newPage(); await abre(outra, '/escrever/livre', 'Escrever livre'); await enche(outra); await outra.fill('textarea', 'Nur hier. '.repeat(40));
+  const perguntas = []; outra.on('dialog', d => { perguntas.push(d.type()); d.dismiss(); });
+  await botao(page, 'Sair da conta').click(); await expect(outra.getByText('Sua sessão terminou')).toBeVisible(); expect(perguntas).toEqual([]); expect(await teclas(outra)).toEqual([]);
+});
+
 /* ---------- Links from a mail ---------- */
 const link = async (tipo, valor = '') => { const t = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join(''), em = new Date(), ate = new Date(Date.now() + 3600000).toISOString(); await qa.sql('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?5)', id, tipo, valor, ate, em.toISOString()).run(); return t; };
 test('the secret of a link leaves the address bar at once, and the link still works', async ({ page }) => {

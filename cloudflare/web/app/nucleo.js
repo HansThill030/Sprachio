@@ -83,6 +83,7 @@ export function grava(nome, valor) {
 }
 // Only while something exists nowhere but in this page.
 const segura = e => { if (local.cheio()) e.preventDefault(); };
+saida.conta.push(() => removeEventListener('beforeunload', segura)); // the account is closed: nothing is left to hold on to
 const prefixoLocal = () => 'sprachio:' + eu.id + ':';
 export const local = {
   ler(k) {
