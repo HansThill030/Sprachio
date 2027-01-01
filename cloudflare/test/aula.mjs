@@ -326,7 +326,11 @@ ok('the record names actions, never texts or secrets', r.some(x => x.action === 
   await on(ida, 'entregar', { tarefa: t1.id, texto: text }); const own = { ...h, id: uid() }; await on(ida, 'pratica-guardar', own); await on(ida, 'pedir-retorno', { texto: own.id, turma: mar.id });
   const e = (await on(otto, 'painel')).data.fila[0].id, chave = 'correcao:' + e, seen = async who => (await on(who, 'versoes', { chave })).data.length + (await call(who, 'export')).data.versoes.length;
   await on(otto, 'versao-guardar', { id: uid(), chave, texto: '{"geral":"Zitat von Idalina"}' });
+  const [e2, v2] = [(await on(otto, 'painel')).data.fila[1].id, { v: 2, geral: 'Nochmal von Idalina', pontos: { conteudo: 3, estrutura: 3, vocabulario: 3, gramatica: 3 }, notas: {}, frases: [] }];
+  await on(otto, 'correcao-guardar', { id: e, correcao: v2 }); await on(otto, 'publicar', { id: e2, pedido: uid(), versao: -1, correcao: v2 });
+  const quotes = async who => { const x = (await call(who, 'export')).data; return x.correcoes.length + x.retornos_publicados.length; }, had = await quotes(otto);
   const before = await seen(otto); await adm('class-transfer', { id: mar.id, to: vera.id });
+  ok('nor takes remarks on them along in the download', had === 2 && await quotes(otto) === 0, [had, await quotes(otto)]);
   ok('who hands a class over no longer reads versions of remarks on its texts', before === 2 && await seen(otto) === 0, [before, await seen(otto)]);
   await adm('class-archive', { id: mar.id });
   const older = (who, path, b) => call(who, path, b).then(x => x.status);

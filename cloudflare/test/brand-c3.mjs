@@ -26,6 +26,8 @@ for(const kind of Object.keys(MAILS)){
  assert(inline.html.includes('src="cid:'+LOGO_CID+'"'));
  assert(!/<img[^>]+src="https?:/i.test(inline.html));
  assert(inline.html.includes('#125A47'));
+ // Outlook with the Word engine: colour and room of the button come from the cell, not from the link.
+ if(MAILS[kind][2])assert(/<td class="mail-cta" bgcolor="#125A47" style="[^"]*mso-padding-alt:14px 22px"><a /.test(inline.html),kind);
  if(MAILS[kind][2]){assert(inline.html.includes('&amp;safe=1'));assert(inline.text.includes(value));}
  if(kind==='code')assert(inline.html.includes('123456'));
  tests++;

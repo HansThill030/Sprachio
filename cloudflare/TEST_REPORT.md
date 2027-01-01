@@ -395,3 +395,24 @@ Autorizada pelo dono. Código `1abc95c`: o `1b02171` acima mais duas travas pedi
 **Não conferido no site publicado, porque pede uma pessoa dentro da conta:** os pontos de dentro (rascunhos, relógio, duas abas, correção), recuperação até o fim, segundo fator. Foram testados com os mesmos arquivos, no servidor de teste.
 
 **Visto uma vez:** um navegador com a versão antiga guardada abriu no segundo da troca e parou em "Carregando…". Recarregar resolveu. PENDENCIAS, V4.
+
+## 01/01/2027: dez testes do dono na homologação
+
+Feitos à mão pelo dono, todos aprovados. A hora vem do banco de teste (só datas e tipos, sem ler texto nenhum). A versão 60 entrou às **16:08:46 UTC**, no meio dos testes.
+
+| # | Teste | Rastro no banco, UTC | Versão no ar |
+|---|---|---|---|
+| 1 | Prática e rascunhos | 15:50 a 15:53 | 59 |
+| 2 | Persistência entre sessões | sem hora própria | 59, pela ordem |
+| 3 | Sincronização entre aparelhos | sem hora própria | 59, pela ordem |
+| 4 | Sem internet | sem hora própria | 59, pela ordem |
+| 5 | Edição ao mesmo tempo | 16:02, duas versões guardadas | 59 |
+| 6 | Ciclo de uma atividade | 16:04 a 16:06: pedido, aceite, entrega, dois retornos | 59 |
+| 7 | Simulado com relógio | 16:12, rascunho da prova | 60 |
+| 8 | Segurança e permissões na tela | 16:13 a 16:15, entradas | 60, pela ordem |
+| 9 | Turmas | 16:13, aluno tirado da turma | 60; o aceite foi na 59 |
+| 10 | Sair da conta | 16:14 a 16:15, entradas novas | 60, pela ordem |
+
+**Não dá para dizer que os dez valem para a versão 60.** Os seis primeiros quase certamente rodaram na 59. Os dez cenários também estão nos testes automáticos, que passaram no código da 60. Repetir à mão do 1 ao 6 na próxima versão fecha a dúvida.
+
+**Google com conta real:** há uma conta Google ligada em 01/01, 00:30:25 UTC, com uma sessão criada no mesmo segundo. O login real funcionou nessa hora, na versão 58. Não foi repetido na 60.

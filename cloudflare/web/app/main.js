@@ -23,7 +23,7 @@ function marca() {
 function moldura(p, menuDe) {
   const itens = MENU[eu.papel] || [], grande = !eu.id && p.titulo !== 'Sprachio'; // at the door the name of the site stands above
   const topo = h('header', { class: 've-cabecalho' },
-    p.voltar ? h('a', { class: 've-so-icone', href: p.voltar.startsWith('/') ? p.voltar : '#' + p.voltar, 'aria-label': 'Voltar' }, icone('voltar')) : null,
+    p.voltar ? h('a', { class: 've-so-icone', href: !eu.id && p.voltar === '/' ? '/' : '#' + p.voltar, 'aria-label': 'Voltar' }, icone('voltar')) : null,
     grande ? h('p', { class: 've-secao' }, marca()) : h('h1', { class: 've-secao', tabindex: '-1', id: 'titulo' }, !eu.id && p.titulo === 'Sprachio' ? marca() : p.titulo),
     eu.id && !p.prova ? [
       eu.papel === 'admin' ? null : h('a', { class: 've-so-icone ve-sino' + (sino.n ? ' tem' : ''), href: '#/avisos', 'aria-label': sino.n ? 'Notificações, ' + sino.n + ' novas' : 'Notificações' }, icone('sino')),
@@ -67,7 +67,7 @@ const menuDe = c => (MENU[eu.papel] || []).map(m => m[0]).filter(r => r !== '/' 
 const inicio = () => botao('Ir para o Início', eu.id ? '#/' : '/', { cheio: true });
 export const naoExiste = () => ({ titulo: 'Não achamos esta página', corpo: [paragrafo('O endereço pode ter mudado. Seus textos não foram afetados.'), acoes(inicio())] });
 export function problema(e, caminho = aqui(), denovo = () => abre(caminho)) {
-  const parte = e instanceof TypeError && /module/i.test(e.message); // a piece of the page did not arrive; only a reload asks for it again
+  const parte = (e instanceof TypeError || e instanceof SyntaxError) && /module|import/i.test(e.message); // a piece of the page did not arrive; only a reload asks for it again
   if (parte) e = new Falha(0, 'sem_rede');
   if (e instanceof Falha) {
     if (e.status === 401) { try { localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } location.replace('/login#/sessao'); return null; }

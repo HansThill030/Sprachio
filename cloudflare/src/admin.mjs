@@ -10,17 +10,19 @@ import { READABLE } from './aula.mjs';
 
 const OWN = { escritos: 'user_id', versoes: 'user_id', avisos: 'user_id', perfis: 'user_id', turma_membros: 'user_id', turma_pedidos: 'user_id', turma_bloqueios: 'user_id', correcoes: 'autor_id', entregas_turma: 'aluno_id', historico: 'user_id', erros_aprendizagem: 'user_id', vocabulario: 'user_id', rascunhos: 'user_id', privacy_preferences: 'user_id', privacy_events: 'user_id', privacy_requests: 'user_id', ai_reservations: 'user_id' };
 
+// Feedback quotes the pupils: it goes along only while the class is the teacher's.
+const taught = d => `EXISTS(SELECT 1 FROM entregas_turma e JOIN turmas t ON t.id=e.turma_id WHERE e.id=${d} AND t.professor_id=?1)`;
 export async function exportData(c, actor) {
   if (actor.staff && actor.aal < 2) fail(403, 'mfa_required');
   const names = Object.keys(OWN);
   const rows = await c.db.batch([
     c.db.prepare('SELECT id,name,email,emailVerified,createdAt FROM "user" WHERE id=?1').bind(actor.id),
-    ...names.map(t => c.db.prepare('SELECT * FROM ' + t + ' WHERE ' + OWN[t] + '=?1' + (t === 'versoes' ? ' AND ' + READABLE : '')).bind(actor.id)),
+    ...names.map(t => c.db.prepare('SELECT * FROM ' + t + ' WHERE ' + OWN[t] + '=?1' + ({ versoes: ' AND ' + READABLE, correcoes: ' AND ' + taught('correcoes.entrega_id') }[t] || '')).bind(actor.id)),
     // What happened to the account and when; who else took part is not theirs to receive.
     c.db.prepare('SELECT action,created_at,actor_id=?1 por_mim FROM audit_logs WHERE target_user_id=?1 OR actor_id=?1 ORDER BY created_at').bind(actor.id),
     c.db.prepare('SELECT s.delivery_id,s.state,s.created_at,s.closed_at FROM ai_school_attempts s JOIN entregas_turma e ON e.id=s.delivery_id WHERE e.aluno_id=?1').bind(actor.id),
     c.db.prepare('SELECT k.id,k.turma_id,k.titulo,k.aufgabenstellung,k.created_at FROM aufgabas_turma k JOIN turmas t ON t.id=k.turma_id WHERE t.professor_id=?1').bind(actor.id),
-    c.db.prepare("SELECT delivery_id,version,feedback,created_at FROM ai_school_review_versions WHERE actor_id=?1 AND state='published'").bind(actor.id),
+    c.db.prepare("SELECT delivery_id,version,feedback,created_at FROM ai_school_review_versions WHERE actor_id=?1 AND state='published' AND " + taught('delivery_id')).bind(actor.id),
     c.db.prepare('SELECT id,nome,created_at FROM turmas WHERE professor_id=?1').bind(actor.id)
   ]);
   // closed_by names a member of staff, not the person asking.

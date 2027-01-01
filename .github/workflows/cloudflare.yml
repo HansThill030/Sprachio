@@ -27,6 +27,8 @@ jobs:
         run: node cloudflare/test/run.mjs
       - name: Routes of the new screens
         run: node cloudflare/test/aula.mjs
+      - name: The whole way through Google, with an invented answer
+        run: node cloudflare/test/google.mjs
       - name: Draft synchronization
         run: node cloudflare/test/drafts.mjs
       - name: Migration rehearsal
@@ -47,9 +49,19 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: cloudflare
         run: npm run test:qa
-      - name: Mutation
-        if: ${{ !cancelled() }}
-        run: node cloudflare/test/mutate.mjs
+
+  # Apart from the rest: one run of the routes for each broken line takes as long as all the other tests together.
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: npm ci
+        working-directory: cloudflare
+      - run: node cloudflare/test/mutate.mjs
 
   # What gets published is built apart from the tests, so nothing the tests run can touch it.
   build:
@@ -151,7 +163,7 @@ jobs:
 
   # Runs no project or npm code, because this is the only job that can write.
   publish-build:
-    needs: [test, build]
+    needs: [test, mutation, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native'
     runs-on: ubuntu-latest
     permissions:
@@ -175,7 +187,7 @@ jobs:
   # Staging publishes itself when everything above is green. Off until the owner sets the variable PUBLICAR_HOMOLOGACAO to `sim`
   # and puts the Cloudflare token into the environment `homologacao` (DEPLOYMENT.md).
   publicar:
-    needs: [test, build, compat, apple]
+    needs: [test, mutation, build, compat, apple]
     if: github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-native' && vars.PUBLICAR_HOMOLOGACAO == 'sim'
     permissions: { contents: read, actions: read }
     uses: ./.github/workflows/publicar.yml

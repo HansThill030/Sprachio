@@ -23,8 +23,10 @@
 | V1 | **Feito em 01/01:** versão 60 na homologação | — | — |
 | V2 | Conferir a candidata contra o relatório completo da auditoria da 53, que não chegou a quem programou | D envia, T confere | fechar a auditoria |
 | V3 | Por quanto tempo guardar o rascunho de uma tarefa que não existe mais. Hoje fica até a pessoa apagar | D, com P2 | dados reais |
-| V4 | Quem abre o site no segundo da publicação pode ficar em "Carregando…" até recarregar: os arquivos velhos e novos se misturam uma vez. Visto em 01/01; recarregar resolve. Falta a página perceber e recarregar sozinha | T | produção |
-| V5 | Entrar de verdade depois da versão 60: senha, Google, segundo fator, recuperação. O Turnstile recusa robôs, então só uma pessoa confere | D | fechar a homologação |
+| V4 | **Consertado, não publicado** (`preparo/v60-estabilizacao`): a página travava em "Carregando…" quando os arquivos de duas versões se misturavam. Agora abre de novo sozinha, uma vez; se não bastar, diz e dá o botão | T | próxima versão |
+| V6 | **Consertado, não publicado:** a seta de voltar saía da aplicação em todas as telas, não só na Conta | T | próxima versão |
+| V7 | **Consertado, não publicado:** botão dos e-mails no Outlook clássico. São 14 modelos, 9 têm botão. Falta ver num Outlook de verdade | T, depois D | próxima versão |
+| V5 | Repetir à mão, na próxima versão, os testes 1 a 6 do dono: rodaram na 59 (TEST_REPORT, 01/01). E entrar com Google uma vez na versão no ar | D | fechar a homologação |
 
 ## Desenho
 

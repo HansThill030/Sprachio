@@ -26,7 +26,7 @@
   // The real site. Database and copies in the European Union, no public address until the owner says so (MIGRACAO.md).
   "env": { "producao": {
     "name": "sprachio-producao", "workers_dev": false, "preview_urls": false,
-    "ai": { "binding": "AI" }, "vars": { "AI_PROVIDER": "workers-ai" },
+    "ai": { "binding": "AI" }, "vars": { "AI_PROVIDER": "workers-ai", "AI_DAILY_NEURONS": "0" }, // the model stays off until the owner says so; without this line it would be on
     "build": { "command": "SITE=production node build.mjs" },
     "d1_databases": [{ "binding": "DB", "database_name": "sprachio-producao-db", "database_id": "c10fde01-db52-43e1-8f70-5c3d256738ca", "migrations_dir": "migrations" }],
     "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "sprachio-producao-copias", "jurisdiction": "eu" }],

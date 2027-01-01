@@ -78,7 +78,11 @@ function library(c) {
       emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, maxPasswordLength: 128, password: { hash: hashPassword, verify: ({ hash, password }) => checkPassword(password, hash) } },
       session: { expiresIn: 7 * DAY / 1000, updateAge: DAY / 1000, additionalFields: { aal: { type: 'number', defaultValue: 1, input: false } } },
       // The library fills in address and browser on its own; nothing here needs them.
-      databaseHooks: { session: { create: { before: async session => ({ data: { ...session, ipAddress: null, userAgent: null } }) } } },
+      databaseHooks: {
+        session: { create: { before: async session => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
+        // One Google for each account: the same address with another Google behind it is somebody to ask about, not to let in.
+        account: { create: { before: async account => !(account.providerId === 'google' && await patient(env.DB).prepare("SELECT 1 x FROM account WHERE userId=?1 AND providerId='google'").bind(account.userId).first()) && undefined } }
+      },
       account: { encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: true } },
       ...(google ? { socialProviders: { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account', disableSignUp: !open } } } : {}),
       advanced: {

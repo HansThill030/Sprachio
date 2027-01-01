@@ -138,6 +138,54 @@ test('a page that did not arrive whole still has a title and a way on', async ({
   await page.close();
 });
 
+test('files of two versions at once: the page opens itself again, and says so if that did not help', async ({ browser }) => {
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  let vezes = 1;
+  await page.route('**/app/nucleo.js', async r => { const f = await r.fetch(); return vezes-- > 0 ? r.fulfill({ response: f, body: 'export const nada = 1;' }) : r.fulfill({ response: f }); });
+  await page.goto(qa.origin + '/login#/entrar');
+  await expect(page.locator('h1')).toHaveText('Entrar'); // nobody touched anything
+  vezes = 99; await page.reload();
+  await expect(page.locator('main h1')).toHaveText('A página não carregou inteira');
+  await page.close();
+});
+test('the same with a part that comes later', async ({ browser }) => {
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  await entra(page); await expect(page.locator('.ve-menu')).toBeVisible();
+  await page.route('**/app/praticar.js', async r => r.fulfill({ response: await r.fetch(), body: "import { naoHa } from './nucleo.js';" }));
+  await page.reload();
+  await botao(page, 'Tentar de novo').waitFor(); await page.unroute('**/app/praticar.js');
+  await botao(page, 'Tentar de novo').click();
+  await page.locator('.ve-menu').getByRole('link', { name: 'Praticar' }).click();
+  await expect(page.locator('h1')).toHaveText('Praticar');
+  await page.close();
+});
+
+test('every arrow back leads to a page that exists', async ({ page }) => {
+  const volta = async (rota, esperado) => {
+    await page.goto(qa.origin + '/#' + rota); await page.waitForFunction(r => location.hash === '#' + r && !/Carregando/.test(document.querySelector('h1')?.textContent || 'Carregando'), rota);
+    const seta = page.getByRole('link', { name: 'Voltar', exact: true });
+    await expect(seta, rota).toHaveAttribute('href', '#' + esperado);
+    await page.evaluate(() => { window.mesma = true; }); await seta.click();
+    await page.waitForFunction(r => location.hash === '#' + r, esperado);
+    await expect(page.locator('h1'), rota).not.toHaveText(/Não achamos|Carregando/);
+    expect(await page.evaluate(() => window.mesma), rota + ' loads nothing again').toBe(true);
+  };
+  await entra(page); await expect(page.locator('.ve-menu')).toBeVisible();
+  for (const r of ['perfil', 'privacidade', 'seguranca', 'aparencia', 'dados', 'turmas']) await volta('/conta/' + r, '/conta');
+  await volta('/conta/turmas/entrar', '/conta/turmas'); await volta('/politica', '/conta/privacidade'); await volta('/conta', '/'); await volta('/avisos', '/');
+  await volta('/acervo', '/praticar'); await volta('/simulados', '/praticar'); await volta('/vocabulario', '/praticar');
+  await page.goto(qa.origin + '/#/conta/dados'); await botao(page, 'Quero excluir').click();
+  await expect(page.getByRole('link', { name: 'Voltar', exact: true })).toHaveAttribute('href', '#/conta/dados');
+  await qa.sql('DELETE FROM session').run(); await page.goto('about:blank');
+  const chefe = (await qa.sql('SELECT id FROM "user" WHERE email=?1', P).first()).id;
+  await entra(page, P); await page.waitForURL(/segundo-passo/); await qa.sql('UPDATE session SET aal=2 WHERE userId=?1', chefe).run();
+  await page.goto(qa.origin + '/'); await expect(page.locator('.ve-menu')).toBeVisible();
+  for (const r of ['perfil', 'privacidade', 'seguranca', 'aparencia', 'dados']) await volta('/conta/' + r, '/conta');
+  await volta('/conta/autenticador', '/conta/seguranca');
+  for (const r of ['pedidos', 'alunos', 'aluno/' + aluna]) await volta('/turma/' + turma + '/' + r, '/turma/' + turma + (r.startsWith('aluno/') ? '/alunos' : ''));
+  await volta('/turma-nova', '/turmas');
+});
+
 /* ---------- Drafts: two tabs, lost answers, repeats ---------- */
 const guardados = async () => [...(await qa.sql('SELECT texto FROM escritos').all()).results, ...(await qa.sql('SELECT texto FROM versoes').all()).results].map(x => x.texto).join('\n');
 
