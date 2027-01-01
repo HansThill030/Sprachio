@@ -69,12 +69,25 @@ ok('undoing an acceptance takes the pupil out again', (await on(weber, 'desfazer
 await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
 ok('nobody is put into a class through undo', (await on(rui, 'desfazer', { turma: azul.id, aluno: lena.id, acao: 'tirar' })).status === 404 && (await on(weber, 'desfazer', { turma: azul.id, aluno: chefe.id, acao: 'tirar' })).status === 409);
 await on(weber, 'aluno-tirar', { turma: azul.id, aluno: ben.id });
-ok('undoing a removal', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'tirar' })).status === 200 && (await on(ben, 'painel')).data.turmas.length === 1);
+const aceitos = (await sql("SELECT count(*) n FROM avisos WHERE user_id=?1 AND tipo='aceito'", ben.id).first()).n;
+ok('undoing a removal', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'tirar' })).status === 200 && (await on(ben, 'painel')).data.turmas.length === 1 && (await sql("SELECT count(*) n FROM avisos WHERE user_id=?1 AND tipo='aceito'", ben.id).first()).n === aceitos && aceitos > 0);
 await on(weber, 'aluno-tirar', { turma: azul.id, aluno: ben.id });
 await sql('UPDATE audit_logs SET created_at=?1 WHERE target_user_id=?2', iso(Date.now() - 700000), ben.id).run();
 ok('after ten minutes the removal stands', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'tirar' })).status === 409);
 await sql('DELETE FROM turma_bloqueios').run(); await on(ben, 'turma-pedir', { codigo: azul.codigo }); await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
-await on(ben, 'avisos-vistos');
+{ // the pupil left again by himself: nothing to take back, and the notice stays
+  const quantos = async () => (await sql("SELECT count(*) n FROM avisos WHERE user_id=?1 AND tipo='aceito'", ben.id).first()).n, antes = await quantos();
+  await on(ben, 'turma-sair', { turma: azul.id });
+  ok('an undo that came too late removes no notice', (await on(weber, 'desfazer', { turma: azul.id, aluno: ben.id, acao: 'aceitar' })).status === 409 && await quantos() === antes);
+  await on(ben, 'turma-pedir', { codigo: azul.codigo }); await on(weber, 'responder', { turma: azul.id, aluno: ben.id, aceitar: true });
+}
+{ // a notice that came in after the list was on screen
+  const l = (await on(ben, 'avisos')).data, depois = iso(Date.parse(l[0].criado_em) + 1000);
+  await sql("INSERT INTO avisos(id,user_id,tipo,titulo,texto,rota,criado_em) VALUES(?1,?2,'conta','Depois','','#/',?3)", uid(), ben.id, depois).run();
+  const v = (await on(ben, 'avisos-vistos', { ate: l[0].criado_em })).data, agora = (await on(ben, 'avisos')).data;
+  ok('only the notices on the page count as seen', v.novos === 1 && agora.filter(x => !x.visto_em).map(x => x.titulo).join() === 'Depois' && (await on(ben, 'avisos-vistos')).data.novos === 0, [v, agora]);
+  await sql("DELETE FROM avisos WHERE titulo='Depois'").run();
+}
 
 /* activities */
 const T = { id: uid(), turma: azul.id, titulo: 'Leserbrief', nivel: 'A2', enunciado: 'Schreib einen Leserbrief.', prazo: iso(Date.now() + 3600000), min_palavras: 40, aceita_atraso: false };

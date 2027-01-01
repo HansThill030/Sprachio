@@ -137,13 +137,15 @@ async function open(env, sealed) {
 
 /* ---------- Helpers ---------- */
 // limit(db, name, max, name, max, ...): all counters in one trip to the database.
-async function limit(db, ...pairs) {
+export async function limit(db, ...pairs) {
   const slot = Math.floor(Date.now() / SLOT_MS), names = pairs.filter((_, i) => i % 2 === 0), max = pairs.filter((_, i) => i % 2);
   const rows = await db.batch(await Promise.all(names.map(async name =>
     db.prepare('INSERT INTO auth_rate(key,slot,hits) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN slot=excluded.slot THEN hits+1 ELSE 1 END,slot=excluded.slot RETURNING hits').bind(await sha256(name), slot))));
   if (rows.some((r, i) => r.results[0].hits > max[i])) fail(429, 'too_many_attempts');
 }
 const newToken = () => hex(random(32));
+// Links from a mail cannot be guessed; this bounds what trying costs. One counter per network, and a whole school may share one.
+const linkLimit = c => limit(c.db, 'link-ip:' + network(c.ip), 300);
 const cleanEmail = v => {
   const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
   if (e.length > 254 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) fail(400, 'invalid_email');
@@ -250,6 +252,7 @@ const signedIn = async (c, staff) => {
 };
 const inviteOf = async (c, token) => {
   const id = await sha256(cleanToken(token));
+  await linkLimit(c);
   const row = await c.db.prepare("SELECT v.id token,i.* FROM verification v JOIN convites i ON 'invite:'||i.id=v.identifier WHERE v.id=?1 AND v.expiresAt>?2 AND i.aceito_em IS NULL AND i.cancelado_em IS NULL").bind(id, iso()).first();
   return row || fail(400, 'invalid_token');
 };
@@ -281,6 +284,7 @@ const routes = {
     // The link proves the mailbox, the password proves it is the same person: a stranger can also ask for a link
     // to this address, with a password of their own.
     const link = await sha256(cleanToken(b.token));
+    await linkLimit(c);
     await limit(c.db, 'verify:' + link, 10);
     const row = await c.db.prepare("SELECT value FROM verification WHERE id=?1 AND identifier LIKE 'signup:%' AND expiresAt>?2").bind(link, iso()).first();
     if (!row) fail(400, 'invalid_token');
@@ -347,8 +351,9 @@ const routes = {
     return { ok: true };
   },
   async 'reset-check'(c, b) {
-    const row = await c.db.prepare("SELECT identifier FROM verification WHERE id=?1 AND identifier LIKE 'reset:%' AND expiresAt>?2")
-      .bind(await sha256(cleanToken(b.token)), iso()).first();
+    const id = await sha256(cleanToken(b.token));
+    await linkLimit(c);
+    const row = await c.db.prepare("SELECT identifier FROM verification WHERE id=?1 AND identifier LIKE 'reset:%' AND expiresAt>?2").bind(id, iso()).first();
     return row ? { user: { id: row.identifier.slice(6) } } : fail(400, 'invalid_token');
   },
   async reset(c, b) {
@@ -423,6 +428,7 @@ const routes = {
   },
   async 'email-confirm'(c, b) {
     const id = await sha256(cleanToken(b.token));
+    await linkLimit(c);
     const row = await c.db.prepare("SELECT identifier,value FROM verification WHERE id=?1 AND identifier LIKE 'email:%' AND expiresAt>?2").bind(id, iso()).first();
     if (!row) fail(400, 'invalid_token');
     const user = row.identifier.slice(6), before = await c.db.prepare('SELECT email FROM "user" WHERE id=?1').bind(user).first();

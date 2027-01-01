@@ -58,9 +58,13 @@ const all = {
   async avisos(c, a) {
     return rows(c, 'SELECT id,tipo,titulo,texto,rota,criado_em,visto_em FROM avisos WHERE user_id=?1 ORDER BY criado_em DESC LIMIT 60', a.id);
   },
-  async 'avisos-vistos'(c, a) {
-    await q(c, 'UPDATE avisos SET visto_em=?2 WHERE user_id=?1 AND visto_em IS NULL', a.id, iso()).run();
-    return { ok: true };
+  // `ate`: the newest one on the page. What came in since then was not seen.
+  async 'avisos-vistos'(c, a, b) {
+    const [, left] = await c.db.batch([
+      q(c, 'UPDATE avisos SET visto_em=?2 WHERE user_id=?1 AND visto_em IS NULL AND (?3 IS NULL OR criado_em<=?3)', a.id, iso(), since(b.ate)),
+      q(c, 'SELECT count(*) n FROM avisos WHERE user_id=?1 AND visto_em IS NULL', a.id)
+    ]);
+    return { ok: true, novos: left.results[0].n };
   },
   async conta(c, a) {
     const [me, prefs, asked, sessions, factor, classes, waiting] = (await c.db.batch([
@@ -427,14 +431,15 @@ const teacher = {
     const t = await mine(c, a, b.turma), aluno = uuid(b.aluno), action = { aceitar: 'CLASS_ACCEPT', recusar: 'CLASS_REFUSE', tirar: 'CLASS_REMOVE_MEMBER' }[b.acao] || bad();
     const last = await q(c, "SELECT action,created_at FROM audit_logs WHERE actor_id=?1 AND target_user_id=?2 AND json_extract(metadata,'$.turma_id')=?3 ORDER BY created_at DESC,rowid DESC LIMIT 1", a.id, aluno, t.id).first();
     if (last?.action !== action || last.created_at < iso(Date.now() - 600000)) fail(409, 'too_late');
-    const member = 'EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)';
+    const member = 'EXISTS(SELECT 1 FROM turma_membros WHERE turma_id=?1 AND user_id=?2)', now = iso();
     const [r] = await c.db.batch([
-      b.acao === 'tirar' ? q(c, "INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING", t.id, aluno, iso())
-        : q(c, 'INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE ' + (b.acao === 'aceitar' ? member : 'NOT ' + member) + ' ON CONFLICT DO NOTHING', t.id, aluno, iso()),
+      b.acao === 'tirar' ? q(c, "INSERT INTO turma_membros(turma_id,user_id,joined_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM perfis WHERE user_id=?2 AND role='student') ON CONFLICT DO NOTHING", t.id, aluno, now)
+        : q(c, 'INSERT INTO turma_pedidos(turma_id,user_id,created_at) SELECT ?1,?2,?3 WHERE ' + (b.acao === 'aceitar' ? member : 'NOT ' + member) + ' ON CONFLICT DO NOTHING', t.id, aluno, now),
       audit(c, a.id, 'CLASS_UNDO', aluno, { turma_id: t.id, acao: b.acao }),
       b.acao === 'tirar' ? q(c, 'DELETE FROM turma_bloqueios WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno)
         : q(c, 'DELETE FROM turma_membros WHERE turma_id=?1 AND user_id=?2 AND changes()=1', t.id, aluno),
-      q(c, "DELETE FROM avisos WHERE user_id=?1 AND tipo IN('aceito','recusa') AND criado_em>?2 AND titulo IN(?3,?4)", aluno, iso(Date.now() - 600000), 'Você entrou na ' + t.nome, 'A ' + t.nome + ' não aceitou seu pedido')
+      // Only the notice of the answer taken back, and only if this undo is the one that put the request back.
+      q(c, 'DELETE FROM avisos WHERE user_id=?1 AND tipo=?2 AND criado_em>?3 AND titulo=?4 AND EXISTS(SELECT 1 FROM turma_pedidos WHERE turma_id=?5 AND user_id=?1 AND created_at=?6)', aluno, b.acao === 'aceitar' ? 'aceito' : 'recusa', iso(Date.now() - 600000), b.acao === 'aceitar' ? 'Você entrou na ' + t.nome : 'A ' + t.nome + ' não aceitou seu pedido', t.id, now)
     ]);
     return r.meta.changes ? { ok: true } : fail(409, 'too_late');
   },

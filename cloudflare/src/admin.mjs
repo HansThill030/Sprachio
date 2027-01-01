@@ -1,5 +1,5 @@
 // Personal data export, and the admin operations that used to need direct database access.
-import { askEmail, confirmCode, fail, putToken } from './auth.mjs';
+import { askEmail, confirmCode, fail, limit, putToken } from './auth.mjs';
 import { tellOwner } from './care.mjs';
 import { iso } from './day.mjs';
 import { ERASE } from './erase.mjs';
@@ -88,6 +88,7 @@ const operations = {
   async 'invite-resend'(c, a, b) {
     const i = await c.db.prepare('SELECT id,email FROM convites WHERE id=?1 AND aceito_em IS NULL AND cancelado_em IS NULL').bind(theId(b.id)).first();
     if (!i) fail(404, 'not_found');
+    await limit(c.db, 'invite-mail:' + i.id, 5); // the mailbox belongs to somebody else
     await log(c.db, a.id, 'INVITE_RESEND', null, { convite: i.id }).run();
     return { id: i.id, ...await sendInvite(c, i.id, i.email) };
   },
@@ -113,6 +114,7 @@ const operations = {
   async link(c, a, b) {
     const u = await c.db.prepare("SELECT u.id,u.email FROM \"user\" u JOIN perfis p ON p.user_id=u.id WHERE u.id=?1 AND p.role<>'admin' AND p.suspended_at IS NULL").bind(theId(b.id)).first();
     if (!u) return { state: 'unavailable' };
+    await limit(c.db, 'reset-mail:' + u.id, 5);
     await log(c.db, a.id, 'PASSWORD_LINK', u.id, {}).run();
     const link = c.url.origin + '/reset-password#token=' + await putToken(c.db, 'reset:' + u.id, '', 3600000);
     return await deliver(c, u.email, 'recover', link) ? { state: 'mailed' } : { state: 'link', link };

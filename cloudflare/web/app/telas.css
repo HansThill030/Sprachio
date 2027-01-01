@@ -70,7 +70,7 @@ html.sem-movimento *,html.sem-movimento *::before{transition:none!important;anim
 .ve-robo{min-height:4.1rem}
 
 /* corrected sheet */
-.ve-corrigir{display:grid;gap:var(--ve-espaco-24)}@media(min-width:64rem){.ve-corrigir{grid-template-columns:1fr 20.625rem;grid-template-rows:auto 1fr;gap:var(--ve-espaco-24) var(--ve-espaco-32)}.ve-ao-lado{grid-column:2;grid-row:1/3}}
+.ve-corrigir{display:grid;gap:var(--ve-espaco-24)}@media(min-width:64rem){.ve-corrigir{grid-template-columns:1fr 20.625rem;grid-template-rows:auto 1fr;gap:var(--ve-espaco-24) var(--ve-espaco-32)}.ve-ao-lado{grid-column:2;grid-row:1/3;align-self:start;position:sticky;top:5rem;max-height:calc(100dvh - 6rem);overflow:auto;padding:var(--ve-espaco-4);margin:calc(-1*var(--ve-espaco-4))}}
 .ve-folha.so-texto{display:block}.ve-legenda{display:flex;flex-wrap:wrap;gap:var(--ve-espaco-8) var(--ve-espaco-24);font-size:var(--ve-tamanho-apoio);line-height:var(--ve-linha-apoio);color:var(--ve-texto-2)}
 .ve .ve-folha>p{margin:0;padding:var(--ve-espaco-16);white-space:pre-wrap}.ve .ve-legenda :is(del,ins){color:var(--ve-erro);font-weight:700;margin-right:var(--ve-espaco-8)}.ve .ve-legenda ins{color:var(--ve-sucesso)}
 .ve-folha mark{background:none;color:inherit;text-decoration:underline wavy var(--ve-atencao);text-underline-offset:.25em}

@@ -82,7 +82,7 @@ test('invitation and new password, from the e-mail that Resend gets to the open 
   let nova; await expect.poll(async () => (nova = await qa.carta(aluno)).subject).toBe('Escolha uma senha nova'); expect(nova.attachments[0].content_id).toBe(LOGO_CID);
   await page.goto(link(nova)); await page.fill('[name=password]', SENHA + 'x'); await page.getByRole('button', { name: 'Guardar a senha' }).click(); await expect(page.locator('h1')).toHaveText('Senha guardada');
   await expect.poll(async () => (await qa.carta(aluno)).subject).toBe('Sua senha mudou');
-  await page.goto(link(nova)); await page.reload(); await expect(page.locator('h1')).toHaveText('Link vencido');
+  await page.goto(link(nova)); await expect(page.locator('h1')).toHaveText('Link vencido');
   await page.goto(qa.origin + '/login#/entrar'); await page.fill('[name=email]', aluno); await page.fill('[name=password]', SENHA + 'x'); await page.locator('button[type=submit]').click(); await page.waitForURL(u => !u.pathname.startsWith('/login')); await expect(page.locator('h1')).toBeVisible();
 });
 

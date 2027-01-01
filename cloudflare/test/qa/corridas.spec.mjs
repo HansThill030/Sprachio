@@ -446,3 +446,134 @@ test('an administrator proves that a warning reaches the owner, and never sees t
   await page.reload(); await expect(page.getByText('Pediu um aviso de teste')).toBeVisible(); await expect(page.locator('body')).not.toContainText('dono@example.test');
   if (process.env.FOTOS) await page.screenshot({ path: '/tmp/aviso.png', fullPage: true });
 });
+
+/* ---------- What the audit of version 53 left open ---------- */
+const teclas = page => page.evaluate(() => Object.keys(localStorage).filter(k => /:(texto|tarefa|versao|entrega|correcao):/.test(k)));
+const tarefaDaTurma = async titulo => { const id = crypto.randomUUID(); await qa.sql("INSERT INTO aufgabas_turma(id,turma_id,niveau,aufgabenstellung,titulo,created_at) VALUES(?1,?2,'A2','Schreib einen Brief.',?3,?4)", id, turma, titulo, new Date().toISOString()).run(); return id; };
+// How many listeners and clocks this page keeps.
+const contaOuvintes = page => page.addInitScript(() => {
+  const vivos = window.vivos = {}, chave = (t, f) => t + '#' + (f ? f.nr ||= ++window.nr : 0), conjunto = new Set(); window.nr = 0;
+  for (const alvo of [window, document]) { const { addEventListener: poe, removeEventListener: tira } = alvo; alvo.addEventListener = (t, f, o) => { conjunto.add(chave(t, f)); poe.call(alvo, t, f, o); }; alvo.removeEventListener = (t, f, o) => { conjunto.delete(chave(t, f)); tira.call(alvo, t, f, o); }; }
+  const { setInterval: bate, clearInterval: para } = window, relogios = new Set(); window.setInterval = (...a) => { const n = bate(...a); relogios.add(n); return n; }; window.clearInterval = n => { relogios.delete(n); para(n); };
+  vivos.conta = () => conjunto.size + relogios.size;
+});
+
+test('without internet the account can still be closed from any page', async ({ page, context }) => {
+  await entra(page); await abre(page, '/praticar', 'Praticar'); await context.setOffline(true);
+  await page.getByRole('link', { name: 'Conta', exact: true }).click(); await expect(page.locator('h1')).toHaveText('Sem internet');
+  await botao(page, 'Sair da conta').click(); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); expect(await teclas(page)).toEqual([]);
+  await context.setOffline(false); await expect(page.getByText('Evolua a cada texto')).toBeVisible({ timeout: 15000 }); expect((await qa.sql('SELECT count(*) n FROM session').first()).n).toBe(0);
+});
+test('signing out in one tab takes photos and open questions off the other', async ({ page, context }) => {
+  const outra = await context.newPage();
+  await outra.addInitScript(() => { window.fotosVivas = new Set(); const { createObjectURL: faz, revokeObjectURL: solta } = URL; URL.createObjectURL = b => { const u = faz.call(URL, b); window.fotosVivas.add(u); return u; }; URL.revokeObjectURL = u => { window.fotosVivas.delete(u); solta.call(URL, u); }; });
+  await entra(page); await abre(page, '/conta', 'Conta'); await abre(outra, '/folha', 'Folha escrita à mão');
+  await outra.locator('input[type="file"]').last().setInputFiles([1, 2].map(n => ({ name: n + '.png', mimeType: 'image/png', buffer: FOTO }))); await outra.waitForSelector('text=Página 2');
+  await botao(outra, 'Ver a página 1 grande').click(); await expect(outra.locator('dialog')).toBeVisible(); expect(await outra.evaluate(() => window.fotosVivas.size)).toBe(2);
+  await context.setOffline(true); await botao(page, 'Sair da conta').click(); await expect(outra.getByText('Seus textos saíram deste aparelho')).toBeVisible();
+  await expect(outra.locator('dialog')).toHaveCount(0); expect(await outra.evaluate(() => window.fotosVivas.size)).toBe(0); await expect(outra.locator('#fala')).toHaveText('');
+});
+test('an exam open in another tab is not written again after signing out', async ({ page, context }) => {
+  const id = await provaDaTurma('Simulado J'); await entra(page); await abre(page, '/conta', 'Conta');
+  const outra = await context.newPage(); await comecaProva(outra, id); await outra.fill('textarea', 'Geheim.'); await outra.waitForSelector('text=Guardado às'); await botao(outra, 'Sair da prova').click(); await expect(outra.locator('dialog')).toBeVisible();
+  await botao(page, 'Sair da conta').click(); await expect(outra.getByText('Sua sessão terminou')).toBeVisible(); await outra.waitForTimeout(400); expect(await teclas(outra)).toEqual([]);
+});
+test('a task closed in the middle: the page says so and the text is there to take along', async ({ page }) => {
+  const id = await tarefaDaTurma('Zu spät'); await entra(page); await abre(page, '/escrever/tarefa:' + id, 'Escrever'); await page.fill('textarea', 'Mein Brief.'); await page.waitForSelector('text=Guardado às');
+  await botao(page, 'Conferir e entregar').click(); await expect(page.locator('h1')).toHaveText('Conferir e entregar'); await qa.sql('UPDATE aufgabas_turma SET encerrada_em=?2 WHERE id=?1', id, new Date().toISOString()).run();
+  await botao(page, 'Entregar').click(); await expect(page.getByText('Esta tarefa não aceita mais textos')).toBeVisible(); await expect(page.getByText('Mein Brief.')).toBeVisible(); expect(await rascunhos()).toEqual(['tarefa:' + id]);
+  await botao(page, 'Apagar este rascunho').click(); await botao(page, 'Apagar').click(); await expect(page.locator('h1')).toHaveText('Atividades'); expect(await rascunhos()).toEqual([]); expect((await teclas(page)).filter(k => k.includes(':texto:'))).toEqual([]);
+});
+test('an exam closed in the middle stops its clock and keeps the text', async ({ page }) => {
+  const id = await provaDaTurma('Simulado K'); await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Fast fertig.'); await page.waitForSelector('text=Guardado às');
+  await botao(page, 'Conferir e entregar').click(); await qa.sql('UPDATE aufgabas_turma SET encerrada_em=?2 WHERE id=?1', id, new Date().toISOString()).run(); await botao(page, 'Entregar ao professor').click();
+  await expect(page.getByText('Este simulado não aceita mais textos')).toBeVisible(); await expect(page.getByText('Fast fertig.')).toBeVisible();
+  await page.goto(qa.origin + '/#/escrever/prova:' + id); await expect(page.getByText('Este simulado não aceita mais textos')).toBeVisible(); // no way back into an exam that is closed
+});
+test('the draft of a task that was deleted can be found, read and thrown away', async ({ page }) => {
+  const id = await tarefaDaTurma('Gelöscht'); await entra(page); await abre(page, '/escrever/tarefa:' + id, 'Escrever'); await page.fill('textarea', 'Bleibt mir.'); await page.waitForSelector('text=Guardado às');
+  await qa.sql('DELETE FROM aufgabas_turma WHERE id=?1', id).run(); await abre(page, '/atividades', 'Atividades');
+  await expect(page.getByText('Rascunhos de tarefas que não existem mais')).toBeVisible(); await page.getByRole('link', { name: /Gelöscht/ }).click(); await expect(page.getByText('Esta tarefa não existe mais')).toBeVisible(); await expect(page.getByText('Bleibt mir.')).toBeVisible();
+  await botao(page, 'Apagar este rascunho').click(); await botao(page, 'Apagar').click(); await expect(page.locator('h1')).toHaveText('Atividades'); await expect(page.getByText('Rascunhos de tarefas que não existem mais')).toHaveCount(0); expect(await rascunhos()).toEqual([]);
+});
+test('the clock of an exam waits while the person chooses between two versions', async ({ page }) => {
+  const id = await provaDaTurma('Simulado L'); await page.clock.install(); await entra(page); await comecaProva(page, id); await page.fill('textarea', 'Am Handy.'); await page.clock.runFor(6000); await page.waitForSelector('text=Guardado às');
+  await qa.sql("UPDATE escritos SET texto='Am Laptop.',atualizado_em=?1,dados=json_set(dados,'$.de','laptop-0001','$.revisao',?2)", new Date(Date.now() + 1000).toISOString(), crypto.randomUUID()).run();
+  await escreve(page, ' Neu.'); await page.clock.runFor(6000); await expect(page.getByText('Este texto também mudou em outro aparelho ou aba')).toBeVisible();
+  const antes = await resta(page); await page.clock.runFor(60 * 60000); // longer than the whole exam
+  await expect(page.locator('h1')).toHaveText('Simulado L'); await expect(page.getByText('Relógio parado')).toBeVisible(); expect(await page.locator('textarea').evaluate(e => e.readOnly)).toBe(true); expect(Math.abs(await resta(page) - antes)).toBeLessThan(35);
+  await botao(page, 'Ficar com este').click(); expect(await page.locator('textarea').evaluate(e => e.readOnly)).toBe(false); await escreve(page, ' Weiter.'); await page.clock.runFor(31000); expect(await resta(page)).toBeLessThan(antes - 25);
+  await page.clock.runFor(46 * 60000); await expect(page.locator('h1')).toHaveText('O tempo acabou');
+});
+test('starting an exam never writes over one begun elsewhere', async ({ page, browser }) => {
+  const id = await provaDaTurma('Simulado M'); await entra(page); await page.goto(qa.origin + '/#/tarefa/' + id); await botao(page, 'Preparar').click(); await botao(page, 'Ler as instruções').click();
+  const b = await (await browser.newContext()).newPage(); await entra(b); await comecaProva(b, id); await b.fill('textarea', 'Schon angefangen.'); await b.waitForSelector('text=Guardado às'); await b.context().close();
+  await botao(page, 'Começar a prova').click(); await expect(page.locator('textarea')).toHaveValue('Schon angefangen.');
+});
+test('a copy of a draft that ended elsewhere leaves this device', async ({ page }) => {
+  await entra(page); await page.evaluate(id => localStorage.setItem('sprachio:' + id + ':texto:livre', JSON.stringify({ titulo: 'x', texto: 'Alt.', dados: {}, falta: false, base: '2026-12-01T10:00:00.000Z' })), aluna);
+  await page.reload(); await expect(page.locator('h1')).toHaveText('Olá, Aluna'); await expect.poll(() => teclas(page)).toEqual([]);
+});
+test('drawing a correction again and again leaves nothing behind', async ({ page, context }) => {
+  await contaOuvintes(page); const c = await correcao(page, 'Viele Male'), outra = await context.newPage(); await outra.goto(qa.origin + '/robots.txt');
+  // also what waits to run when the page is left: each entry holds on to a whole page that is no longer shown
+  const conta = () => page.evaluate(async () => window.vivos.conta() + (await import('/app/nucleo.js')).saida.limpar.length), antes = await conta();
+  for (let i = 0; i < 8; i++) { await outra.evaluate(i => { const k = Object.keys(localStorage).find(k => k.includes(':correcao:')), v = JSON.parse(localStorage.getItem(k)); v.valor.geral = 'Nr. ' + i; v.editor = 'outra'; localStorage.setItem(k, JSON.stringify(v)); }, i); await expect(page.getByLabel('Comentário geral')).toHaveValue('Nr. ' + i); }
+  expect(c.id && await conta()).toBe(antes);
+});
+test('waiting for the internet after signing out starts one clock only', async ({ page }) => {
+  await contaOuvintes(page); await entra(page); await abre(page, '/conta', 'Conta'); qa.falha({ caminho: '/auth/logout', cai: true, vezes: 9 }); qa.falha({ caminho: '/auth/session', cai: true, vezes: 9 });
+  await botao(page, 'Sair da conta').click(); await expect(page.getByText('Seus textos saíram deste aparelho')).toBeVisible(); const antes = await page.evaluate(() => window.vivos.conta());
+  for (let i = 0; i < 5; i++) { await page.evaluate(i => { location.hash = '#/x' + i; }, i); await page.waitForTimeout(60); } expect(await page.evaluate(() => window.vivos.conta())).toBe(antes);
+});
+test('the points stay in sight beside a long text', async ({ page }) => {
+  const c = await correcao(page, 'Sehr lang'); await qa.sql('UPDATE entregas_turma SET texto=?2 WHERE id=?1', c.id, 'Ich war gestern im Park. Das war schön.\n'.repeat(90)).run();
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 }); await page.reload(); await expect(page.locator('.ve-ao-lado')).toBeVisible(); await page.evaluate(() => scrollTo(0, 2000)); await page.waitForTimeout(100);
+    const q = await page.locator('.ve-ao-lado').boundingBox(); expect(q.y).toBeGreaterThan(55); expect(q.y + q.height).toBeLessThanOrEqual(800);
+    await page.locator('.ve-ao-lado textarea').last().scrollIntoViewIfNeeded(); await expect(page.locator('.ve-ao-lado textarea').last()).toBeInViewport();
+    if (process.env.FOTOS) await page.screenshot({ path: '/tmp/olha/v55-correcao-' + width + '.png' });
+  }
+  await page.setViewportSize({ width: 390, height: 800 }); expect(await page.locator('.ve-ao-lado').evaluate(e => getComputedStyle(e).position)).toBe('static');
+});
+test('the start page does not repeat the name of another page', async ({ page }) => {
+  await qa.pessoa('sem.turma@example.test', 'Sem Turma'); await entra(page); await expect(page.locator('h1')).toHaveText('Olá, Aluna');
+  await expect(page.getByRole('heading', { name: 'Praticar', exact: true })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Por conta própria' })).toBeVisible();
+  if (process.env.FOTOS) await page.screenshot({ path: '/tmp/olha/v55-inicio.png' });
+  await qa.sql('DELETE FROM session').run(); await page.context().clearCookies(); await entra(page, 'sem.turma@example.test'); await expect(page.getByRole('heading', { name: 'Ou comece por conta própria' })).toHaveCount(1); await expect(page.getByRole('heading', { name: 'Praticar', exact: true })).toHaveCount(0);
+});
+const enche = page => page.evaluate(() => { let n = 1 << 22, i = 0; while (n) try { localStorage.setItem('cheio' + i++, 'x'.repeat(n)); } catch { n >>= 1; } });
+test('on a full device copies that the site can send again give way to the text', async ({ page }) => {
+  await entra(page); await page.evaluate(id => localStorage.setItem('sprachio:' + id + ':tarefa:velha', 'x'.repeat(20000)), aluna); await enche(page);
+  await abre(page, '/escrever/livre', 'Escrever livre'); await page.fill('textarea', 'Passt noch.'); await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage).includes('Passt noch.'))).toBe(true);
+});
+test('on a full device the page says that it holds the only copy, and holds on to it', async ({ page }) => {
+  await entra(page); await abre(page, '/escrever/livre', 'Escrever livre'); await enche(page); qa.falha({ caminho: '/escrito-guardar', cai: true, vezes: 9 });
+  await page.fill('textarea', 'Nur hier. '.repeat(40)); await page.locator('textarea').blur(); await expect(page.getByText('Ainda não guardado. Não feche esta página.')).toBeVisible();
+  const segura = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true }))); expect(await segura()).toBe(true);
+  qa.semFalhas(); await page.evaluate(() => dispatchEvent(new Event('online'))); await expect(page.getByText(/^Guardado às/)).toBeVisible(); expect(await rascunhos()).toEqual(['livre']); expect(await segura()).toBe(false);
+});
+
+/* ---------- Links from a mail ---------- */
+const link = async (tipo, valor = '') => { const t = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join(''), em = new Date(), ate = new Date(Date.now() + 3600000).toISOString(); await qa.sql('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?5)', id, tipo, valor, ate, em.toISOString()).run(); return t; };
+test('the secret of a link leaves the address bar at once, and the link still works', async ({ page }) => {
+  const quem = await qa.pessoa('link@example.test', 'Link Um'), um = await link('reset:' + quem), dois = await link('reset:' + quem);
+  const limpo = async () => { expect(page.url()).toBe(qa.origin + '/reset-password'); };
+  qa.falha({ caminho: '/auth/session', espera: 800 }); await page.goto(qa.origin + '/reset-password#token=' + um, { waitUntil: 'commit' }); await expect.poll(() => page.url()).toBe(qa.origin + '/reset-password'); // before the site has answered anything
+  await expect(page.locator('h1')).toHaveText('Escolher senha'); await page.reload(); await expect(page.locator('h1')).toHaveText('Escolher senha'); await limpo();
+  qa.falha({ caminho: '/auth/reset-check', status: 429, corpo: { error: 'too_many_attempts' } }); await page.reload(); await expect(page.getByText('Muitas tentativas. Espere 15 minutos.')).toBeVisible(); await botao(page, 'Tentar de novo').click(); await expect(page.locator('h1')).toHaveText('Escolher senha');
+  await page.goto(qa.origin + '/reset-password#token=' + dois); await expect(page.locator('h1')).toHaveText('Escolher senha'); await limpo(); // another link in the same tab
+  await page.fill('input[name=password]', SENHA + '-nova'); await botao(page, 'Guardar a senha').click(); await expect(page.locator('h1')).toHaveText('Senha guardada'); await limpo(); expect(await page.evaluate(() => history.state)).toBeNull();
+  await page.reload(); await expect(page.locator('h1')).toHaveText('Link vencido');
+  await page.goto('about:blank'); await page.goto(qa.origin + '/convite#token=' + '0'.repeat(64)); await expect(page.locator('h1')).toHaveText('Convite vencido'); expect(page.url()).toBe(qa.origin + '/convite'); expect(await page.evaluate(() => history.state)).toBeNull();
+});
+test('the check against robots is put up once for each visit and taken down after', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only here the script of the other site can be replaced');
+  await page.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: 'window.postas = window.postas || new Set(); window.turnstile = { render(e) { const n = "r" + Math.random(); e.textContent = "conferência"; window.postas.add(n); return n; }, remove(n) { window.postas.delete(n); }, reset() {}, getResponse: n => window.postas.has(n) ? "ok-" + n : undefined };' }));
+  qa.falha({ caminho: '/auth/config', status: 200, corpo: { turnstile: 'chave', mail: true }, vezes: 9 }); let enviado; page.on('request', r => { if (r.url().endsWith('/auth/login')) enviado = r.postDataJSON(); });
+  await page.goto(qa.origin + '/login#/entrar'); await expect(page.locator('.ve-robo')).toHaveText('conferência');
+  for (const r of ['/senha', '/entrar', '/senha', '/entrar']) { await page.evaluate(r => { location.hash = r; }, '#' + r); await expect(page.locator('h1')).toHaveText(r === '/senha' ? 'Nova senha' : 'Entrar'); await expect(page.locator('.ve-robo')).toHaveText('conferência'); }
+  expect(await page.evaluate(() => [window.postas.size, document.querySelectorAll('script[src*="challenges"]').length])).toEqual([1, 1]);
+  await page.fill('[name=email]', A); await page.fill('[name=password]', 'errada-123456'); await page.locator('button[type=submit]').click(); await expect(page.getByText('E-mail ou senha não conferem')).toBeVisible(); expect(enviado.human).toMatch(/^ok-r/);
+  await page.fill('[name=password]', SENHA); await page.locator('button[type=submit]').click(); await expect(page.locator('h1')).toHaveText('Olá, Aluna');
+});

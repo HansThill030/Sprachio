@@ -1,7 +1,7 @@
 // Entry: start, sign in, invitation, new password, second step. Lives at /login, /convite and /reset-password only.
-import { h, eu, api, app, rota, vai, dia, troca, Falha } from './nucleo.js';
+import { h, eu, api, app, rota, vai, dia, troca, saida, Falha } from './nucleo.js';
 import { aviso, botao, acoes, campo, codigo6, escolha, chave, formulario, reclama, pilha, paragrafo, apoio, etiqueta, titulo } from './pecas.js';
-import { abre, mostra, sair } from './main.js';
+import { abre, mostra, problema, sair } from './main.js';
 import { desenho } from './qr.js';
 
 const SENHA = 'Pelo menos 12 caracteres. Uma frase serve. Pode colar.';
@@ -14,10 +14,10 @@ let robo = null;
 async function conferencia() {
   eu.config = await api('auth/config').catch(() => ({}));
   if (!eu.config.turnstile) return null;
-  const lugar = h('div', { class: 've-robo' });
-  robo = { lugar, id: null };
+  const lugar = h('div', { class: 've-robo' }), este = robo = { lugar, id: null };
+  saida.limpar.push(() => { if (este.id != null) window.turnstile.remove(este.id); s.remove(); if (robo === este) robo = null; });
   const s = h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' });
-  s.onload = () => { if (lugar.isConnected) robo.id = window.turnstile.render(lugar, { sitekey: eu.config.turnstile, language: 'pt-br', theme: getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light' }); };
+  s.onload = () => { if (lugar.isConnected) este.id = window.turnstile.render(lugar, { sitekey: eu.config.turnstile, language: 'pt-br', theme: getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light' }); };
   s.onerror = () => troca(lugar, aviso('erro', 'A conferência contra robôs não carregou', 'Confira a internet ou um bloqueador e abra a página de novo.', { fala: true }));
   document.head.append(s);
   return lugar;
@@ -73,18 +73,20 @@ rota('/senha', async () => {
   return { titulo: 'Nova senha', voltar: '/entrar', corpo: estreito(f) };
 });
 const pedida = () => ({ titulo: 'Veja seu e-mail', corpo: estreito(aviso('sucesso', 'Se existir uma conta com este e-mail, o link já saiu', 'Ele vale 1 hora e uma vez só. Olhe também o spam.', { fala: true, i: 'carta' }), acoes(botao('Voltar para Entrar', '#/entrar', { cheio: true })), apoio('Dá para pedir outro depois de 1 minuto.')) });
-const vencido = () => ({ titulo: 'Link vencido', corpo: estreito(aviso('erro', 'Este link não vale mais', 'Ele vence, ou para depois de usado.', { fala: true }), acoes(botao('Pedir outro link', '/login#/senha', { cheio: true }), botao('Entrar', '/login#/entrar'))) });
+// The address already lost its secret; a link that is used or dead leaves the history entry too.
+const solta = () => history.replaceState(null, '', location.pathname);
+const vencido = () => (solta(), { titulo: 'Link vencido', corpo: estreito(aviso('erro', 'Este link não vale mais', 'Ele vence, ou para depois de usado.', { fala: true }), acoes(botao('Pedir outro link', '/login#/senha', { cheio: true }), botao('Entrar', '/login#/entrar'))) });
 async function trocaSenha(token) {
   try { await api('auth/reset-check', { token }); } catch (e) { if (e.codigo === 'invalid_token') return vencido(); throw e; }
   return { titulo: 'Escolher senha', corpo: estreito(formulario(async d => {
     try { await api('auth/reset', { token, password: d.password }); } catch (x) { if (x.codigo === 'invalid_token') return mostra(vencido()); throw x; }
-    history.replaceState(null, '', location.pathname);
+    solta();
     mostra({ titulo: 'Senha guardada', corpo: estreito(aviso('sucesso', 'Sua senha mudou', 'Sua conta saiu de todos os aparelhos. Entre de novo com a senha nova.', { fala: true }), acoes(botao('Entrar', '/login#/entrar', { cheio: true }))) });
   }, novaSenha('password', 'Senha nova'), apoio('Ao trocar, sua conta sai de todos os aparelhos.'), acoes(botao('Guardar a senha', null, { cheio: true, tipo: 'submit' })))) };
 }
 
 /* ---------- Invitation: age, account, choices, class ---------- */
-const conviteVencido = () => ({ titulo: 'Convite vencido', corpo: estreito(aviso('erro', 'Este convite não vale mais', 'Ele vale 3 dias. Venceu, foi usado ou foi cancelado. Peça outro à escola.', { fala: true }), acoes(botao('Já tenho conta', '/login#/entrar', { cheio: true }), botao('Voltar ao começo', '/login'))) });
+const conviteVencido = () => (solta(), { titulo: 'Convite vencido', corpo: estreito(aviso('erro', 'Este convite não vale mais', 'Ele vale 3 dias. Venceu, foi usado ou foi cancelado. Peça outro à escola.', { fala: true }), acoes(botao('Já tenho conta', '/login#/entrar', { cheio: true }), botao('Voltar ao começo', '/login'))) });
 async function convite(token) {
   let c;
   try { c = await api('auth/invite-check', { token }); } catch (e) { if (e.codigo === 'invalid_token') return conviteVencido(); throw e; }
@@ -104,7 +106,7 @@ async function convite(token) {
   const conta = () => ({ titulo: 'Criar conta', corpo: estreito(formulario(async d => {
     try {
       const r = await api('auth/invite-accept', { token, name: d.name, password: d.password, ...(aluno ? { faixa } : {}) });
-      history.replaceState(null, '', location.pathname);
+      solta();
       Object.assign(eu, { nome: r.user.name, email: r.user.email });
       if (aluno) mostra(privacidade()); else { location.replace('/login#/segundo-passo'); }
     } catch (x) { if (x.codigo === 'invalid_token') return mostra(conviteVencido()); if (x.codigo === 'guardian_required') return mostra(falta()); throw x; }
@@ -173,22 +175,24 @@ async function confirmaConta(token) {
   return { titulo: 'Confirme seu e-mail', corpo: estreito(formulario(async d => { try { await api('auth/verify-email', { token, password: d.password }); location.replace('/'); } catch (x) { if (x.codigo === 'invalid_token') return mostra(vencido()); if (x.codigo === 'signup_password_mismatch') return reclama(s.entrada, 'Não é a senha escolhida para esta conta.'); throw x; } }, paragrafo('Falta só a senha para abrir a sua conta.'), s, acoes(botao('Entrar', null, { cheio: true, tipo: 'submit' })))) };
 }
 async function confirmaEmail(token) {
-  try { await api('auth/email-confirm', { token }); } catch (e) { if (e.codigo === 'invalid_token') return { titulo: 'Link vencido', corpo: estreito(aviso('erro', 'Este link não vale mais', 'O e-mail da conta não mudou. Peça outro link em Conta, Perfil.', { fala: true }), acoes(botao('Ir para o Início', '/', { cheio: true }))) }; throw e; }
-  history.replaceState(null, '', location.pathname);
+  try { await api('auth/email-confirm', { token }); } catch (e) { if (e.codigo === 'invalid_token') return solta(), { titulo: 'Link vencido', corpo: estreito(aviso('erro', 'Este link não vale mais', 'O e-mail da conta não mudou. Peça outro link em Conta, Perfil.', { fala: true }), acoes(botao('Ir para o Início', '/', { cheio: true }))) }; throw e; }
+  solta();
   return { titulo: 'E-mail trocado', corpo: estreito(aviso('sucesso', 'O e-mail novo já vale', 'Use este endereço para entrar daqui em diante.', { fala: true }), acoes(botao('Continuar', '/', { cheio: true }))) };
 }
 rota('/privacidade', async () => ({ titulo: 'Privacidade', voltar: '/', corpo: (await import('./privacidade.js')).texto() }));
 
 export async function comeca(s) {
-  const lugar = location.pathname.replace(/\.html$/, ''), [, tipo, token] = location.hash.match(/^#(verify|email|token)=([0-9a-f]{64})$/) || [];
+  const lugar = location.pathname.replace(/\.html$/, ''), [tipo, token] = !location.hash && history.state?.link || []; // main.js took it out of the address
   eu.id = null; // no menu and no notices here
   const ja = s.user && (s.user.role === 'student' || s.aal === 2);
   if (lugar === '/auth-callback') return location.replace(ja ? '/' : s.user ? '/login#/segundo-passo' : '/login#/google');
   if (lugar === '/email-verification' || lugar === '/mfa') return location.replace('/login#/segundo-passo');
   if (new URLSearchParams(location.search).has('error')) { history.replaceState(null, '', '/login#/google'); }
   if (tipo) {
-    const p = await (tipo === 'verify' ? confirmaConta(token) : tipo === 'email' ? confirmaEmail(token) : lugar === '/convite' ? convite(token) : trocaSenha(token));
-    return mostra(p, '/', true);
+    let p;
+    try { p = await (tipo === 'verify' ? confirmaConta(token) : tipo === 'email' ? confirmaEmail(token) : lugar === '/convite' ? convite(token) : trocaSenha(token)); }
+    catch (e) { p = problema(e, '/', () => location.reload()); } // the link is still good: trying again means this page, not the start
+    return p && mostra(p, '/', true);
   }
   if (lugar === '/convite') return mostra(conviteVencido(), '/', true);
   if (lugar === '/reset-password') return mostra(vencido(), '/', true);

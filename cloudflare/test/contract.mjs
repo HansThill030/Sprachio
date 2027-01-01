@@ -451,6 +451,8 @@ export async function runContract(app, env, origin, part) {
     r = (await admin(M, 'invite', { ...guest, email: 'outra-' + run + '@example.test' })).data;
     ok('without mail the admin gets the link once', /\/convite#token=[0-9a-f]{64}$/.test(r.link || ''));
     changes = {};
+    const again_ = []; for (let i = 0; i < 6; i++) again_.push((await admin(M, 'invite-resend', { id: r.id })).status);
+    ok('one mailbox is not flooded with invitations', again_.join() === '200,200,200,200,200,429', again_);
     ok('a cancelled invitation stops working', (await admin(M, 'invite-cancel', { id: r.id })).data.state === 'saved' && (await call(null, 'POST', 'auth/invite-accept', accept(r.link.split('token=')[1]))).status === 400);
     changes = { OPEN_SIGNUP: undefined };
     ok('without an invitation nobody opens an account', (await call(null, 'POST', 'auth/signup', { email: 'z-' + run + '@example.test', password: PASS, name: 'Z' })).data.error === 'invite_only');
@@ -526,6 +528,18 @@ export async function runContract(app, env, origin, part) {
     const from = (ip, password) => call({}, 'POST', 'auth/login', { email: B.email, password }, { 'cf-connecting-ip': ip });
     for (let i = 0; i < 10; i++) await from('2001:db8:1:2::' + i, 'errada-123');
     ok('wrong guesses block their own network, not the owner elsewhere', (await from('2001:db8:1:2:ffff::9', PASS)).status === 429 && (await from('198.51.100.7', PASS)).status === 200);
+    { // links from a mail: each try counts, for its own network only
+      const ip = '198.51.100.9', key = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('link-ip:' + ip))).toString('hex'), bad = { token: 'f'.repeat(64), password: PASS, name: 'x', faixa: 'adulto' };
+      const hits = async () => (await sql('SELECT hits FROM auth_rate WHERE key=?1', key).first())?.hits || 0, seenLinks = [];
+      for (const route of ['invite-check', 'invite-accept', 'reset-check', 'reset', 'email-confirm', 'verify-email']) {
+        const before = await hits(), open = await call(null, 'POST', 'auth/' + route, bad, { 'cf-connecting-ip': ip }), counted = await hits() - before;
+        await sql('UPDATE auth_rate SET hits=300 WHERE key=?1', key).run();
+        const shut = await call(null, 'POST', 'auth/' + route, bad, { 'cf-connecting-ip': ip }), elsewhere = await call(null, 'POST', 'auth/' + route, bad, { 'cf-connecting-ip': '203.0.113.9' });
+        await sql('UPDATE auth_rate SET hits=1 WHERE key=?1', key).run();
+        seenLinks.push([route, open.data.error, counted, shut.status, shut.data.error, elsewhere.data.error].join());
+      }
+      ok('links of invitations and new passwords have a limit for each network', seenLinks.every(x => x.endsWith(',invalid_token,1,429,too_many_attempts,invalid_token')), seenLinks);
+    }
     let turned = 0;
     for (let i = 0; i < 12; i++) if ((await from('198.51.100.8', PASS)).status !== 200) turned++;
     ok('successful sign-ins never count as attempts', turned === 0, turned);

@@ -1,6 +1,6 @@
 // Frame of every page: header, menu, addresses, and what to show when something fails.
-import { h, troca, eu, api, Falha, explica, achaRota, aqui, vai, local, saida, rota } from './nucleo.js';
-import { icone, aviso, botao, acoes, espera, pilha, paragrafo, confirma, apoio } from './pecas.js';
+import { h, troca, eu, api, Falha, explica, achaRota, aqui, vai, local, saida, rota, grava } from './nucleo.js';
+import { icone, aviso, botao, acoes, espera, pilha, paragrafo, confirma, apoio, diz } from './pecas.js';
 import { sobe, pendentes } from './rascunho.js';
 
 const MENU = {
@@ -54,6 +54,7 @@ export async function abre(caminho = aqui()) {
   mostra(p, caminho, primeira);
 }
 export function mostra(p, caminho = aqui(), semFoco) {
+  if (saiu && !p.fechada) return; // an answer that came after the account had left
   troca(palco, moldura(p, p.menu || menuDe(caminho)));
   document.title = p.titulo === 'Sprachio' ? p.titulo : p.titulo + ' · Sprachio';
   scrollTo(0, 0);
@@ -65,7 +66,7 @@ const menuDe = c => (MENU[eu.papel] || []).map(m => m[0]).filter(r => r !== '/' 
 /* ---------- When it does not work ---------- */
 const inicio = () => botao('Ir para o Início', eu.id ? '#/' : '/', { cheio: true });
 export const naoExiste = () => ({ titulo: 'Não achamos esta página', corpo: [paragrafo('O endereço pode ter mudado. Seus textos não foram afetados.'), acoes(inicio())] });
-export function problema(e, caminho = aqui()) {
+export function problema(e, caminho = aqui(), denovo = () => abre(caminho)) {
   const parte = e instanceof TypeError && /module/i.test(e.message); // a piece of the page did not arrive; only a reload asks for it again
   if (parte) e = new Falha(0, 'sem_rede');
   if (e instanceof Falha) {
@@ -75,7 +76,7 @@ export function problema(e, caminho = aqui()) {
     if (e.status === 404) return naoExiste();
   }
   const [t, x] = explica(e), guardados = local.chaves().filter(k => k.startsWith('texto:'));
-  return { titulo: e.rede ? 'Sem internet' : 'Algo deu errado', corpo: [aviso('erro', t, x, { i: e.rede ? 'offline' : undefined }), acoes(botao('Tentar de novo', () => parte ? location.reload() : abre(caminho), { cheio: true })),
+  return { titulo: e.rede ? 'Sem internet' : 'Algo deu errado', corpo: [aviso('erro', t, x, { i: e.rede ? 'offline' : undefined }), acoes(botao('Tentar de novo', () => parte ? location.reload() : denovo(), { cheio: true }), eu.id ? botao('Sair da conta', sair, { icone: 'sair', texto: true }) : null),
     guardados.length ? pilha(h('h2', { class: 've-secao' }, 'Enquanto isso'), h('ul', { class: 've-lista' }, guardados.map(k => { const r = local.ler(k), c = k.slice(6); return h('li', null, h('a', { class: 've-cartao', href: '#/escrever/' + encodeURIComponent(c) }, h('span', { class: 've-corpo' }, h('b', { lang: 'de', class: 've-nome' }, r?.titulo || 'Texto'), h('span', { class: 've-apoio' }, 'Guardado neste aparelho')), icone('abrir'))); }))) : null] };
 }
 // Leaves nothing readable behind on a school computer, but never drops a text that has not reached the server.
@@ -85,26 +86,39 @@ export async function sair() {
   try {
     if ((await api('auth/logout', {}))?.ok !== true) throw new Falha(502, 'logout_unconfirmed');
   } catch (e) {
-    if (e.rede) { esvazia(eu.id); saiu = true; eu.id = null; return mostra(fechada()); }
+    if (e.rede) { saiu = true; larga(); esvazia(eu.id); eu.id = null; return mostra(fechada()); }
     if (e.status !== 401) {
       troca(palco, moldura({ titulo: 'Você ainda não saiu', corpo: [aviso('erro', 'A conta pode continuar aberta', 'Tente sair de novo antes de deixar o aparelho.', { fala: true }), acoes(botao('Tentar de novo', sair, { cheio: true }), botao('Voltar', () => abre()))] }));
       return;
     }
   }
-  esvazia();
+  saiu = true; larga(); esvazia();
   location.replace('/login');
 }
 // Without internet the session itself stays until the site can be asked: the device remembers whose it was, and ends it first of all.
 let saiu = false;
+// Takes the account off this page: clocks, questions on top of it, photos, the last line that was read out. Writes nothing new on the device.
+function larga() {
+  const tinha = new Set(local.chaves());
+  saida.antes = null;
+  for (const f of [...saida.limpar.splice(0), ...saida.conta]) f();
+  for (const d of document.querySelectorAll('dialog')) { d.close(); d.remove(); }
+  diz('');
+  troca(palco); document.title = 'Sprachio';
+  for (const k of local.chaves()) if (!tinha.has(k)) local.tirar(k);
+}
 function esvazia(falta) {
   for (const k of local.chaves()) local.tirar(k); // first, so that a full device has room for the mark
   try { if (falta) localStorage.setItem('sprachio:saida', falta); else localStorage.removeItem('sprachio:saida'); } catch { /* private window */ }
   try { localStorage.removeItem('sprachio:eu'); sessionStorage.clear(); } catch { /* private window */ }
 }
+let tenta = null;
 function fechada() {
-  const tenta = setInterval(() => api('auth/session').then(() => { clearInterval(tenta); location.reload(); }, () => {}), 15000); // a network without internet never says when it is back
-  addEventListener('online', () => location.reload());
-  return { titulo: 'Sem internet', corpo: [aviso('atencao', 'Seus textos saíram deste aparelho', 'A conta termina de fechar quando a internet voltar. Deixe esta página aberta até lá.', { fala: true, i: 'offline' }), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] };
+  if (!tenta) {
+    tenta = setInterval(() => api('auth/session').then(() => { clearInterval(tenta); location.reload(); }, () => {}), 15000); // a network without internet never says when it is back
+    addEventListener('online', () => location.reload());
+  }
+  return { fechada: true, titulo: 'Sem internet', corpo: [aviso('atencao', 'Seus textos saíram deste aparelho', 'A conta termina de fechar quando a internet voltar. Deixe esta página aberta até lá.', { fala: true, i: 'offline' }), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] };
 }
 // Texts of whoever is not signed in here now: only what the site does not have yet may stay.
 function soPendentes(fica) {
@@ -133,7 +147,12 @@ addEventListener('unhandledrejection', e => {
 });
 
 /* ---------- Start ---------- */
+const LINK = /^#(verify|email|token)=([0-9a-f]{64})$/;
 async function comeca() {
+  // The secret of a mail link leaves the address bar before anything else happens. A reload still finds it, in this entry of the history only.
+  const link = location.hash.match(LINK);
+  if (link) history.replaceState({ link: link.slice(1) }, '', location.pathname);
+  addEventListener('hashchange', () => { if (LINK.test(location.hash)) location.reload(); }); // another link opened in the same tab
   addEventListener('hashchange', () => { if (!volta && (!location.hash || location.hash.startsWith('#/'))) abre(); });
   document.querySelector('.ve-pula').addEventListener('click', e => { e.preventDefault(); const c = document.getElementById('conteudo'); if (c) { c.tabIndex = -1; c.focus(); } });
   addEventListener('online', () => sobe());
@@ -146,19 +165,19 @@ async function comeca() {
     if (agora === eu.id) return;
     // Off the screen first: without internet Safari stays on the old page when the next one does not come.
     const quem = eu.id;
-    saiu = true;
-    if (!agora && localStorage.getItem('sprachio:saida')) { for (const f of saida.limpar.splice(0)) f(); esvazia(quem); eu.id = null; return mostra(fechada()); }
-    troca(palco); location.replace(agora ? '/' : '/login#/sessao');
+    saiu = true; larga();
+    if (!agora && localStorage.getItem('sprachio:saida')) { esvazia(quem); eu.id = null; return mostra(fechada()); }
+    location.replace(agora ? '/' : '/login#/sessao');
   });
   // The browser may bring this page back as it was, also after somebody signed out.
-  addEventListener('pageshow', e => { let quem; try { quem = JSON.parse(localStorage.getItem('sprachio:eu'))?.user?.id; } catch { return; } if (e.persisted && eu.id && quem !== eu.id) { troca(palco); location.reload(); } });
+  addEventListener('pageshow', e => { let quem; try { quem = JSON.parse(localStorage.getItem('sprachio:eu'))?.user?.id; } catch { return; } if (e.persisted && eu.id && quem !== eu.id) { saiu = true; larga(); location.reload(); } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   const portaria = /^\/(login|convite|reset-password|auth-callback|email-verification|mfa)$/.test(location.pathname.replace(/\.html$/, ''));
   if (/^\/(datenschutz|nutzungsbedingungen)/.test(location.pathname)) return location.replace('/login#/privacidade');
   let s, antes = null;
   let saindo = null;
   try { antes = localStorage.getItem('sprachio:eu'); saindo = localStorage.getItem('sprachio:saida'); } catch { /* private window */ }
-  try { s = await api('auth/session'); if (saindo) await terminaSaida(s, saindo); soPendentes(s.user?.id); try { if (s.user) localStorage.setItem('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
+  try { s = await api('auth/session'); if (saindo) await terminaSaida(s, saindo); soPendentes(s.user?.id); try { if (s.user) grava('sprachio:eu', JSON.stringify(s)); else localStorage.removeItem('sprachio:eu'); } catch { /* private window */ } }
   catch (e) {
     if (saindo) { saiu = true; return mostra(fechada(), '/', true); }
     if (!e.rede && e.status === 503) return mostra({ titulo: 'Voltamos já', corpo: [aviso('atencao', 'O site está em manutenção', 'Volte em alguns minutos. O que você já entregou está seguro.'), acoes(botao('Tentar de novo', () => location.reload(), { cheio: true }))] }, '/', true);
