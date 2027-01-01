@@ -2,7 +2,6 @@
 //   CODE=<path to another src/worker.mjs>   the same attacks against the code of an older version on the database of today (way back)
 //   REAL_D1=1                               on the D1 engine of wrangler instead of plain SQLite, with the migrations applied by wrangler
 import app from '../src/worker.mjs';
-import { RPC } from '../src/worker.mjs';
 import { ADMIN } from '../src/admin.mjs';
 import { APP } from '../src/aula.mjs';
 import { TABLES } from '../src/data.mjs';
@@ -124,7 +123,7 @@ const PUPIL = { painel: {}, tarefa: { id: k1.id, lido: true }, entregar: { taref
 const CALLS = { sprach_join_class: null, sprach_class_requests: { p_turma: tB.id }, sprach_answer_request: id1, sprach_remove_member: { p_class: tB.id, p_member: alB.id }, sprach_class_access: { p_class: tB.id, p_action: 'rotate' } };
 const WRITES = [['POST', 'turmas', cls], ['POST', 'aufgabas_turma', { id: novo(), turma_id: tB.id, niveau: 'A2', aufgabenstellung: 'x' }], ['POST', 'entregas_turma', { tarefa_id: k3.id, turma_id: tB.id, aluno_id: alB.id, aluno_email: null, texto: 'x', status: 'enviada' }], ['DELETE', 'aufgabas_turma?id=eq.' + k3.id], ['DELETE', 'rascunhos?user_id=eq.' + alB.id], ['PATCH', 'vocabulario?id=eq.' + card, { intervalo_dias: 9 }]];
 const AI = [{ operation: 'school_review', delivery_id: e1, action: 'read' }, { operation: 'school_review', delivery_id: e1, action: 'start', confirm: true }, { operation: 'school_status', delivery_id: e1 }, { operation: 'school_recovery', delivery_id: e1, confirm: true }, { operation: 'school_correction', delivery_id: e1, max_tokens: 5000 }, { operation: 'assignment_generation', class_id: tB.id, prompt: 'x', max_tokens: 500 }];
-for (const [name, have, want] of [['admin', ADMINS, ADMIN], ['all', ALL, APP.all], ['teacher', TEACHER, APP.teacher], ['pupil', PUPIL, APP.pupil], ['rpc', CALLS, Object.keys(RPC)]]) ok('no route of ' + name + ' is missing here: a new one must be tried too', want.every(n => Object.hasOwn(have, n)) && Object.keys(have).every(n => want.includes(n)), want.filter(n => !Object.hasOwn(have, n)));
+for (const [name, have, want] of [['admin', ADMINS, ADMIN], ['all', ALL, APP.all], ['teacher', TEACHER, APP.teacher], ['pupil', PUPIL, APP.pupil], ['rpc', CALLS, readFileSync(new URL('../src/worker.mjs', import.meta.url), 'utf8').match(/^  (?:async )?sprach_\w+(?=[:(])/gm).map(x => x.replace(/^ +(async )?/, ''))]]) ok('no route of ' + name + ' is missing here: a new one must be tried too', want.every(n => Object.hasOwn(have, n)) && Object.keys(have).every(n => want.includes(n)), want.filter(n => !Object.hasOwn(have, n)));
 function routes(p) {
   const fill = (n, b) => n === 'pedir-retorno' ? { ...b, texto: hist[p.id] || hB } : b;
   return [...Object.entries(ADMINS).map(([n, b]) => ['admin/' + n, site => adm(p, n, b, site)]), ...Object.entries({ ...PUPIL, ...TEACHER, ...ALL }).filter(x => x[1]).map(([n, b]) => ['app/' + n, site => on(p, n, fill(n, b), site)]),
