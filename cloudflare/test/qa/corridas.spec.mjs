@@ -407,7 +407,8 @@ test('remarks that changed on another device are not published over unseen', asy
 });
 test('remarks saved late do not come back after publishing', async ({ page }) => {
   const c = await correcao(page, 'Später Stand');
-  qa.falha({ caminho: '/correcao-guardar', status: 503 }); await page.getByLabel('Comentário geral').fill('Letzter Stand.'); await botao(page, 'Conferir e publicar').click(); await expect(page.locator('h1')).toHaveText('Conferir e publicar'); await page.waitForTimeout(500);
+  const caiu = page.waitForResponse(r => r.url().endsWith('/correcao-guardar') && r.status() === 503); // while it is still on its way, publishing says "try again", which is right
+  qa.falha({ caminho: '/correcao-guardar', status: 503 }); await page.getByLabel('Comentário geral').fill('Letzter Stand.'); await botao(page, 'Conferir e publicar').click(); await expect(page.locator('h1')).toHaveText('Conferir e publicar'); await caiu; await page.waitForTimeout(500);
   await botao(page, 'Publicar').click(); await expect(page.locator('h1')).toHaveText('Publicado'); await page.waitForTimeout(500);
   expect(await c.publicada()).toBe('Letzter Stand.'); expect((await qa.sql('SELECT count(*) n FROM correcoes WHERE entrega_id=?1', c.id).first()).n).toBe(0);
 });

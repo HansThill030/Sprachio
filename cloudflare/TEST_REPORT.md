@@ -416,3 +416,37 @@ Feitos à mão pelo dono, todos aprovados. A hora vem do banco de teste (só dat
 **Não dá para dizer que os dez valem para a versão 60.** Os seis primeiros quase certamente rodaram na 59. Os dez cenários também estão nos testes automáticos, que passaram no código da 60. Repetir à mão do 1 ao 6 na próxima versão fecha a dúvida.
 
 **Google com conta real:** há uma conta Google ligada em 01/01, 00:30:25 UTC, com uma sessão criada no mesmo segundo. O login real funcionou nessa hora, na versão 58. Não foi repetido na 60.
+
+## 01/01/2027: duas frentes, nada publicado
+
+### Estabilização da V60, ramo `preparo/v60-estabilizacao`, commit `74bf611`
+
+| Conferência | Resultado |
+|---|---|
+| Testes no GitHub: rotas, telas, Firefox, Pixel 7, Safari, iPhone, iPad, simuladores | todos verdes |
+| Regras quebradas de propósito | 123 de 123 percebidas |
+| Seta de voltar | 23 caminhos, aluno e professor, clicados: todos chegam, sem recarregar. No código da 60 o teste falha no primeiro |
+| Arquivos de duas versões misturados | a página abre de novo sozinha; se continuar, diz e dá o botão. No código da 60 o teste trava em "Carregando…" |
+| Botão no Outlook | 14 modelos, 9 com botão. Cor e espaço agora vêm da célula. Em Chrome, claro e escuro, 390 e 800 px: nenhum ponto da imagem mudou. **Num Outlook de verdade: não visto** |
+| Google, caminho inteiro com a biblioteca real e resposta inventada | convidado entra; sem convite não cria conta; e-mail não conferido não entra; professor ainda precisa do segundo fator; conta suspensa fica fechada |
+| Volta sem IA, ramo `preparo/volta-sem-ia`, commit `9b71ee9` | todos verdes; pacote `4329ddb` |
+
+### Etapa 1, base de instituições, ramo `preparo/etapa-1`
+
+| Conferência | Resultado |
+|---|---|
+| Duas instituições inventadas, 7 pessoas de fora, 96 tentativas cada | 672 tentativas: nada lido, nada mudado, nenhum e-mail |
+| O mesmo no motor do D1, migrado pelo `wrangler` | 60 de 60 |
+| As mesmas rotas para quem é de dentro | funcionam; sem isso o teste não provaria nada |
+| Banco cheio recebe a 0009 | nenhuma linha muda, ninguém é vinculado, referências íntegras |
+| Encerrar vínculo quando o registro falha no meio | nada muda |
+| Código da volta (`74bf611`) no banco novo, com instituições | 45 de 45 |
+| Código da 60 no banco novo, com instituições | 44 de 45: **não serve de volta** depois da primeira instituição |
+| Regras quebradas de propósito | 153 de 153, 30 delas novas |
+| Telas e os dez cenários do dono | os testes automáticos deles passam sem mudança |
+
+Rota nova sem lugar no teste de instituições faz o teste falhar.
+
+**Tempo no GitHub:** o trabalho "test" levava 18,5 minutos de 20. As regras quebradas de propósito foram para um trabalho próprio, ao mesmo tempo. Agora: 8 a 12 minutos de 20, e 11 a 15 de 30. Nenhum teste saiu.
+
+**Um teste falhou uma vez no Safari** ("remarks saved late"): máquina lenta, clique em Publicar com o pedido anterior ainda a caminho. Refeito aqui com atraso de propósito: a página diz "não foi publicado, tente de novo" e nada se perde. O certo. O teste agora espera o pedido terminar.
